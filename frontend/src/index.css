@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overscroll-behavior-y: contain;
+  }
+
+  body {
+    background-color: #f7f9fc;
+    -webkit-font-smoothing: antialiased;
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      "PingFang SC",
+      "Microsoft YaHei",
+      sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Custom thin scrollbars for desktop & iPad reading panes */
+.thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.65);
+}
+
+/* Safe-area bottom padding helper for iPad / iOS Safari */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Wukong embodied animations & Pad anchor highlight */
+@keyframes wukongBlink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes wukongNod {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(4px);
+  }
+  70% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes wukongTilt {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-6deg);
+  }
+}
+
+@keyframes wukongCheer {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-5px) scale(1.04);
+  }
+  65% {
+    transform: translateY(0) scale(0.98);
+  }
+}
+
+@keyframes anchorPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(99, 102, 241, 0.08);
+  }
+}
+
+.wukong-eye-blink {
+  transform-origin: center;
+  animation: wukongBlink 4.2s infinite;
+}
+
+.wukong-act-nod {
+  animation: wukongNod 0.9s ease-in-out 2;
+}
+
+.wukong-act-tilt_head {
+  animation: wukongTilt 1.6s ease-in-out infinite;
+}
+
+.wukong-act-cheer,
+.wukong-act-wave {
+  animation: wukongCheer 0.85s ease-in-out 2;
+}
+
+.anchor-highlight {
+  animation: anchorPulse 1.8s ease-in-out infinite;
+}

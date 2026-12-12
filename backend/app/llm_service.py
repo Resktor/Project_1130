@@ -1,0 +1,374 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from typing import Any
+
+import httpx
+from dotenv import load_dotenv
+
+from .schemas import (
+    HintProxyRequest,
+    HintProxyResponse,
+    LlmOverride,
+    LlmTestResponse,
+    RoleplayProxyRequest,
+    RoleplayProxyResponse,
+)
+
+load_dotenv()
+
+_POOL_LIMITS = httpx.Limits(max_connections=50, max_keepalive_connections=20, keepalive_expiry=60.0)
+_http_client: httpx.AsyncClient | None = None
+
+
+def get_http_client() -> httpx.AsyncClient:
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.AsyncClient(timeout=12.0, limits=_POOL_LIMITS)
+    return _http_client
+
+
+async def close_http_client() -> None:
+    global _http_client
+    if _http_client is not None and not _http_client.is_closed:
+        await _http_client.aclose()
+    _http_client = None
+
+
+def resolve_llm_config(override: LlmOverride | None = None) -> tuple[str, str, str]:
+    env_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
+    env_base = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1").strip().rstrip("/")
+    env_model = os.getenv("DEEPSEEK_MODEL", "deepseek-chat").strip()
+
+    if override is None:
+        return env_base, env_key, env_model
+
+    override_base = override.apiBaseUrl.strip().rstrip("/") if override.apiBaseUrl and override.apiBaseUrl.strip() else env_base
+    override_model = override.model.strip() if override.model and override.model.strip() else env_model
+    if override.apiKey and override.apiKey.strip():
+        override_key = override.apiKey.strip()
+    elif override_base != env_base:
+        # Never forward the configured cloud key to a custom endpoint when apiKey is omitted.
+        override_key = ""
+    else:
+        override_key = env_key
+    return override_base, override_key, override_model
+
+
+def is_server_llm_configured(override: LlmOverride | None = None) -> bool:
+    _, key, _ = resolve_llm_config(override)
+    return bool(key)
+
+
+def contains_forbidden_token(text: str, forbidden_tokens: list[str]) -> bool:
+    normalized = text.lower()
+    return any(tok.strip().lower() in normalized for tok in forbidden_tokens if tok.strip())
+
+
+async def call_chat_completion(
+    messages: list[dict[str, str]],
+    override: LlmOverride | None = None,
+    *,
+    json_mode: bool = False,
+    max_tokens: int = 450,
+    temperature: float = 0.4,
+) -> tuple[str, float, str]:
+    base_url, api_key, model = resolve_llm_config(override)
+    if not api_key:
+        raise RuntimeError("No LLM API key configured")
+
+    payload: dict[str, Any] = {
+        "model": model,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "messages": messages,
+    }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+
+    client = get_http_client()
+    started = time.perf_counter()
+    resp = await client.post(
+        f"{base_url}/chat/completions",
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+        json=payload,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+
+    llm_ms = round((time.perf_counter() - started) * 1000.0, 2)
+    content = (data.get("choices") or [{}])[0].get("message", {}).get("content", "").strip()
+    if not content:
+        raise ValueError("Empty LLM completion")
+    return content, llm_ms, model
+
+
+def _build_mock_hint(req: HintProxyRequest) -> str:
+    if req.signalType == "posture_alert" or req.studentState == "posture_alert":
+        return "悟空轻眨蓝眼提醒：距离屏幕有点近啦，先挺直腰背、稍微后靠一点，保护好眼睛再继续哦！"
+    if req.signalType == "distracted" or req.studentState == "distracted":
+        return f"悟空轻轻亮起提示灯：咱们正在「{req.label}」这里，先把目光拉回当前高亮卡片，跟着读一句试试？"
+    if req.foregroundMode == "imitation" or req.signalType == "imitation_low_score":
+        return "多轮跟读分数未提升，建议切到 0.5x 慢速，先把红色重读词拆开单练两遍，再连成整句！"
+    if req.foregroundMode == "expression":
+        return "先别追求完美整句！你可以先从一个简单句开始：\"Our English reading club starts at...\""
+    if req.foregroundMode == "dialogue":
+        return "这轮对话有点卡壳对吗？咱们先把问题简化：只需回答“你最期待社团里的哪件事？”并用快捷句起个头。"
+    if req.level == "L3":
+        return f"连续尝试多次未过关，建议先暂停测验、复习对应知识点：{req.safeHintContext}"
+    if req.level == "L1":
+        if req.signalType == "pause":
+            return f"悟空悄悄闪了闪蓝灯：先别急，把注意力放到「{req.label}」的关键词上，试试听一遍提示句的节奏。"
+        if req.signalType == "repeat_listen":
+            return "检测到这里多听了几遍，悟空帮你调出小提示：可以先尝试 0.75x 慢速，只抓时间词和动作词。"
+        return f"没关系，再来一次！{req.safeHintContext}（先自己对照线索缩小范围吧）"
+    if req.signalType == "repeat_listen":
+        return f"我们用「听辨支架」拆一步：{req.safeHintContext} 你可以点下方“定位原句回放”慢速精听那一句。"
+    if req.signalType == "wrong_answer":
+        return f"卡住很正常，悟空给你搭个小台阶：{req.safeHintContext} 先排除明显不符的选项，再听一遍关键词验证！"
+    return f"看你思考了一会儿，给你一个小方向：{req.safeHintContext} 试着迈出第一步看看？"
+
+
+async def proxy_hint(req: HintProxyRequest) -> HintProxyResponse:
+    if not is_server_llm_configured(req.llmOverride):
+        text = _build_mock_hint(req)
+        if contains_forbidden_token(text, req.forbiddenTokens):
+            text = "悟空提醒：先结合句中的时间、地点或词性线索缩小范围，再用 0.75x 语速确认一下吧！"
+        return HintProxyResponse(
+            text=text,
+            sourceLabel="Backend Smart Mock 策略",
+            antiSpoilerVerified=True,
+            llmMs=0.0,
+        )
+
+    sys_prompt = (
+        "你是初中/职教英语伴学机器人“悟空”。请用简洁、温和、有分寸感的中文（最多60字）给出学习脚手架提示。"
+        "严禁直接说出答案词、选项字母或原文直接抄录的正确片段！"
+    )
+    user_prompt = (
+        f"当前板块：{req.sectionId}，前台模式：{req.foregroundMode}，学生状态：{req.studentState}，"
+        f"学习锚点：{req.label}，触发信号：{req.signalType}，介入等级：{req.level}。\n"
+        f"可用教学线索（已隔离答案）：{req.safeHintContext}"
+    )
+
+    total_llm_ms = 0.0
+    for attempt in range(2):
+        prompt = (
+            user_prompt
+            if attempt == 0
+            else f"{user_prompt}\n警告：上一轮输出接近直接答案，请只给排查思路，绝不泄露具体答案词或选项字母！"
+        )
+        try:
+            reply, llm_ms, model = await call_chat_completion(
+                [{"role": "system", "content": sys_prompt}, {"role": "user", "content": prompt}],
+                req.llmOverride,
+                max_tokens=160,
+            )
+            total_llm_ms += llm_ms
+            if not contains_forbidden_token(reply, req.forbiddenTokens):
+                return HintProxyResponse(
+                    text=reply,
+                    sourceLabel=f"Backend LLM ({model})",
+                    antiSpoilerVerified=True,
+                    llmMs=round(total_llm_ms, 2),
+                )
+        except Exception as exc:
+            return HintProxyResponse(
+                text="悟空护栏提示：先聚焦句中核心动作与时间/地点词，借助 0.75x 慢速回听来排除干扰项吧！",
+                sourceLabel=f"API 失败回退 ({type(exc).__name__})",
+                antiSpoilerVerified=True,
+                llmMs=round(total_llm_ms, 2),
+            )
+
+    return HintProxyResponse(
+        text="悟空护栏提示：先聚焦句中核心动作与时间/地点词，借助 0.75x 慢速回听来排除干扰项吧！",
+        sourceLabel="防泄题安全回退模板",
+        antiSpoilerVerified=True,
+        llmMs=round(total_llm_ms, 2),
+    )
+
+
+def _build_mock_roleplay(req: RoleplayProxyRequest) -> RoleplayProxyResponse:
+    lower = req.userReply.lower()
+    words = req.userReply.strip().split()
+    praise = "表达很自然！"
+    if "confident" in lower or "exciting" in lower:
+        praise = "非常棒，你主动用上了本单元核心词汇！"
+    elif "headphones" in lower or "notebook" in lower or "204" in lower or "4:15" in lower or "4:30" in lower:
+        praise = "关键时间地点与物品细节表达很准确！"
+    elif len(words) < 5:
+        praise = "意思清晰，可以试着多加一个时间、地点或原因让句子更饱满。"
+
+    polished = (
+        req.userReply
+        if len(words) >= 7
+        else f"{req.userReply.rstrip('.!?')}, and I am looking forward to our reading club!"
+    )
+
+    if req.nextPromptEn and req.nextPromptZh:
+        return RoleplayProxyResponse(
+            replyEn=f"Nice! {req.nextPromptEn}",
+            replyZh=f"太好了！{req.nextPromptZh}",
+            coachFeedbackZh=praise,
+            polishedSentenceEn=polished,
+            sourceLabel="Backend Smart Mock 陪练",
+            llmMs=0.0,
+        )
+
+    return RoleplayProxyResponse(
+        replyEn="Wonderful conversation! You used clear club expressions and sounded confident today. See you next Wednesday!",
+        replyZh="太棒了！你今天流畅地运用了社团交际句式，表达既清晰又自信！下周三见！",
+        coachFeedbackZh=f"{praise} 已完成 {req.totalRounds} 轮校园社团角色扮演！",
+        polishedSentenceEn=polished,
+        sourceLabel="Backend Smart Mock 陪练",
+        llmMs=0.0,
+    )
+
+
+async def proxy_roleplay(req: RoleplayProxyRequest) -> RoleplayProxyResponse:
+    if not is_server_llm_configured(req.llmOverride):
+        return _build_mock_roleplay(req)
+
+    sys_prompt = (
+        "You are Liam, a friendly student in an English Reading Club. Reply strictly in JSON with keys: "
+        "replyEn, replyZh, coachFeedbackZh, polishedSentenceEn. Keep replyEn natural (1-2 sentences) "
+        "and coachFeedbackZh encouraging in Chinese."
+    )
+    focus_note = f" Target learning focus: {req.scenarioFocus}." if req.scenarioFocus else ""
+    user_prompt = (
+        f"Round {req.round}/{req.totalRounds}.{focus_note} Your previous question: \"{req.aiPromptEn}\". "
+        f"Student answered: \"{req.userReply}\". "
+        + (
+            f"Guide smoothly toward the next topic: \"{req.nextPromptEn}\"."
+            if req.nextPromptEn
+            else f"Wrap up the {req.totalRounds}-round club chat warmly."
+        )
+    )
+    try:
+        raw, llm_ms, model = await call_chat_completion(
+            [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user_prompt}],
+            req.llmOverride,
+            json_mode=True,
+            max_tokens=260,
+        )
+        match = re.search(r"\{[\s\S]*\}", raw)
+        if match:
+            parsed = json.loads(match.group(0))
+            if parsed.get("replyEn") and parsed.get("coachFeedbackZh"):
+                return RoleplayProxyResponse(
+                    replyEn=parsed["replyEn"],
+                    replyZh=parsed.get("replyZh") or "（见上方英文回复）",
+                    coachFeedbackZh=parsed["coachFeedbackZh"],
+                    polishedSentenceEn=parsed.get("polishedSentenceEn") or req.userReply,
+                    sourceLabel=f"Backend LLM ({model})",
+                    llmMs=llm_ms,
+                )
+    except Exception:
+        pass
+    return _build_mock_roleplay(req)
+
+
+async def proxy_test(override: LlmOverride | None = None) -> LlmTestResponse:
+    _, key, model = resolve_llm_config(override)
+    if not key:
+        return LlmTestResponse(
+            ok=False,
+            latencyMs=0.0,
+            message="未配置 DEEPSEEK_API_KEY（环境变量或前端设置均为空），当前将使用智能 Mock 策略引擎。",
+            model=model,
+        )
+    try:
+        reply, llm_ms, used_model = await call_chat_completion(
+            [
+                {"role": "system", "content": "You are a connection tester."},
+                {"role": "user", "content": "Reply with OK only."},
+            ],
+            override,
+            max_tokens=16,
+        )
+        return LlmTestResponse(
+            ok=True,
+            latencyMs=llm_ms,
+            message=f"后端代理连接成功（{llm_ms} ms · {used_model}）：{reply[:24]}",
+            model=used_model,
+        )
+    except Exception as exc:
+        return LlmTestResponse(
+            ok=False,
+            latencyMs=0.0,
+            message=f"后端连接失败：{exc}",
+            model=model,
+        )
+
+
+async def try_generate_remedial_drill_with_llm(
+    *,
+    kp_context: str,
+    evidence_zh: str,
+    feedback_zh: str,
+    student_response: Any,
+    override: LlmOverride | None = None,
+) -> tuple[dict[str, Any], float] | None:
+    if not is_server_llm_configured(override):
+        return None
+
+    sys_prompt = (
+        "你是初中英语教学编排智能体。请根据 Unit 1 教材、观察和本次学习重点生成一道微练选择题。"
+        "若观察仅为重听，请考查关联原句中的关键信息，只提供自检反馈。"
+        "必须严格返回 JSON 对象，包含字段："
+        "promptEn, promptZh, audioText, "
+        "options (4项数组, 每项含 id 'A'|'B'|'C'|'D' 和 label), "
+        "answerKey ('A'|'B'|'C'|'D'), explanationZh, errorDiagnosisZh。"
+    )
+    user_prompt = (
+        f"知识库上下文：\n{kp_context}\n\n"
+        f"本次观察：{evidence_zh}\n"
+        f"本次学习重点：{feedback_zh}\n"
+        f"学生刚才的作答：{student_response if student_response is not None else '未提交作答'}\n"
+        "请生成 1 道全新的辨析微练题 JSON。"
+    )
+    try:
+        raw, llm_ms, _ = await call_chat_completion(
+            [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user_prompt}],
+            override,
+            json_mode=True,
+            max_tokens=500,
+        )
+        match = re.search(r"\{[\s\S]*\}", raw)
+        if not match:
+            return None
+        parsed = json.loads(match.group(0))
+        required = ("promptEn", "promptZh", "options", "answerKey", "explanationZh")
+        if not all(parsed.get(k) for k in required):
+            return None
+        options = parsed["options"]
+        if not isinstance(options, list) or len(options) < 2 or any(
+            not isinstance(option, dict)
+            or not isinstance(option.get("id"), str)
+            or not isinstance(option.get("label"), str)
+            or not option["label"].strip()
+            for option in options
+        ):
+            return None
+        option_ids = {option["id"] for option in options}
+        if len(option_ids) != len(options) or str(parsed["answerKey"]) not in option_ids:
+            return None
+        drill = {
+            "type": "single_choice",
+            "promptEn": str(parsed["promptEn"]),
+            "promptZh": str(parsed["promptZh"]),
+            "audioText": parsed.get("audioText"),
+            "options": options,
+            "answerKey": str(parsed["answerKey"]),
+            "explanationZh": str(parsed["explanationZh"]),
+            "errorDiagnosisZh": str(parsed.get("errorDiagnosisZh") or ""),
+        }
+        return drill, llm_ms
+    except Exception:
+        return None

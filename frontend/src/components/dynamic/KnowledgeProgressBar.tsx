@@ -1,0 +1,144 @@
+import { CheckCircle2, RotateCcw, Wand2 } from 'lucide-react';
+import type { KnowledgeProgressItem } from '../../types/agentUi';
+
+const SHORT_KP_LABELS: Record<string, string> = {
+  kp_time_place: '时间地点',
+  kp_club_vocab: '核心词汇',
+  kp_chunks_invite: '邀约词块',
+  kp_content_stress: '实词重读',
+  kp_listening_detail: '精听细节',
+  kp_speaking_transfer: '口语迁移',
+};
+
+interface KnowledgeProgressBarProps {
+  items: KnowledgeProgressItem[];
+  activeKpIds: string[];
+  backendOnline: boolean;
+  engineSource?: 'llm' | 'smart_mock';
+  isLoadingStep: boolean;
+  onSelectKp?: (kpId: string) => void;
+  onManualNext: () => void;
+  onRestart: () => void;
+}
+
+export function KnowledgeProgressBar({
+  items,
+  activeKpIds,
+  backendOnline,
+  engineSource,
+  isLoadingStep,
+  onSelectKp,
+  onManualNext,
+  onRestart,
+}: KnowledgeProgressBarProps) {
+  const masteredCount = items.filter((i) => i.status === 'mastered').length;
+  const avgMastery =
+    items.length > 0
+      ? Math.round(
+          (items.reduce((acc, item) => acc + item.mastery, 0) / items.length) * 100,
+        )
+      : 0;
+
+  return (
+    <section data-testid="knowledge-progress-bar" className="space-y-2.5">
+      {/* Compact frameless top status & actions row */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-0.5">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex items-center gap-2 text-xs">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                backendOnline ? 'bg-emerald-500' : 'bg-rose-400'
+              }`}
+              title={backendOnline ? 'KB + Agent 后端在线' : '后端离线'}
+            />
+            <span className="font-semibold text-slate-800">Unit 1 掌握度</span>
+            <span className="font-mono text-[11px] text-slate-500">
+              {masteredCount}/{items.length || 6} · {avgMastery}%
+            </span>
+          </div>
+
+          <div className="hidden h-1.5 w-32 overflow-hidden rounded-full bg-slate-200/80 sm:block md:w-44">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-300"
+              style={{ width: `${Math.max(4, avgMastery)}%` }}
+            />
+          </div>
+
+          {engineSource && (
+            <span className="hidden text-[11px] text-slate-400 md:inline">
+              {engineSource === 'llm' ? 'DeepSeek 编排' : '智能策略 (Mock)'}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onManualNext}
+            disabled={isLoadingStep}
+            className="inline-flex h-7.5 items-center gap-1 rounded-lg bg-white px-2.5 text-xs font-medium text-indigo-700 shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-200/70 transition hover:bg-indigo-50/50 disabled:opacity-50"
+          >
+            <Wand2 className="h-3 w-3" />
+            换下一卡
+          </button>
+          <button
+            type="button"
+            onClick={onRestart}
+            disabled={isLoadingStep}
+            title="重置当前学生画像并从头体验"
+            className="inline-flex h-7.5 items-center gap-1 rounded-lg px-2 text-xs text-slate-500 transition hover:bg-white hover:text-slate-800 disabled:opacity-50"
+          >
+            <RotateCcw className="h-3 w-3" />
+            重置
+          </button>
+        </div>
+      </div>
+
+      {/* Single-row 6-node strip */}
+      {items.length > 0 && (
+        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+          {items.map((item) => {
+            const isActive = activeKpIds.includes(item.kpId);
+            const pct = Math.round(item.mastery * 100);
+            const label = SHORT_KP_LABELS[item.kpId] ?? item.titleZh;
+
+            let tone = 'bg-white/75 text-slate-600 hover:bg-white';
+            if (isActive) {
+              tone = 'bg-indigo-600 text-white shadow-xs';
+            } else if (item.status === 'mastered') {
+              tone = 'bg-emerald-50/90 text-emerald-800 hover:bg-emerald-50';
+            } else if (item.status === 'needs_work') {
+              tone = 'bg-rose-50/90 text-rose-700 hover:bg-rose-50';
+            } else if (item.status === 'improving') {
+              tone = 'bg-amber-50/90 text-amber-800 hover:bg-amber-50';
+            }
+
+            return (
+              <button
+                key={item.kpId}
+                type="button"
+                onClick={() => onSelectKp?.(item.kpId)}
+                title={`${item.titleZh}（${pct}%）`}
+                className={`flex h-8 items-center justify-between gap-1 rounded-xl px-2.5 text-[11px] font-medium transition ${tone}`}
+              >
+                <span className="flex min-w-0 items-center gap-1 truncate">
+                  {item.status === 'mastered' && !isActive && (
+                    <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                  )}
+                  <span className="truncate">{label}</span>
+                </span>
+                <span
+                  className={`font-mono text-[10px] ${
+                    isActive ? 'text-indigo-100' : 'opacity-70'
+                  }`}
+                >
+                  {pct}%
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,365 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+import uuid
+from collections import deque
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+
+from . import agent_engine, db, kb_service, llm_service
+from .schemas import (
+    EventIngestRequest,
+    HintProxyRequest,
+    HintProxyResponse,
+    LlmTestRequest,
+    LlmTestResponse,
+    MemorySyncRequest,
+    NextStepRequest,
+    NextStepResponse,
+    PerceptionEventRequest,
+    QuizGradeRequest,
+    QuizGradeResponse,
+    RoleplayProxyRequest,
+    RoleplayProxyResponse,
+)
+
+_finalized_speeches: deque[tuple[str, int]] = deque(maxlen=512)
+_sse_subscribers: set[tuple[str, str | None, asyncio.Queue[dict[str, Any] | None]]] = set()
+
+
+def _publish_perception_event(payload: dict[str, Any]) -> None:
+    event_student_id = payload["studentId"]
+    event_session_id = payload["sessionId"]
+    for sub_student_id, sub_session_id, queue in list(_sse_subscribers):
+        if sub_student_id != event_student_id:
+            continue
+        if event_session_id != "default" and sub_session_id is not None and sub_session_id != event_session_id:
+            continue
+        if queue.full():
+            queue.get_nowait()
+        queue.put_nowait(payload)
+
+
+def _close_sse_subscribers() -> None:
+    for _, _, queue in list(_sse_subscribers):
+        if queue.full():
+            queue.get_nowait()
+        queue.put_nowait(None)
+
+
+def _map_perception_signal(req: PerceptionEventRequest) -> str | None:
+    behavior = req.data.get("behavior")
+    if req.type == "behavior_start":
+        if behavior == "look_away":
+            return "distracted"
+        if behavior == "face_robot":
+            return "focus_restored"
+    if req.type == "behavior_end" and behavior == "look_away":
+        return "distracted_end"
+    return {
+        "speech_start": "speech_busy",
+        "speech_end": "speech_idle",
+        "asr_final": "asr_final",
+        "asr_partial": "asr_partial",
+    }.get(req.type)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db.init_db()
+    kb_service.load_kb()
+    try:
+        yield
+    finally:
+        _close_sse_subscribers()
+        await llm_service.close_http_client()
+
+
+app = FastAPI(
+    title="Wukong Embodied Learning Agent API",
+    version="0.2.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/health")
+def health():
+    kb = kb_service.load_kb()
+    return {
+        "ok": True,
+        "unitId": kb["unitId"],
+        "knowledgeNodeCount": len(kb.get("knowledgeGraph", [])),
+        "llmConfigured": llm_service.is_server_llm_configured(),
+        "latencySummary": db.get_latency_summary(),
+    }
+
+
+@app.get("/api/kb/unit1")
+def get_unit1_kb():
+    return kb_service.get_safe_kb()
+
+
+@app.post("/api/agent/next-step", response_model=NextStepResponse)
+async def next_step(req: NextStepRequest):
+    return await agent_engine.plan_next_step(req)
+
+
+@app.post("/api/quiz/grade", response_model=QuizGradeResponse)
+def quiz_grade(req: QuizGradeRequest):
+    try:
+        return agent_engine.grade_quiz(req)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/events")
+async def ingest_event(
+    req: PerceptionEventRequest | EventIngestRequest,
+    studentId: str = "stu_demo_01",
+    sessionId: str = "default",
+):
+    event_id = f"bevt_{int(time.time() * 1000)}_{uuid.uuid4().hex[:6]}"
+    if isinstance(req, PerceptionEventRequest):
+        resolved_student_id = req.studentId or studentId
+        resolved_session_id = req.sessionId or sessionId
+        speech_id = req.data.get("speech_id")
+        speech_key = (
+            (resolved_session_id, speech_id)
+            if isinstance(speech_id, int) and not isinstance(speech_id, bool)
+            else None
+        )
+        if req.type == "asr_partial" and speech_key is not None and speech_key in _finalized_speeches:
+            return {
+                "ok": True,
+                "ignored": True,
+                "reason": "stale_asr_partial",
+                "eventId": None,
+                "receivedAtIso": None,
+                "mappedSignal": None,
+            }
+        if req.type == "asr_final" and speech_key is not None:
+            _finalized_speeches.append(speech_key)
+
+        ref_t = req.end if req.end is not None else req.t
+        detection_delay_ms = round(max(0.0, (req.detected_t - ref_t) * 1000.0), 2)
+        mapped_signal = _map_perception_signal(req)
+
+        asr_elapsed = req.data.get("asr_elapsed")
+        if (
+            req.type == "asr_final"
+            and isinstance(asr_elapsed, (int, float))
+            and not isinstance(asr_elapsed, bool)
+        ):
+            client_latency_ms = round(float(asr_elapsed) * 1000.0, 2)
+            db.record_latency(
+                resolved_session_id,
+                "edge_rule",
+                client_latency_ms,
+                "perception_asr",
+                student_id=resolved_student_id,
+            )
+        else:
+            client_latency_ms = detection_delay_ms
+
+        event_payload = {
+            "t": req.t,
+            "start": req.start,
+            "end": req.end,
+            "detected_t": req.detected_t,
+            "confidence": req.confidence,
+            "data": req.data,
+            "detectionDelayMs": detection_delay_ms,
+            "mappedSignal": mapped_signal,
+        }
+        created_at = db.record_event(
+            event_id=event_id,
+            session_id=resolved_session_id,
+            student_id=resolved_student_id,
+            source=req.source,
+            event_type=req.type,
+            payload=event_payload,
+            client_latency_ms=client_latency_ms,
+        )
+        _publish_perception_event(
+            {
+                "eventId": event_id,
+                "studentId": resolved_student_id,
+                "sessionId": resolved_session_id,
+                "source": req.source,
+                "type": req.type,
+                "mappedSignal": mapped_signal,
+                "detectionDelayMs": detection_delay_ms,
+                "clientLatencyMs": client_latency_ms,
+                "confidence": req.confidence,
+                "data": req.data,
+                "receivedAtIso": created_at,
+            }
+        )
+        return {
+            "ok": True,
+            "eventId": event_id,
+            "receivedAtIso": created_at,
+            "mappedSignal": mapped_signal,
+        }
+
+    created_at = db.record_event(
+        event_id=event_id,
+        session_id=req.sessionId,
+        student_id=req.studentId,
+        source=req.source,
+        event_type=req.eventType,
+        payload=req.payload,
+        client_latency_ms=req.clientLatencyMs,
+    )
+    if req.clientLatencyMs is not None:
+        db.record_latency(
+            req.sessionId,
+            "edge_rule",
+            req.clientLatencyMs,
+            req.source,
+            student_id=req.studentId,
+        )
+    return {
+        "ok": True,
+        "eventId": event_id,
+        "receivedAtIso": created_at,
+    }
+
+
+@app.get("/api/events/stream")
+async def stream_perception_events(
+    request: Request,
+    studentId: str = "stu_demo_01",
+    sessionId: str | None = None,
+):
+    queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue(maxsize=64)
+    entry = (studentId, sessionId, queue)
+    _sse_subscribers.add(entry)
+
+    async def event_generator():
+        try:
+            init_payload = json.dumps(
+                {"studentId": studentId, "sessionId": sessionId},
+                ensure_ascii=False,
+            )
+            yield f"event: connected\ndata: {init_payload}\n\n"
+            while True:
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=20.0)
+                except asyncio.TimeoutError:
+                    if await request.is_disconnected():
+                        break
+                    yield ": keepalive\n\n"
+                    continue
+                if item is None:
+                    break
+                yield f"event: perception\ndata: {json.dumps(item, ensure_ascii=False)}\n\n"
+        finally:
+            _sse_subscribers.discard(entry)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.get("/api/memory/{student_id}")
+def get_memory(student_id: str):
+    mem = db.get_or_init_student_memory(
+        student_id, kb_service.get_shared_concepts(), kb_service.get_kp_ids()
+    )
+    return {
+        **mem,
+        "knowledgeProgress": [
+            item.model_dump()
+            for item in agent_engine.build_knowledge_progress(mem["kpMastery"])
+        ],
+    }
+
+
+@app.put("/api/memory/{student_id}")
+def sync_memory(student_id: str, req: MemorySyncRequest):
+    mem = db.get_or_init_student_memory(
+        student_id, kb_service.get_shared_concepts(), kb_service.get_kp_ids()
+    )
+    db.save_student_memory(
+        student_id, req.sharedContext, req.individualNotes, mem["kpMastery"]
+    )
+    return {"ok": True}
+
+
+@app.post("/api/memory/{student_id}/reset")
+def reset_memory(student_id: str):
+    mem = db.reset_student_individual_memory(
+        student_id, kb_service.get_shared_concepts(), kb_service.get_kp_ids()
+    )
+    return {
+        **mem,
+        "knowledgeProgress": [
+            item.model_dump()
+            for item in agent_engine.build_knowledge_progress(mem["kpMastery"])
+        ],
+    }
+
+
+@app.post("/api/llm/hint", response_model=HintProxyResponse)
+async def llm_hint(req: HintProxyRequest):
+    res = await llm_service.proxy_hint(req)
+    if res.llmMs > 0:
+        db.record_latency(req.sessionId, "llm_generate", res.llmMs, "hint_proxy")
+    return res
+
+
+@app.post("/api/llm/roleplay", response_model=RoleplayProxyResponse)
+async def llm_roleplay(req: RoleplayProxyRequest):
+    res = await llm_service.proxy_roleplay(req)
+    if res.llmMs > 0:
+        db.record_latency(req.sessionId, "llm_generate", res.llmMs, "roleplay_proxy")
+    return res
+
+
+@app.post("/api/llm/test", response_model=LlmTestResponse)
+async def llm_test(req: LlmTestRequest):
+    return await llm_service.proxy_test(req.llmOverride)
+
+
+@app.get("/api/telemetry/summary")
+def telemetry_summary(studentId: str | None = None, sessionId: str | None = None):
+    return {
+        "latency": db.get_latency_summary(sessionId, student_id=studentId),
+        "recentEventsCount": len(
+            db.get_recent_events(200, student_id=studentId, session_id=sessionId)
+        ),
+    }
+
+
+@app.get("/api/telemetry/export")
+def telemetry_export(studentId: str = "stu_demo_01", sessionId: str | None = None):
+    mem = db.get_or_init_student_memory(
+        studentId, kb_service.get_shared_concepts(), kb_service.get_kp_ids()
+    )
+    return {
+        "latency": db.get_latency_summary(sessionId, student_id=studentId),
+        "memory": mem,
+        "steps": db.get_recent_steps(studentId, session_id=sessionId),
+        "events": db.get_recent_events(200, student_id=studentId, session_id=sessionId),
+    }

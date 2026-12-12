@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Build outputs
+dist/
+dist-ssr/
+*.local
+.vite/
+
+# Logs & caches
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tsbuildinfo
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDEs & AI coding assistants
+.idea/
+.vscode/
+.cursor/
+.trae/
+.claude/
+.windsurf/
+.gemini/
+.agent/
+.codex/
+.cline/
+.roo/
+.aider*
+
+# Temporary & backup files
+*.tmp
+*.bak
+
+# Python backend
+backend/.venv/
+backend/data/*.db
+__pycache__/
+*.pyc
