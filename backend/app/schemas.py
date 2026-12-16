@@ -22,11 +22,13 @@ class KnowledgeProgressItem(BaseModel):
 
 
 class RobotActionDirective(BaseModel):
+    deviceCue: str | None = None
     expression: Literal["neutral", "happy", "thinking", "encouraging", "curious", "silent"] = "curious"
     action: Literal[
         "idle",
         "nod",
         "tilt_head",
+        "raise_hand",
         "wave",
         "cheer",
         "gentle_glow",
@@ -56,11 +58,45 @@ class NextStepOutcome(BaseModel):
     simulated: bool = False
 
 
+class ReadingAnswers(BaseModel):
+    topic: str = Field(max_length=160)
+    people: str = Field(max_length=160)
+    scope: str = Field(max_length=160)
+    length: str = Field(max_length=160)
+
+
+class LastRevision(BaseModel):
+    previous: str = Field(max_length=800)
+    feedback: str = Field(max_length=180)
+    question: str = Field(max_length=120)
+    attempts: int = Field(ge=1, le=20)
+
+
+class Draft(BaseModel):
+    revision: LastRevision | None = None
+    reading: ReadingAnswers | None = None
+    phase: Literal["read", "story", "draft", "workshop"]
+    section: int = Field(default=3, ge=3, le=12)
+    text: str = Field(default="", max_length=12000)
+    guidedEffect: str = Field(default="",max_length=160)
+    previous: list[str] = Field(default_factory=list, max_length=2)
+    marks: set[int]
+    story: str = Field(max_length=600, default="")
+    effect: str = Field(max_length=600, default="")
+    stance: Literal["positive", "negative", "both"] | None = None
+    sentence: str = Field(max_length=800, default="")
+
+
 class NextStepRequest(BaseModel):
+    writing: Draft | None = None
+    writingAi: bool = False
     studentId: str = "stu_demo_01"
     sessionId: str = "default"
     unitId: str = "unit-1"
     trigger: Literal[
+        "writing_guide",
+        "writing_review",
+        "writing_confirm",
         "initial",
         "answer_correct",
         "answer_wrong",
@@ -83,6 +119,7 @@ class NextStepRequest(BaseModel):
 
 
 WidgetType = Literal[
+    "writing_card",
     "vocab_card",
     "quiz_card",
     "shadowing_card",

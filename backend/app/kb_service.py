@@ -11,9 +11,10 @@ from . import db
 KB_PATH = Path(__file__).resolve().parent.parent / "kb" / "unit1_kb.json"
 
 
-@lru_cache(maxsize=1)
-def load_kb() -> dict[str, Any]:
-    with KB_PATH.open("r", encoding="utf-8") as f:
+@lru_cache(maxsize=2)
+def load_kb(unit_id: str = "unit-1") -> dict[str, Any]:
+    path = KB_PATH.with_name("social.json") if unit_id == "unit-3" else KB_PATH
+    with path.open("r", encoding="utf-8") as f:
         return json.load(f)
 
 

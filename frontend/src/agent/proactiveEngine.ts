@@ -173,6 +173,43 @@ export class ProactiveAgentEngine {
     this.notify();
   }
 
+  presentStep(step: import('../types/agentUi').DynamicStep): boolean {
+    if (this.mode === 'exam_locked') return false;
+    const writing = step.widgetType === 'writing_card';
+    const quiet = writing && (this.isTaskBusy || this.mode === 'classroom' || this.isDowngraded);
+    if (writing) {
+      this.studentState = step.scaffoldLevel === 'high' ? 'stuck' : 'normal';
+      this.recordDecision(quiet ? 'L0' : step.robotAction.level, quiet ? '静默批注' : step.robotAction.actionLabel,
+        step.targetKnowledgeIds[0], 'in_mode_normal');
+    }
+    virtualWukongProxy.setExpression(step.robotAction.expression);
+    virtualWukongProxy.performAction(
+      quiet ? 'idle' : step.robotAction.action,
+      quiet ? '静默陪写' : step.robotAction.actionLabel,
+    );
+    if (step.robotAction.bubbleText) {
+      virtualWukongProxy.presentBubble(
+        {
+          id: `dyn_bub_${step.stepId}`,
+          level: step.robotAction.level,
+          text: step.robotAction.bubbleText,
+          targetAnchor: step.targetKnowledgeIds[0] ?? step.stepId,
+          antiSpoilerVerified: true,
+          sourceLabel:
+            step.metrics.source === 'llm'
+              ? 'DeepSeek 动态编排'
+              : 'Agent 智能策略',
+          foregroundMode: this.foregroundMode,
+          studentState: this.studentState,
+          feedbackOrigin: 'supervisor_proactive',
+          createdAtMs: Date.now(),
+        },
+        false,
+      );
+    }
+    return !quiet;
+  }
+
   setTaskBusy(busy: boolean): void {
     if (this.isTaskBusy === busy) return;
     this.isTaskBusy = busy;

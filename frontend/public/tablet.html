@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><title>悟空伴写 · 平板模拟</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #23333f;
+      color: white;
+      font: 14px system-ui;
+    }
+    header {
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+    }
+    button,
+    a {
+      background: #3e535e;
+      color: white;
+      border: 0;
+      padding: 8px 16px;
+      border-radius: 9px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    main {
+      position: absolute;
+      top: 54px;
+      bottom: 0;
+      width: 100%;
+      overflow: hidden;
+    }
+    iframe {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      border: 12px solid #101619;
+      border-radius: 24px;
+      box-shadow: 0 8px 26px #0004;
+      background: white;
+    }
+  </style>
+  <header>
+    平板模拟 <span></span><button>切换竖屏</button
+    ><a href="/" target="_top">正常窗口</a>
+  </header>
+  <script>
+    const entry = new URL(location.href);
+    if (entry.searchParams.get("vision") === "deepseek") {
+      sessionStorage.setItem("writing.dsImages", "1");
+      if (sessionStorage.getItem("writing.model") === null)
+        sessionStorage.setItem("writing.model", "on");
+      entry.searchParams.delete("vision");
+      history.replaceState(null, "", entry);
+    }
+  </script>
+  <main><iframe title="英语写作课" src="/"></iframe></main>
+  <script>
+    const frame = document.querySelector("iframe"),
+      button = document.querySelector("button");
+    let landscape = true;
+    function resize() {
+      const w = landscape ? 1024 : 768,
+        h = landscape ? 768 : 1024;
+      document.querySelector("span").textContent = w + " × " + h;
+      Object.assign(frame.style, {
+        width: w + 24 + "px",
+        height: h + 24 + "px",
+        transform:
+          "translate(-50%, -50%) scale(" +
+          Math.min(
+            (innerWidth - 20) / (w + 24),
+            (innerHeight - 74) / (h + 24),
+          ) +
+          ")",
+      });
+      button.textContent = landscape ? "切换竖屏" : "切换横屏";
+    }
+    button.onclick = () => {
+      landscape = !landscape;
+      resize();
+    };
+    window.onresize = resize;
+    resize();
+  </script>
+</html>

@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application' version '8.5.1'
+    id 'com.chaquo.python' version '17.0.0'
+}
+android {
+    namespace 'com.wukong.classroom'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.wukong.classroom'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+}
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+        buildPython "../backend/.venv/bin/python"
+        pip {
+            install "fastapi==0.115.12"
+            install "pydantic==1.10.22"
+            install "httpx==0.28.1"
+            install "python-dotenv==1.0.1"
+            install "uvicorn==0.34.2"
+        }
+    }
+}

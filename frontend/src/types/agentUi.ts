@@ -10,6 +10,7 @@ import type {
 import type { RobotAction, RobotExpression } from '../agent/robotProxy';
 
 export type WidgetType =
+  | 'writing_card'
   | 'vocab_card'
   | 'quiz_card'
   | 'shadowing_card'
@@ -34,6 +35,7 @@ export interface KnowledgeProgressItem {
 }
 
 export interface RobotActionDirective {
+  deviceCue?: string | null;
   expression: RobotExpression;
   action: RobotAction;
   actionLabel: string;

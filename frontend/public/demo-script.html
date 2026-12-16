@@ -1,0 +1,127 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>悟空伴写 · 一次走完 13 步</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#183842;font:16px/1.65 system-ui}main{max-width:850px;margin:auto;padding:24px 16px 70px}a{color:#086355}h1{font-size:28px;margin:.3em 0}h2{font-size:21px;margin:0}small{color:#206d61;font-weight:bold;letter-spacing:.08em}nav{position:sticky;top:0;display:flex;align-items:center;gap:10px;background:#f6f5ef;padding:12px 0;z-index:1}select,button{font:inherit;border:1px solid #bfd1cc;border-radius:9px;padding:7px 12px;background:white;color:#106355;cursor:pointer}select{flex:1;min-width:0}nav button{background:#125f54;color:white}section{background:white;border:1px solid #e0e4df;border-radius:18px;margin:0 0 18px;padding:20px;scroll-margin-top:80px}article{border-left:4px solid #238270;background:#edf7f1;padding:12px 15px;margin-top:12px;border-radius:7px}article.bad{border-color:#ce8132;background:#fff5e6}article.hint{border-color:#5782a9;background:#eff5fc}div{display:flex;justify-content:space-between;align-items:center;gap:6px}article p{white-space:pre-wrap;margin:8px 0 0;font-size:17px;overflow-wrap:anywhere}b,button{font-size:14px}body.quick .bad,body.quick .hint,body.quick .instruction{display:none}body.quick #step13 .instruction{display:block}@media print{nav,button{display:none}article{break-inside:avoid}}
+.coach{margin:14px 0;padding:14px 16px;border-radius:12px;background:#164743;color:#fff}.coach p,.reply p{margin:4px 0}.coach b{color:#bcdfd3}.reply{margin:14px 0 0;background:#f3f5fa;padding:12px 15px;border-radius:10px}.reply b{color:#38577a}.move{color:#296457;font-weight:600;font-size:15px;margin:12px 0 0}.quick .guide{display:none}details{margin:10px 0;color:#395961}summary{cursor:pointer}h3{margin:18px 0 0;font-size:17px}h1{line-height:1.35}p.instruction{margin:10px 0}nav button{white-space:nowrap}
+header{background:#143f40;color:white;border-radius:18px;padding:22px}header small,header a{color:#bfe7dd}header p{color:#e6f4ee}h3{margin:4px 0 16px;color:#24655b}aside.move{border-top:1px solid #d4e2dc;padding-top:14px}
+details{padding:12px 16px;background:white;border-radius:12px}summary{font-weight:bold}article button{flex-shrink:0}article.ok b{color:#0a6355}article.bad b{color:#884c08}
+@media(max-width:580px){main{padding:12px 8px 70px}section,header{padding:14px}nav{gap:4px}nav button,select{font-size:13px;padding:8px}h1{font-size:23px}article{padding:10px}}
+@media print{header,header small,header p{color:black;background:white}section{border:0;padding:0}h2,h3{break-after:avoid}}
+section:last-child{min-height:calc(100vh - 80px)}@media print{section:last-child{min-height:0}}</style><main><header><small>SOCIAL MEDIA　 /　课堂演示 · 第 3 版</small><h1>一张晚饭照片，能让朋友更亲近吗？</h1>
+<p>一节英语写作课 · 13 步单线演示 · 小雨和小安是大学室友。假期，她们用美食照片保持联系。见面吃饭时，手机却打断了交谈。</p><a href="/" target="_blank" rel="noopener">打开写作课堂 ↗</a>　 01 举手　04 说需要　08 胸键　09 说不需要</header>
+<details open class="guide"><summary>开课前 · 声音、模型和取景</summary><p><b>准备</b>　让悟空独立站稳，双臂周围留空，点「连接悟空」，检查电量和连接。只用一个课堂窗口控制悟空。选「悟空外放」并试听，音量先调到 25%。蓝牙耳机未连接时不会自动外放。全程保持模型陪写开启，关闭静默，直到第 06 步。</p><p><b>取景设置</b>　在「模型配置」确认连接测试通过，勾选模型陪写和短暂取景。有拍摄与上传许可时，在官方 DeepSeek 接口选择 deepseek-flash，启用「让 DeepSeek 直接看悟空画面」，保存。本路线按三张照片设计。未获许可就关闭直接看图，用本地观察，只发送摘要。不要拍入旁人和私人资料。</p><p><b>操作节奏</b>　复制后再点课堂输入框。等待取景时不要切页、打字或移开焦点。每次提交后先等悟空说完并回位。两次主动询问之间留出 45 秒。仅在显示「悟空正在听」时，对着悟空说一次，约 4 秒内说完。没听清就用同一弹窗的按钮。其余回答都用键盘。</p><p><b>如何连演</b>　按顺序走，橙色要先试，绿色是最终保留的答案。模型已经放行就继续，不回退凑次数。示例追问随草稿变化，只回答当前问题。动作以机身回执为准，保护提示出现时停止动作演示，不反复复位。</p></details>
+<nav><button id="prev">上一步</button><select aria-label="演示步骤"><option value="step1">01 审题</option><option value="step2">02 整理经历</option><option value="step3">03 确认立场</option><option value="step4">04 搭建开头</option><option value="step5">05 拆解范例</option><option value="step6">06 提出论点</option><option value="step7">07 给出例证</option><option value="step8">08 解释原因</option><option value="step9">09 独立成段</option><option value="step10">10 回看方法</option><option value="step11">11 写结尾</option><option value="step12">12 修订全文</option><option value="step13">13 导出</option></select><button id="next">下一步</button><button id="mode" aria-pressed="false">只看正例</button></nav>
+<section id="step1"><small>STEP 01　/　13</small><h2>审题</h2><h3>挥手、停笔取景、两次纠错</h3>
+<p class="instruction">先保存要保留的旧稿。旧课点「重新开始 → 确认重新开始」，会清掉旧稿并自动开课。空白新课点「请悟空开课」。只做其中一种。听完挥手问好和四空说明，再点「听审题提示」，对比只重播任务说明。</p>
+<p class="guide coach"><b>取景</b>　点空白的「对象」，不动 20 秒。倒数到 3 秒时，双手分开举到肩膀附近，双肩和双手留在画面内，直到第 3 张。看三张标签。单人画面应至少两张举手且最后一张举手，才走举手询问。手掌仅仅入镜不算。看不清时也可能询问，只有标签显示举手才算识别成功。</p>
+<p class="guide coach"><b>说话</b>　若问是否需要帮助，等问完说「需要」。看当前空格的线索，再关闭提示。若显示先不打扰，直接往下走。第 04 步还会主动求助。</p>
+<p class="instruction">第一轮按顺序填四格，暂时只错讨论范围。点「提交给悟空检查」。</p>
+<article class="ok"><div><b>保留 · 主题</b><button>复制</button></div><p>社交媒体</p></article>
+<article class="ok"><div><b>保留 · 对象</b><button>复制</button></div><p>university students</p></article>
+<article class="bad"><div><b>先试 · 讨论范围 · 故意填错</b><button>复制</button></div><p>考试成绩</p></article>
+<article class="ok"><div><b>保留 · 全文篇幅</b><button>复制</button></div><p>100–150 词</p></article>
+<p class="instruction">看原文里的 their social life 和解释。第二轮先改对范围，再把对象缩短，点「重新检查」。</p>
+<article class="ok"><div><b>保留 · 讨论范围 · 改正</b><button>复制</button></div><p>人际交往</p></article>
+<article class="bad"><div><b>先试 · 对象 · 漏掉限定词</b><button>复制</button></div><p>students</p></article>
+<p class="instruction">看原文 college students，确认悟空指出缺了哪一类学生。把第 2 格改回下方答案，点「重新检查」。</p>
+<article class="ok"><div><b>保留 · 对象 · 最后改正</b><button>复制</button></div><p>university students</p></article>
+<aside class="guide move"><b>看悟空</b>　右手挥手微笑开课。范围错时摇头戴眼镜，对象不完整时短歪头。四项通过后点头，带出朋友之间的故事。</aside></section>
+<section id="step2"><small>STEP 02　/　13</small><h2>整理经历</h2><h3>让悟空接住半句话</h3>
+<p class="instruction">先在第一格粘贴下方重复短语。看到 6 秒倒计时，在倒计时结束前点击框外空白处，展示取消取景。再把整框替换为正式经历。第二格先留空，点「让悟空追问」。若出现写作引导，先给一条没有回答交流变化的想法。等它指出问题，再补上交流的变化。需要换思路时用框内「重新开始引导」，顶部「重新开始」会重置整节课。</p>
+<article class="hint"><div><b>辅助 · 重复粘贴 · 不提交</b><button>复制</button></div><p>小雨发照片小雨发照片</p></article>
+<article class="ok"><div><b>保留 · 一次具体的经历</b><button>复制</button></div><p>小雨和小安是大学室友。放假回家后，小雨每周日都在微信群里给小安发一张晚饭的照片。</p></article>
+<article class="bad"><div><b>先试 · 若问聊天有什么变化</b><button>复制</button></div><p>小安的手机相册里多了几张照片。</p></article>
+<article class="hint"><div><b>辅助 · 若追问她们聊了什么</b><button>复制</button></div><p>小安问这道菜怎么做，还发来自己做的晚饭。她们都喜欢做菜。</p></article>
+<article class="hint"><div><b>辅助 · 若追问后来怎样了</b><button>复制</button></div><p>她们原来假期很少联系，现在每周都聊做饭的事，感觉更亲近了。</p></article>
+<p class="instruction">思路够用就点「回到写作」。检查原文还在，补齐第二格，点「开始写中心句」。</p>
+<article class="ok"><div><b>保留 · 这件事怎样改变了她们的交流</b><button>复制</button></div><p>以前放假时她们很少联系。现在她们每周都聊自己做的菜，多了共同话题，关系也更亲近了。</p></article>
+<aside class="guide move"><b>看悟空</b>　悟空应顺着晚饭照片问交流变化。引导到能写就收住，经历通过后轻点头微笑，过渡到立场。</aside></section>
+<section id="step3"><small>STEP 03　/　13</small><h2>确认立场</h2><h3>有了好处，还差什么</h3>
+<p class="instruction">选择「两面都有」。先输入只有好处的中心句，停约 4 秒看草稿提示，再点「请悟空看看」。如果已经在讲解，等它结束。</p>
+<article class="bad"><div><b>先试 · 只说一面</b><button>复制</button></div><p>Social media helps college students stay close.</p></article>
+<article class="ok"><div><b>保留 · 补上另一面</b><button>复制</button></div><p>Social media helps college students stay connected but can also reduce face-to-face conversations.</p></article>
+<p class="instruction">再次点「请悟空看看」，通过后点「确认观点」。记住两条主线，假期分享和见面分心。</p>
+<aside class="guide move"><b>看悟空</b>　看它能否指出句子和所选立场不一致。改对后点头鼓励，确认观点后右手邀请开始写。</aside></section>
+<section id="step4"><small>STEP 04　/　13</small><h2>搭建开头</h2><h3>连续退格，语音接受帮助</h3>
+<p class="guide coach"><b>不取景</b>　距上次询问至少 45 秒。点空白框，粘贴下方试写，把光标放到末尾。5 秒内分开按 3 次退格，删掉 xyz，停 1.5 秒。不要长按，不要切窗口。</p>
+<article class="hint"><div><b>辅助 · 退格用 · 不提交</b><button>复制</button></div><p>Many college students xyz</p></article>
+<p class="guide coach"><b>说话</b>　等听到问话、页面显示正在听，说「需要」。确认只出现求助框，没有照片。若没听清，点「需要帮助」。若处在冷却期，直接点「主动求助 → 需要，帮我理思路」。</p>
+<p class="instruction">在引导框里点「换个简单问法」，按实际问题输入一句。若已有词组提示就直接查看，否则点「给我英文表达」。再点「回到写作」，把试写整行替换成背景句。</p>
+<article class="hint"><div><b>辅助 · 回答开头写什么</b><button>复制</button></div><p>大学生常在网上给朋友分享照片和消息。</p></article>
+<article class="ok"><div><b>保留 · 搭建开头</b><button>复制</button></div><p>Many college students use social media every day to share photos and news with friends.</p></article>
+<p class="instruction">点「继续 · 拆解范例」。这里只写背景，中心句会接在后面。</p>
+<aside class="guide move"><b>看悟空</b>　歪头、眨眼、语音询问，接受后给开头的提示。完成后轻点头戴眼镜，衔接到阅读范例。</aside></section>
+<section id="step5"><small>STEP 05　/　13</small><h2>拆解范例</h2><h3>把例子和原因分开</h3>
+<p class="instruction">先选第 2 句，点「检查分析」。看悟空指出这句话讲了约饭这件事。再选第 3 句，点「检查分析」。</p>
+<article class="bad"><div><b>先试 · 第一次选择</b></div><p>第 2 句 · 例证</p></article>
+<article class="ok"><div><b>保留 · 改选</b></div><p>第 3 句 · 解释</p></article>
+<aside class="guide move"><b>看悟空</b>　选错时歪头思考。改对后左手邀请，回到自己的论点。约饭只用来学句子作用，不要抄进自己的作文。</aside></section>
+<section id="step6"><small>STEP 06　/　13</small><h2>提出论点</h2><h3>静默陪写和恢复</h3>
+<p class="instruction">点「静默陪写」。把第一段的观点填进去，留在框里 20 秒。确认没有取景和语音打断。点「恢复动作与讲解」，再点「继续 · 给出例证」。尽量一次通过，展示主动鼓励。</p>
+<article class="ok"><div><b>保留 · 提出论点</b><button>复制</button></div><p>Online groups help friends stay close even when they live in different cities.</p></article>
+<aside class="guide move"><b>看悟空</b>　静默期间保留文字，恢复后右手邀请、期待表情，请学生举例。</aside></section>
+<section id="step7"><small>STEP 07　/　13</small><h2>给出例证</h2><h3>已写内容也能触发观察</h3>
+<article class="ok"><div><b>保留 · 给出例证</b><button>复制</button></div><p>For example, Yu sends her roommate An a photo of her dinner in their group chat every Sunday during the holidays.</p></article>
+<p class="guide coach"><b>取景</b>　填好先别提交，停 20 秒，双手自然放下，低头看手边的纸质材料。和第 01 步比较。若识别为读纸，悟空应留出时间。若主动询问，说「不需要」，保留句子。继续输入能取消未完成的观察。</p>
+<p class="instruction">等弹窗消失或关闭，再点「继续 · 解释原因」。</p>
+<aside class="guide move"><b>看悟空</b>　这次有文字也会计时。通过后换左手邀请，配好奇表情，让孩子从照片过渡到聊天的变化。</aside></section>
+<section id="step8"><small>STEP 08　/　13</small><h2>解释原因</h2><h3>按悟空胸键，让它当读者</h3>
+<p class="instruction">等上一步回位，点「启用胸键」。看到轻按提示后，在机身稳定时轻按一次胸键并松手。若胸键不可用，点网页「问问读者」。胸键第一问只做表情和语音，避免碰手。屏幕出现问题后，在「我的思路」输入。</p>
+<article class="hint"><div><b>辅助 · 读者问照片为什么有用</b><button>复制</button></div><p>她们都爱做饭。看到照片，小安会问菜怎么做，她们就有新话题了。</p></article>
+<p class="instruction">回到写作，关闭胸键。先原样重复上一句，点「继续 · 独立成段」。让悟空指出只是又讲了一次例子。再替换成解释，重新提交。</p>
+<article class="bad"><div><b>先试 · 只重复例证</b><button>复制</button></div><p>For example, Yu sends her roommate An a photo of her dinner in their group chat every Sunday during the holidays.</p></article>
+<article class="ok"><div><b>保留 · 解释联系</b><button>复制</button></div><p>They both love cooking, so the photos give them something to talk about and help them feel closer.</p></article>
+<aside class="guide move"><b>看悟空</b>　重复例子时短歪头思考，改好后右手抬起鼓励。听它把三步方法交给学生独立使用。</aside></section>
+<section id="step9"><small>STEP 09　/　13</small><h2>独立成段</h2><h3>语音婉拒，然后双手鼓励</h3>
+<p class="guide coach"><b>不取景</b>　距上一次询问至少 45 秒。粘贴试写，5 秒内连续按 3 次退格，停 1.5 秒。屏幕应保留 However,，不要提交试写。</p>
+<article class="hint"><div><b>辅助 · 退格用 · 不提交</b><button>复制</button></div><p>However, xyz</p></article>
+<p class="guide coach"><b>说话</b>　这次等悟空问完说「不需要」。看弹窗自动关闭、没有取景或新追问。没听清就点「我想自己写」。若第 07 步已演示拒绝且仍在冷却，直接写正文。</p>
+<p class="instruction">替换整行，写满三句。这里一次提交正确版本，点「继续 · 回看方法」。等双臂都放下再继续。</p>
+<article class="ok"><div><b>保留 · 独立成段</b><button>复制</button></div><p>However, social media can interrupt conversations at dinner. For example, An watches short videos while her friends are talking. As a result, she misses their stories and cannot join the conversation.</p></article>
+<aside class="guide move"><b>看悟空</b>　独立完成一段后，左臂先抬，右臂跟上，双手一起停一下，再依次放下。首次通过配酷表情，订正后可能换成惊喜表情。</aside></section>
+<section id="step10"><small>STEP 10　/　13</small><h2>回看方法</h2><h3>保留选对的，只改错的</h3>
+<p class="instruction">按第 1、2、3 句的顺序选标签，点「继续 · 写结尾」。看第 1 和第 3 句旁的解释。只改第 1 句，确认第 3 句的提示还在，最后改第 3 句并重新提交。</p>
+<article class="bad"><div><b>先试 · 第一次选择</b></div><p>Ex 解释 → Ev 例证 → P 观点</p></article>
+<article class="ok"><div><b>保留 · 最后保留</b></div><p>P 观点 → Ev 例证 → Ex 解释</p></article>
+<aside class="guide move"><b>看悟空</b>　首句说手机会打断谈话，第二句是刷视频的具体事例，第三句才是后果。悟空先歪头戴眼镜，改对后点头笑。</aside></section>
+<section id="step11"><small>STEP 11　/　13</small><h2>写结尾</h2><h3>主动请读者提问</h3>
+<p class="instruction">这次不等停笔，直接点网页「问问读者」。若问到可行的建议，在思路框里回答，回到正文。结尾要同时照顾线上联系和当面聊天。</p>
+<article class="hint"><div><b>辅助 · 读者提问参考</b><button>复制</button></div><p>放假时用群聊保持联系，和朋友吃饭时把手机收起来。</p></article>
+<article class="ok"><div><b>保留 · 写结尾</b><button>复制</button></div><p>Overall, college students should stay in touch online but put their phones away when they meet friends.</p></article>
+<p class="instruction">点「继续 · 修订全文」。查看自动拼成的四段，确认开头只有一个中心句。</p>
+<aside class="guide move"><b>看悟空</b>　网页提问可以配手势。结尾通过后左手邀请、通读眼镜，提醒对照开头和结尾。</aside></section>
+<section id="step12"><small>STEP 12　/　13</small><h2>修订全文</h2><h3>先查格式，再查逻辑</h3>
+<p class="instruction">选中后两段，一次删除，点「确认定稿」。看篇幅或段落提示。再用下面的四段错稿替换全文并提交。它长度足够，但两个主体段都在说线上聊天的好处。</p>
+<article class="bad"><div><b>先试 · 四段错稿 · 缺少面对面交流的反例</b><button>复制</button></div><p>Many college students use social media every day to share photos and news with friends. Social media helps college students stay connected but can also reduce face-to-face conversations.
+
+Online groups help friends stay close even when they live in different cities. For example, Yu sends her roommate An a photo of her dinner in their group chat every Sunday during the holidays. They both love cooking, so the photos give them something to talk about and help them feel closer.
+
+Online groups also help classmates stay close. For example, Yu shares a photo of her breakfast every Saturday. This gives her friends something to talk about during the holidays.
+
+Overall, college students should stay in touch online but put their phones away when they meet friends.</p></article>
+<p class="instruction">查看反馈是否引用第三段，指出中心句承诺的另一面没写出来。用下方定稿恢复饭桌情景，再点「确认定稿」。若错稿被提前放行，记为漏判，点「继续修改」再改，不要导出错稿。</p>
+<article class="ok"><div><b>保留 · 四段定稿 · 128 词</b><button>复制</button></div><p>Many college students use social media every day to share photos and news with friends. Social media helps college students stay connected but can also reduce face-to-face conversations.
+
+Online groups help friends stay close even when they live in different cities. For example, Yu sends her roommate An a photo of her dinner in their group chat every Sunday during the holidays. They both love cooking, so the photos give them something to talk about and help them feel closer.
+
+However, social media can interrupt conversations at dinner. For example, An watches short videos while her friends are talking. As a result, she misses their stories and cannot join the conversation.
+
+Overall, college students should stay in touch online but put their phones away when they meet friends.</p></article>
+<aside class="guide move"><b>看悟空</b>　对照报告里的中心句、两段论证、衔接、结尾和语言。全文通过后右手挥别、爱心表情。若只看到规则检查，请核对模型配置，不能把格式通过当作模型评语。</aside></section>
+<section id="step13"><small>STEP 13　/　13</small><h2>导出</h2><h3>请孩子说出自己的进步</h3>
+<p class="instruction">展开检查记录，回看一处原文标记和一次修改。点「导出全文」，打开文件核对四段和第三段的短视频例子。可在导出后刷新，检查定稿保留。不要再点重新开始。</p>
+<article class="hint"><div><b>辅助 · 孩子最后可以读这一句</b><button>复制</button></div><p>They both love cooking, so the photos give them something to talk about and help them feel closer.</p></article>
+<aside class="guide move"><b>看悟空</b>　把最后一句留给孩子。导出不再触发挥手。确认已看到取景、语音接受与拒绝、错误定位、读者提问、左右手邀请、双手鼓励和全文评语。</aside></section>
+</main><script>
+const select=document.querySelector("select"),sections=[...document.querySelectorAll("section")];
+const prev=document.querySelector("#prev"),next=document.querySelector("#next"),mode=document.querySelector("#mode");
+function sync(){
+ const current=window.scrollY+innerHeight>=document.documentElement.scrollHeight-2?sections.at(-1):sections.filter(s=>s.getBoundingClientRect().top<=100).at(-1)||sections[0];
+ select.value=current.id;prev.disabled=current===sections[0];next.disabled=current===sections.at(-1);
+}
+function jump(i){sections[i]?.scrollIntoView();sync()}
+select.onchange=()=>jump(select.selectedIndex);
+prev.onclick=()=>jump(select.selectedIndex-1);next.onclick=()=>jump(select.selectedIndex+1);
+addEventListener("scroll",sync);sync()
+mode.onclick=()=>{const here=select.value,quick=document.body.classList.toggle('quick');mode.setAttribute('aria-pressed',String(quick));mode.textContent=quick?'看完整脚本':'只看正例';document.getElementById(here).scrollIntoView()};
+document.querySelectorAll('article button').forEach(b=>b.onclick=async()=>{const el=b.closest('article').querySelector('p');try{await navigator.clipboard.writeText(el.textContent);b.textContent='已复制'}catch{const r=document.createRange();r.selectNodeContents(el);getSelection().removeAllRanges();getSelection().addRange(r);b.textContent='按 ⌘C'}setTimeout(()=>b.textContent='复制',1800)});
+</script></html>

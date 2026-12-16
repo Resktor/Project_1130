@@ -1,0 +1,209 @@
+{
+  "parts": [
+    "Nowadays, many ",
+    "college students",
+    " spend a significant amount of time on ",
+    "social media",
+    " platforms such as ",
+    "WeChat and TikTok",
+    ". What impact does this have on their ",
+    "social life",
+    "? You should write an essay on this topic in at least ",
+    "100 words but no more than 150 words",
+    "."
+  ],
+  "lines": {
+    "review_topic": "回到题目想一想，这件事会让大学生和朋友相处得怎么样呢？",
+    "review_task": "咱们一次改一处。看看下面的小提示，先把这一点补上。",
+    "review_logic": "把这两句话连起来读读。中间加点什么，朋友就能读懂了呢？",
+    "review_language": "看看提示里的英文。先改这一个小地方，再读一遍。",
+    "pass_story": "四个空都找对了！接下来，想一件朋友在网上聊天的小事。可以用中文，也可以编个故事。",
+    "pass_draft": "你说清了交流的变化。想想对大学生来说，这件事有好处，还是有麻烦？也可以两面都写。",
+    "pass_ready": "你的想法说清楚了。读一遍，和你心里想的一样，就点确认观点。",
+    "pass_model": "开头写好啦！读读四句话，选出解释午餐邀请为什么能帮人交朋友的那一句。",
+    "pass_point": "找到了！约饭是例子，让同学更容易开口就是原因。现在回到你的文章，先写一个想法。",
+    "pass_example": "我知道你想说什么了。用一句英语，讲件能说明这个想法的小事吧。",
+    "pass_explain": "我看懂发生了什么。接着说说，这件事让他们的聊天有什么变化？",
+    "pass_solo": "你把例子和原因连起来了！换个想法，自己试试这三步。说想法，举例子，讲原因。",
+    "pass_identify": "第二段写好啦！咱们给每句话贴个小标签，看看它在帮什么忙。",
+    "pass_ending": "每句话的任务都找到了。写结尾时，说说你的想法，再给同学一个能做到的小建议。",
+    "pass_revise": "你写出了自己的建议。咱们从头读一遍，看看开头和结尾说的是不是同一个意思。",
+    "pass_guide": "这个想法用得上！回到刚才那一格，把它写下来吧。",
+    "pass_fixed": "你把刚才缺的地方补上了。现在试着写进自己的句子里吧。",
+
+    "look_away": "草稿帮你留着呢。准备好了，我们就接着写。",
+    "posture_tilt": "咱们放松一下肩膀，坐舒服了再写吧。",
+    "start": "嗨，我是悟空！今天咱们一起写英语小短文。你来说想法，我陪你找例子。",
+    "read_task": "先来填四个空。前两个，找出题目讲的是什么、跟谁有关。第三个，看看他们生活的哪一方面受了影响。最后一空，填最少和最多写多少词。",
+    "clue_topic": "第一空，看第一句。微信和抖音是两个例子。往前找一找，哪几个词能把它们放在一起说？",
+    "clue_people": "第二空，找找是哪一群学生。表示学生的英文单词前面，还有一个小线索。",
+    "clue_scope": "第三空，找到带问号的那句。它问的是他们生活中的哪一部分？",
+    "clue_length": "第四空，最后一句里有两个数字。一个告诉你至少写多少词，一个告诉你最多写多少词。",
+    "extra": "你找到了两个例子。再往前读一读，它们都属于哪一类呢？",
+    "scope": "这一空要找生活中的一个方面。再看看问句的最后几个词。",
+    "people": "这一空要写清是哪一群学生。把表示学生的词和它前面的词连起来读一读。",
+    "topic": "看看你填的词，能把两个例子都包括进去吗？回到第一句，再往前找一找。",
+    "length": "看最后一句。最少写多少词，最多写多少词？两个数都填在这一格里。",
+    "story": "可以想象两位大学生在群里聊天。第一格写发生了什么，第二格写他们的交流有什么变化。",
+    "chat": "有了这个群，他们聊天的次数或者话题变了吗？",
+    "phone": "一个朋友在看手机，另一个正在说话。接下来可能会发生什么？",
+    "detail": "试着把以前和后来比一比。他们更常聊天了，还是更少了？",
+    "draft": "先选你想说的那一面，再用一句英语告诉我，社交媒体让大学生的交往有了什么变化。",
+    "english": "想法可以先用中文说。写进文章时，试着用一句简单的英语。",
+    "subject": "再加几个词，让我看出是什么让朋友们的交流变了。",
+    "student": "读读你写的句子。能看出故事里的学生在上大学吗？",
+    "relation": "你写到了大学生。接着说说，他们和朋友相处时有什么变化？",
+    "balance": "你选了两面都有。读一读你的句子，好处和麻烦都写到了吗？",
+    "positive": "想写好处呀。你觉得，朋友们做什么事变得更容易了？",
+    "negative": "想写麻烦呀。它会让朋友们做什么事变得更难呢？",
+    "direction": "试着把“有影响”说得更清楚。比如，聊天变多了，还是变少了？",
+    "punct": "再看一眼句尾，是不是还差个标点？",
+    "ready": "读一遍这句话。和你想的一样，就点确认观点。",
+    "done": "你的想法已经记下来了。咱们在前面加一句，告诉大家故事的背景。",
+    "scope_help": "想想，和朋友聊天、一起玩，属于生活中的哪一部分？",
+    "story_help": "先说谁在网上做了什么。再接着说，从那以后，他们……",
+    "draft_help": "把句子读给自己听。能听出来朋友们的交流有了什么变化吗？",
+    "read_help": "先读第一句，再读带问号的那一句。想一想，问句里的“他们”说的是前面哪一群人？",
+    "outline": "你的想法已经写好了。在它前面加一句英语，写大学生平时怎样用社交媒体。",
+    "model": "读这四句话。哪一句告诉你，午餐邀请为什么能帮同学交朋友？",
+    "point": "看看开头写的想法。先挑一点，用一句英语说清楚。",
+    "example": "举个小例子吧。用一句英语写清谁做了什么。",
+    "explain": "读读刚才的小故事。接下来，他们的交流发生了什么变化？用一两句英语写出来吧。",
+    "offer": "这一步，要不要我陪你一起想想？",
+    "logic": "咱们顺着这个例子想一想。这件事，最先改变了什么？",
+    "contrast": "再换个角度想。如果没有这件事，结果会有什么不同？",
+    "returning": "你已经想到了，可以试着写下来啦。",
+    "phrases": "这几个英语小短语里，选一个最适合你的故事的吧。",
+    "solo": "这次换一点来写。至少写三句英语。先说想法，再举例子，最后讲讲原因。",
+    "identify": "给每句话选个标签。说想法，举例子，还是讲原因？同一个标签可以用好几次。",
+    "ending": "结尾先说说你的想法，再告诉同学，下次可以怎么做。",
+    "revise": "咱们当一回小读者。先看两个例子有没有讲清原因，再看看结尾有没有回答开头的问题。",
+    "finish": "你写完了一整篇英语短文！挑一句你最喜欢的，读给自己听听吧。",
+    "retry_model": "先区分两件事。哪句话写了发生的事？再找一句，说说它为什么能帮人交朋友。",
+    "short_text": "把这几个词连成一句英语，最后加上标点吧。",
+    "repeat_example": "这句和前面很像。已经写了发生的事，再说说朋友们的交流有什么变化吧。",
+    "more_detail": "这一段需要至少三句。看一看，想法、例子和原因，还缺哪一个？",
+    "tag_again": "数一数，想法、例子、原因，少了哪个标签？要是还没写这句话，可以回上一步补上。",
+    "revise_length": "看看下方的数字。全文要分成四段，一共写一百到一百五十个英语单词。",
+    "vague": "试着说一件能看见、听见的小变化。",
+    "off_topic": "这篇文章讲朋友怎么相处。把你的想法和朋友之间的交流连起来吧。",
+    "retell": "你已经讲了发生了什么。接下来，朋友们聊天时有什么变化？",
+    "impact": "可以先这样说，因为这件事，他们比以前更……",
+    "same": "刚才说过这一点了。要是没有这件事，他们还会这样吗？",
+    "opposite": "想象一下，要是没发生这件事，朋友们还会这样聊天吗？",
+    "conflict": "前面和这里讲的好像不一样。读一遍，看看有没有漏掉一个“不”字。",
+    "reason": "结果写出来了。再想想，是什么让朋友们有了这个变化？",
+    "detail_again": "想一个小场景。谁在网上做了什么？编一个也可以。",
+    "advice": "你的想法我听懂了。下次和朋友在一起，能试试哪个小办法？",
+    "background_fact": "先说你看到了什么。你自己的看法，留给下一句。",
+    "label_fix": "看看标出来的那句话。读完旁边的小提示，再给它选一次标签吧。",
+    "return_ok": "你写出了变化。再想想，要是没有这件事，会有什么不同？",
+    "test_voice": "你好呀，我是悟空。咱们一起写吧！"
+  },
+  "unitId": "unit-3",
+  "title": "Unit 3 · Social Media",
+  "sharedConcepts": [
+    "审题区分主题、对象和范围",
+    "由经历解释社交关系的变化",
+    "用英文中心句表达立场",
+    "背景与观点组成开头",
+    "用 PEEL 组织例证并解释因果",
+    "独立迁移与四段修订"
+  ],
+  "knowledgeGraph": [
+    {
+      "id": "writing_scope",
+      "titleZh": "审题",
+      "category": "writing",
+      "prerequisites": []
+    },
+    {
+      "id": "writing_evidence",
+      "titleZh": "素材",
+      "category": "writing",
+      "prerequisites": [
+        "writing_scope"
+      ]
+    },
+    {
+      "id": "writing_opinion",
+      "titleZh": "中心句",
+      "category": "writing",
+      "prerequisites": [
+        "writing_evidence"
+      ]
+    },
+    {
+      "id": "writing_opening",
+      "titleZh": "开头",
+      "category": "writing",
+      "prerequisites": [
+        "writing_opinion"
+      ]
+    },
+    {
+      "id": "writing_model",
+      "titleZh": "辨析",
+      "category": "writing",
+      "prerequisites": [
+        "writing_opening"
+      ]
+    },
+    {
+      "id": "writing_point",
+      "titleZh": "论点",
+      "category": "writing",
+      "prerequisites": [
+        "writing_model"
+      ]
+    },
+    {
+      "id": "writing_example",
+      "titleZh": "例证",
+      "category": "writing",
+      "prerequisites": [
+        "writing_point"
+      ]
+    },
+    {
+      "id": "writing_explain",
+      "titleZh": "解释",
+      "category": "writing",
+      "prerequisites": [
+        "writing_example"
+      ]
+    },
+    {
+      "id": "writing_solo",
+      "titleZh": "独立段",
+      "category": "writing",
+      "prerequisites": [
+        "writing_explain"
+      ]
+    },
+    {
+      "id": "writing_identify",
+      "titleZh": "自检",
+      "category": "writing",
+      "prerequisites": [
+        "writing_solo"
+      ]
+    },
+    {
+      "id": "writing_ending",
+      "titleZh": "结尾",
+      "category": "writing",
+      "prerequisites": [
+        "writing_identify"
+      ]
+    },
+    {
+      "id": "writing_revise",
+      "titleZh": "全文",
+      "category": "writing",
+      "prerequisites": [
+        "writing_ending"
+      ]
+    }
+  ]
+}
