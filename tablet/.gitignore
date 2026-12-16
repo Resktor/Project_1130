@@ -1,0 +1,5 @@
+.gradle/
+build/
+src/main/assets/course.zip
+__pycache__/
+local.properties

@@ -19,7 +19,7 @@ const LLM_CONFIG_KEY = 'wukong_llm_config_v1';
 export const DEFAULT_LLM_CONFIG: LlmConfig = {
   apiBaseUrl: 'https://api.deepseek.com/v1',
   apiKey: '',
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   enableWukongVoice: false,
 };
 
@@ -28,10 +28,15 @@ export function loadLlmConfig(): LlmConfig {
     const raw = localStorage.getItem(LLM_CONFIG_KEY);
     if (!raw) return { ...DEFAULT_LLM_CONFIG };
     const parsed = JSON.parse(raw) as Partial<LlmConfig>;
+    const apiBaseUrl = parsed.apiBaseUrl?.trim() || DEFAULT_LLM_CONFIG.apiBaseUrl;
+    const model = parsed.model?.trim() || DEFAULT_LLM_CONFIG.model;
+    const official = /^https:\/\/api\.deepseek\.com(\/v1)?\/?$/.test(apiBaseUrl);
+    const previous = !(parsed as {flashMigration?: boolean}).flashMigration && ['deepseek-chat', 'deepseek-reasoner', 'deepseek-v4-pro',
+      'deepseek-v4-flash', 'deepseek-v4-flash-vision-exp'].includes(model);
     return {
-      apiBaseUrl: parsed.apiBaseUrl?.trim() || DEFAULT_LLM_CONFIG.apiBaseUrl,
+      apiBaseUrl,
       apiKey: parsed.apiKey?.trim() || '',
-      model: parsed.model?.trim() || DEFAULT_LLM_CONFIG.model,
+      model: official && previous ? DEFAULT_LLM_CONFIG.model : model,
       enableWukongVoice: Boolean(parsed.enableWukongVoice),
     };
   } catch {
@@ -40,7 +45,7 @@ export function loadLlmConfig(): LlmConfig {
 }
 
 export function saveLlmConfig(config: LlmConfig): void {
-  localStorage.setItem(LLM_CONFIG_KEY, JSON.stringify(config));
+  localStorage.setItem(LLM_CONFIG_KEY, JSON.stringify({...config, flashMigration:true}));
 }
 
 export interface ScaffoldHintRequest {

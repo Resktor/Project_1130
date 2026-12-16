@@ -20,6 +20,7 @@ export type RobotAction =
   | 'idle'
   | 'nod'
   | 'tilt_head'
+  | 'raise_hand'
   | 'wave'
   | 'cheer'
   | 'gentle_glow'
@@ -69,6 +70,7 @@ const ACTION_LABELS: Record<RobotAction, string> = {
   idle: '待机陪伴',
   nod: '轻点头示意',
   tilt_head: '歪头倾听思考',
+  raise_hand: '举手追问',
   wave: '招手打招呼',
   cheer: '欢呼眨眼鼓励',
   gentle_glow: '呼吸灯微提示',
@@ -179,6 +181,20 @@ export class VirtualWukongProxy implements RobotProxy {
       bubble: null,
     };
     this.notify();
+  }
+
+  async sendToDevice(event: string, output:"bluetooth"|"robot",volume:number,standalone=false,spoken?:string,opening?:{choice:"stand"|"skip";token:string},feedback?:string) {
+    if (this.state.mode === 'exam_locked') throw Error('静默模式');
+    const params=new URLSearchParams({output,volume:String(volume),standalone:String(standalone)})
+    const res = await fetch('/api/social/robot/' + encodeURIComponent(event)+'?'+params, {
+      method: 'POST', headers: { 'X-Classroom': 'social', 'Content-Type': 'application/json',
+        ...(feedback ? {'X-Writing-Feedback':feedback} : {}),
+        ...(opening ? {'X-Opening-Choice':opening.choice,'X-Opening-Token':opening.token} : {}) },
+      body: spoken && sessionStorage.getItem('writing.onlineVoice') === '1'
+        ? JSON.stringify({text:spoken.slice(0,160), onlineVoice:true}) : undefined,
+    });
+    if (!res.ok) throw Error('未获设备确认');
+    return res.json();
   }
 
   triggerHeadPat(): void {

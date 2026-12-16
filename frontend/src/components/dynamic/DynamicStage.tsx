@@ -24,6 +24,7 @@ import { StressQuizAtomicCard } from './widgets/StressQuizAtomicCard';
 import { VocabAtomicCard } from './widgets/VocabAtomicCard';
 
 const WIDGET_LABELS: Record<WidgetType, string> = {
+  writing_card: '议论文写作',
   listening_card: '原声精听',
   vocab_card: '核心词汇',
   shadowing_card: '影子跟读',
@@ -81,7 +82,17 @@ interface DynamicStageProps {
   onRestartDynamicFlow: () => void;
 }
 
-export function DynamicStage({
+import {WritingAtomicCard, type WritingCardProps} from './widgets/WritingAtomicCard';
+
+export function DynamicStage(props: DynamicStageProps | WritingCardProps) {
+  if ('writing' in props) {
+    if (props.currentStep.widgetType !== 'writing_card') return <p>教学卡片类型不匹配</p>;
+    return <WritingAtomicCard {...props} />;
+  }
+  return <ListeningStage {...props} />;
+}
+
+function ListeningStage({
   currentStep,
   knowledgeProgress,
   stepHistory,

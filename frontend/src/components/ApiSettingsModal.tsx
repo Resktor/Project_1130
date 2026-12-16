@@ -18,14 +18,19 @@ import {
 interface ApiSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfigSaved: (config: LlmConfig) => void;
+  writingEnabled?: boolean;
+  onConfigSaved: (config: LlmConfig, enabled?:boolean) => void;
 }
 
 export function ApiSettingsModal({
   isOpen,
   onClose,
-  onConfigSaved,
+  onConfigSaved, writingEnabled,
 }: ApiSettingsModalProps) {
+  const [onlineVoice, setOnlineVoice] = useState(false);
+  const [images, setImages] = useState(false);
+  const [observe, setObserve] = useState(true);
+  const [enabled, enable] = useState(!!writingEnabled);
   const [form, setForm] = useState<LlmConfig>(() => loadLlmConfig());
   const [savedToast, setSavedToast] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -37,18 +42,25 @@ export function ApiSettingsModal({
   // Always sync latest config (including voice toggle changed in Wukong sidebar) when opening
   useEffect(() => {
     if (isOpen) {
+      enable(!!writingEnabled);
+      setImages(sessionStorage.getItem("writing.dsImages") === "1");
+      setOnlineVoice(sessionStorage.getItem("writing.onlineVoice") === "1");
+      if(writingEnabled!==undefined)setObserve(sessionStorage.getItem("writing.visionPaused")!=="1");
       setForm(loadLlmConfig());
       setTestResult(null);
       setSavedToast(false);
     }
-  }, [isOpen]);
+  }, [isOpen,writingEnabled]);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     saveLlmConfig(form);
-    onConfigSaved(form);
+    if (writingEnabled !== undefined) sessionStorage.setItem("writing.dsImages",images && enabled && observe ? "1" : "0");
+    if(writingEnabled!==undefined) sessionStorage.setItem("writing.visionPaused",observe?"0":"1");
+    if (writingEnabled !== undefined) sessionStorage.setItem("writing.onlineVoice", onlineVoice ? "1" : "0");
+    onConfigSaved(form, enabled);
     setSavedToast(true);
     window.setTimeout(() => {
       setSavedToast(false);
@@ -69,8 +81,10 @@ export function ApiSettingsModal({
       ...DEFAULT_LLM_CONFIG,
       enableWukongVoice: form.enableWukongVoice,
     };
+    setImages(false);
     setForm(reset);
     setTestResult(null);
+    if(writingEnabled !== undefined){enable(false);return;}
     saveLlmConfig(reset);
     onConfigSaved(reset);
   };
@@ -82,7 +96,7 @@ export function ApiSettingsModal({
       aria-modal="true"
       aria-labelledby="api-settings-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div className="max-h-full overflow-y-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <div className="flex items-center gap-2">
             <KeyRound className="h-5 w-5 text-indigo-600" />
@@ -100,7 +114,7 @@ export function ApiSettingsModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5 p-5">
+        <form onChange={()=>setTestResult(null)} onSubmit={handleSubmit} className="space-y-3.5 p-5">
           <div
             className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs ${
               form.apiKey.trim()
@@ -110,7 +124,7 @@ export function ApiSettingsModal({
           >
             <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              {form.apiKey.trim() ? (
+              {writingEnabled !== undefined ? <span>支持 OpenAI 兼容的 Chat Completions 和 JSON 输出。密钥保存在本机浏览器，留空使用后端配置。请仅填写可信服务地址。</span> : form.apiKey.trim() ? (
                 <span>
                   已配置前端透传 API Key：将通过后端统一代理调用 DeepSeek/兼容大模型（支持同时在后端 <code>.env</code> 配置）。
                 </span>
@@ -137,7 +151,7 @@ export function ApiSettingsModal({
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">
-              API Key（可选，留空走内置 Mock）
+              API Key（可留空使用后端配置）
             </label>
             <input
               type="password"
@@ -150,18 +164,33 @@ export function ApiSettingsModal({
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">
-              模型名称（Model）
+              模型 ID（DeepSeek 最新 Flash · deepseek-flash）
             </label>
             <input
               type="text"
               value={form.model}
               onChange={(e) => setForm({ ...form, model: e.target.value })}
-              placeholder="deepseek-chat"
+              placeholder="deepseek-flash"
               className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
             />
           </div>
 
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
+          {writingEnabled !== undefined ? <><label className="block rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
+            <input type="checkbox" checked={enabled} onChange={e=>enable(e.target.checked)} /> 本标签页启用模型陪写
+            <span className="mt-1 block">审题时发送题目和四项回答，提交求助时发送相关草稿、问答和立场，检查中心句时发送立场和中心句。停笔后检查当前栏。提交段落时发送原题、当前内容和相关上文，定稿时发送全文。</span>
+          </label>
+          <label className="block rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
+            <input type="checkbox" checked={observe} onChange={e=>setObserve(e.target.checked)}/> 允许悟空在写作停顿等事件发生时短暂取景
+            <span className="block mt-1">点进空白或已有文字的作答框，立即显示 20 秒倒计时。没有操作就开始取景，继续输入会重新计时。在同一框里，5 秒内连续退格 3 次或 45 秒内删改两轮，停 1.5 秒会直接询问是否需要帮助，不取景。选中替换也算删改。相邻短语明显重复时，停 6 秒也会触发。每轮最多 18 秒，继续输入即停止。只使用悟空摄像头，无需正对镜头。未勾选下方选项时只发送姿态摘要，照片在本机处理。关闭后仍可主动求助。</span>
+          </label>
+          <label className="block rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
+            <input type="checkbox" checked={images} disabled={!enabled || !observe} onChange={e=>setImages(e.target.checked)} /> 让 DeepSeek 直接看悟空画面
+            <span className="block mt-1">仅本标签页。每轮自动发送 3 张悟空摄像头照片到 DeepSeek 官方接口，可能包含面孔、书本和周围环境。需已获拍摄和上传许可。只支持 deepseek-flash。图片判断和草稿分析分开发送。</span>
+          </label>
+          <label className="block rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
+            {document.querySelector('meta[name="tablet-agent"]') ? <span>平板使用内置晓伊语音提示，个性化反馈显示在屏幕上。</span> : <><input type="checkbox" checked={onlineVoice} onChange={e=>setOnlineVoice(e.target.checked)} /> 晓伊在线朗读个性化反馈
+            <span className="block mt-1">本标签页开启后，会把要朗读的衔接语和纠错提示发给微软语音服务，可能含作答片段。关闭或网络异常时播放本地晓伊提示，具体反馈仍显示在网页上。</span></>}
+          </label></> : <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
             <span>自习态 L2/L3 气泡自动朗读中文语音</span>
             <input
               type="checkbox"
@@ -171,7 +200,7 @@ export function ApiSettingsModal({
               }
               className="h-4 w-4 rounded accent-indigo-600"
             />
-          </label>
+          </label>}
 
           {testResult && (
             <div
@@ -193,7 +222,7 @@ export function ApiSettingsModal({
                 className="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                用 Mock
+                {writingEnabled !== undefined ? "重置" : "用 Mock"}
               </button>
               <button
                 type="button"

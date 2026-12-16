@@ -12,6 +12,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
+from .social import router as social_router
+from . import transfer
 from . import agent_engine, db, kb_service, llm_service
 from .schemas import (
     EventIngestRequest,
@@ -73,11 +75,13 @@ def _map_perception_signal(req: PerceptionEventRequest) -> str | None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init_db()
+    transfer.start()
     kb_service.load_kb()
     try:
         yield
     finally:
         _close_sse_subscribers()
+        transfer.stop()
         await llm_service.close_http_client()
 
 
@@ -87,6 +91,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.include_router(social_router)
+app.include_router(transfer.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -283,7 +289,10 @@ async def stream_perception_events(
 
 
 @app.get("/api/memory/{student_id}")
-def get_memory(student_id: str):
+def get_memory(student_id: str, unitId: str = "unit-1"):
+    if unitId == "unit-3":
+        mem = agent_engine.writing_memory(student_id)
+        return {**mem, "knowledgeProgress": agent_engine.build_knowledge_progress(mem["kpMastery"], unitId)}
     mem = db.get_or_init_student_memory(
         student_id, kb_service.get_shared_concepts(), kb_service.get_kp_ids()
     )

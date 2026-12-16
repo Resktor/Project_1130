@@ -47,7 +47,13 @@ import type {
 } from './types/textbook';
 import { setBeforeSpeakHandler, stopSpeech } from './utils/speechPlayer';
 
+import Writing from './Writing';
+
 export function App() {
+  return location.pathname === '/prototype' ? <ListeningUnit /> : <Writing />;
+}
+
+function ListeningUnit() {
   const [viewMode, setViewMode] = useState<WorkspaceViewMode>('dynamic');
   const [isWukongMobileOpen, setIsWukongMobileOpen] = useState(false);
   const [isApiSettingsOpen, setIsApiSettingsOpen] = useState(false);
@@ -184,34 +190,7 @@ export function App() {
     return unitKb?.lessons[0] ?? null;
   }, [unitKb]);
 
-  const applyRobotDirective = useCallback((step: DynamicStep) => {
-    if (proactiveEngine.getStatus().mode === 'exam_locked') return;
-    virtualWukongProxy.setExpression(step.robotAction.expression);
-    virtualWukongProxy.performAction(
-      step.robotAction.action,
-      step.robotAction.actionLabel,
-    );
-    if (step.robotAction.bubbleText) {
-      virtualWukongProxy.presentBubble(
-        {
-          id: `dyn_bub_${step.stepId}`,
-          level: step.robotAction.level,
-          text: step.robotAction.bubbleText,
-          targetAnchor: step.targetKnowledgeIds[0] ?? step.stepId,
-          antiSpoilerVerified: true,
-          sourceLabel:
-            step.metrics.source === 'llm'
-              ? 'DeepSeek 动态编排'
-              : 'Agent 智能策略',
-          foregroundMode: proactiveEngine.getStatus().foregroundMode,
-          studentState: proactiveEngine.getStatus().studentState,
-          feedbackOrigin: 'supervisor_proactive',
-          createdAtMs: Date.now(),
-        },
-        false,
-      );
-    }
-  }, []);
+  const applyRobotDirective = useCallback((step: DynamicStep) => proactiveEngine.presentStep(step), []);
 
   const fetchDynamicStep = useCallback(
     async (
@@ -740,6 +719,7 @@ export function App() {
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <main className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-6">
+          <a className="inline-block mb-3 text-sm font-semibold text-teal-700" href="/">Unit 3 · 社交媒体写作 →</a>
           {viewMode === 'dynamic' ? (
             <DynamicStage
               currentStep={currentStep}

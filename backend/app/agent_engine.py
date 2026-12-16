@@ -26,8 +26,8 @@ def _status_from_mastery(mastery: float, attempts: int, miss_count: int) -> str:
     return "unseen"
 
 
-def build_knowledge_progress(kp_mastery: dict[str, dict[str, Any]]) -> list[KnowledgeProgressItem]:
-    kb = kb_service.load_kb()
+def build_knowledge_progress(kp_mastery: dict[str, dict[str, Any]], unit_id: str = "unit-1") -> list[KnowledgeProgressItem]:
+    kb = kb_service.load_kb(unit_id)
     items: list[KnowledgeProgressItem] = []
     for kp in kb.get("knowledgeGraph", []):
         kp_id = kp["id"]
@@ -358,6 +358,11 @@ def _build_recording_widget(kp: dict[str, Any], scaffold_level: str) -> tuple[st
 
 
 async def plan_next_step(req: NextStepRequest) -> NextStepResponse:
+    if req.unitId == "unit-3":
+        return await plan_writing(req)
+    if req.writing or req.trigger.startswith("writing_"):
+        from fastapi import HTTPException
+        raise HTTPException(422, "写作任务需要 Unit 3")
     t_start = time.perf_counter()
     kb = kb_service.load_kb()
     kp_map = kb_service.get_kp_map()
@@ -753,3 +758,151 @@ async def plan_next_step(req: NextStepRequest) -> NextStepResponse:
         ),
         knowledgeProgress=build_knowledge_progress(kp_mastery),
     )
+
+
+def writing_memory(student_id: str):
+    kb = kb_service.load_kb("unit-3")
+    memory = db.get_or_init_student_memory(
+        "unit-3:" + student_id, kb["sharedConcepts"], [k["id"] for k in kb["knowledgeGraph"]]
+    )
+    memory["sharedContext"].update(unitTitle=kb["title"], visitedSections=["writing"])
+    return memory
+
+
+async def plan_writing(req: NextStepRequest) -> NextStepResponse:
+    import uuid
+    from fastapi import HTTPException
+    from .social import GESTURES, suggestion
+
+    started = time.perf_counter()
+    kb = kb_service.load_kb("unit-3")
+    draft = req.writing
+    if not draft or req.trigger not in ("initial", "jump_kp", "writing_review", "writing_confirm","writing_guide"):
+        raise HTTPException(422, "写作任务缺少当前稿件或事件不匹配")
+    from .workshop import CUES, check
+    extended = draft.phase == "workshop"
+    phase = draft.section if extended else ["read","story","draft"].index(draft.phase)
+    guide = req.trigger == "writing_guide"
+    if guide and phase != 0:
+        raise HTTPException(422, "仅审题环节可请求带读")
+    review = req.trigger == "writing_review"
+    confirm = req.trigger == "writing_confirm"
+    if confirm and (phase != 2 or not draft.sentence.strip() or not draft.stance or
+                    not draft.story.strip() or not draft.effect.strip() or draft.marks != {1,3,7,9}):
+        raise HTTPException(422, "请先完成审题、素材和中心句")
+    role_issues = []
+    llm_ms, source = 0.0, "smart_mock"
+    if extended:
+        if review and phase == 12:
+            raise HTTPException(422, "请返回修订稿再检查")
+        if review and phase == 9:
+            from .workshop import review_roles, paragraph_rows
+            analysis = None
+            if req.writingAi:
+                from .writing_dialogue import classify_roles
+                analysis, llm_ms = await classify_roles(paragraph_rows(draft.previous), req.llmOverride)
+                source = "llm"
+            problem, role_issues = review_roles(draft.text, draft.previous, analysis)
+        else:
+            problem = check(phase,draft.text,draft.previous,draft.guidedEffect) if review else None
+        cue = problem or CUES[phase + int(review)]
+    else:
+        cue = suggestion(draft) if review else ("outline" if confirm else CUES[phase])
+    reading_evidence = {}
+    reading_feedback = None
+    if review and phase == 0 and draft.reading is not None:
+        from .writing_dialogue import check_reading
+        if not req.writingAi:
+            raise HTTPException(409, "请先启用模型陪写。")
+        reading_feedback, reading_evidence, llm_ms = await check_reading(kb["parts"], draft.reading, req.llmOverride)
+        source = "llm"
+        cue = next((key for key, hint in reading_feedback.items() if hint), "story")
+    if review and phase == 2 and req.writingAi and draft.stance and cue not in ("english","story","draft"):
+        cue, llm_ms, source = await llm_service.writing_feedback(draft, cue, req.llmOverride)
+
+    from .writing_dialogue import SUBMISSION_GOALS, assess_submission
+    submission = None
+    if review and req.writingAi and phase in SUBMISSION_GOALS:
+        submission, llm_ms = await assess_submission(phase, draft, "".join(kb["parts"]), req.llmOverride)
+        source = "llm"
+        # Exact format constraints remain deterministic. Semantic checks allow paraphrases.
+        required = problem if extended and problem in {
+            "short_text", "revise_length", "more_detail", "repeat_example"
+        } else None
+        if submission["kind"] != "pass":
+            cue = "review_" + submission["kind"]
+        elif required:
+            cue = required
+            if phase == 11:
+                submission.update(kind="task", quote="", bridge="", feedback=kb["lines"][cue],
+                                  question="对照下方的段数和词数，先调整不符合要求的一项。")
+            else:
+                submission = None
+        else:
+            cue = CUES[phase+1]
+        if extended:
+            problem = None if cue == CUES[phase+1] else cue
+
+    mem = writing_memory(req.studentId)
+    notes = mem["individualNotes"]
+    graph = kb["knowledgeGraph"]
+    current = graph[min(phase,len(graph)-1)]["id"]
+    entry = mem["kpMastery"][current]
+    passed = (not problem) if extended else cue == ["story","draft","ready"][phase]
+    next_phase = 3 if confirm else phase + int(review and passed and phase != 2)
+    if guide:
+        cue, next_phase = "story", 1
+        notes["lastUpdateSummary"] = "悟空带读后进入素材整理"
+        notes["lastWritingHint"] = None
+        if entry["mastery"] < 0.75:
+            entry.update(mastery=0.6,status="improving")
+    target = graph[min(next_phase, len(graph)-1)]["id"]
+    support = ""
+    if review:
+        entry["attempts"] += 1
+        if passed:
+            entry["mastery"] = 1.0
+        else:
+            entry["missCount"] += 1
+            entry["mastery"] = 0.0
+            if not extended and not submission and notes.get("lastWritingHint") == cue:
+                # Re-read the same blank. A generic reading hint points to people
+                # even when the learner is trying to correct the word limit.
+                support = {"scope":"scope_help", "people":"clue_people",
+                           "topic":"clue_topic", "length":"clue_length"}.get(
+                               cue, draft.phase + "_help") if phase == 0 else draft.phase + "_help"
+        entry["status"] = _status_from_mastery(entry["mastery"], entry["attempts"], entry["missCount"])
+        notes["lastWritingHint"] = cue
+        notes["lastUpdateSummary"] = graph[phase]["titleZh"] + ("已通过检查" if passed else "待修改")
+    if confirm:
+        notes["lastUpdateSummary"] = "学生确认中心句"
+    if review or confirm or guide:
+        db.save_student_memory(mem["studentId"], mem["sharedContext"], notes, mem["kpMastery"])
+    speech = support or cue
+    gesture = GESTURES.get(speech)
+    action, label = {
+        "greet": ("idle", "开课问候"), "ok_sign": ("idle", "独立段自检完成"),
+        "smile": ("idle", "定稿微笑"),
+    }.get(gesture, ("idle", "语音提示"))
+    elapsed = round((time.perf_counter()-started)*1000, 2)
+    step = NextStepResponse(
+        stepId=uuid.uuid4().hex, widgetType="writing_card", targetKnowledgeIds=[target],
+        rationaleZh=kb["lines"][speech],
+        scaffoldLevel="high" if support else "faded" if next_phase >= 8 or passed or confirm else "standard",
+        widgetProps=dict(phase=next_phase, cue=speech, roleIssues=role_issues,
+            # A navigation event or a user override is not a correct answer.
+            passCue=("finish" if cue=="finish" else "pass_"+cue) if review and passed else None,
+            submission=submission, readingFeedback=reading_feedback, readingEvidence=reading_evidence,
+            guidedMarks=[1,3,7,9] if guide or (reading_feedback and passed) else None,
+            corrections=[i for i in (1,3,5,7,9) if (i in draft.marks) != (i != 5)] if phase==0 and review and not reading_feedback else [],
+            parts=kb["parts"], lines=kb["lines"]),
+        robotAction=RobotActionDirective(action=action, actionLabel=label,
+            expression="happy" if passed or confirm else "thinking",
+            deviceCue=speech, level="L2" if support else "L1", bubbleText=kb["lines"][speech]),
+        knowledgeProgress=build_knowledge_progress(mem["kpMastery"], req.unitId),
+        metrics=StepMetrics(decisionMs=elapsed, llmMs=llm_ms, source=source))
+    if review or confirm or guide:
+        db.record_step(step_id=step.stepId, session_id=req.sessionId, student_id=mem["studentId"],
+            widget_type=step.widgetType, target_knowledge_ids=[current], rationale_zh=step.rationaleZh,
+            trigger=req.trigger, decision_ms=elapsed, llm_ms=llm_ms)
+    return step

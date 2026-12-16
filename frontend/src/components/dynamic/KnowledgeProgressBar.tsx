@@ -17,11 +17,13 @@ interface KnowledgeProgressBarProps {
   engineSource?: 'llm' | 'smart_mock';
   isLoadingStep: boolean;
   onSelectKp?: (kpId: string) => void;
-  onManualNext: () => void;
-  onRestart: () => void;
+  writing?: boolean;
+  onManualNext?: () => void;
+  onRestart?: () => void;
 }
 
 export function KnowledgeProgressBar({
+  writing,
   items,
   activeKpIds,
   backendOnline,
@@ -51,9 +53,9 @@ export function KnowledgeProgressBar({
               }`}
               title={backendOnline ? 'KB + Agent 后端在线' : '后端离线'}
             />
-            <span className="font-semibold text-slate-800">Unit 1 掌握度</span>
+            <span className="font-semibold text-slate-800">{writing ? '写作检查' : 'Unit 1 掌握度'}</span>
             <span className="font-mono text-[11px] text-slate-500">
-              {masteredCount}/{items.length || 6} · {avgMastery}%
+              {masteredCount}/{items.length || 6} {!writing && <>· {avgMastery}%</>}
             </span>
           </div>
 
@@ -71,7 +73,7 @@ export function KnowledgeProgressBar({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        {!writing && <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={onManualNext}
@@ -91,12 +93,12 @@ export function KnowledgeProgressBar({
             <RotateCcw className="h-3 w-3" />
             重置
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Single-row 6-node strip */}
       {items.length > 0 && (
-        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+        <div className={writing ? "grid grid-cols-3 gap-2" : "grid grid-cols-3 gap-1.5 sm:grid-cols-6"}>
           {items.map((item) => {
             const isActive = activeKpIds.includes(item.kpId);
             const pct = Math.round(item.mastery * 100);
@@ -118,7 +120,7 @@ export function KnowledgeProgressBar({
                 key={item.kpId}
                 type="button"
                 onClick={() => onSelectKp?.(item.kpId)}
-                title={`${item.titleZh}（${pct}%）`}
+                disabled={!onSelectKp} title={writing ? `已检查 ${item.attempts} 次` : `${item.titleZh}（${pct}%）`}
                 className={`flex h-8 items-center justify-between gap-1 rounded-xl px-2.5 text-[11px] font-medium transition ${tone}`}
               >
                 <span className="flex min-w-0 items-center gap-1 truncate">
@@ -132,7 +134,7 @@ export function KnowledgeProgressBar({
                     isActive ? 'text-indigo-100' : 'opacity-70'
                   }`}
                 >
-                  {pct}%
+                  {writing ? (item.status === "mastered" ? "通过" : item.status==="improving" ? "带读" : item.attempts ? "待改" : "未查") : pct+"%"}
                 </span>
               </button>
             );

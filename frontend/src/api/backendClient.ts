@@ -13,6 +13,7 @@ export interface LlmOverridePayload {
 }
 
 export type StepTrigger =
+  | 'writing_guide' | 'writing_review' | 'writing_confirm'
   | 'initial'
   | 'answer_correct'
   | 'answer_wrong'
@@ -32,6 +33,13 @@ export interface NextStepPayload {
   sessionId?: string;
   unitId?: string;
   trigger: StepTrigger;
+  writingAi?: boolean;
+  writing?: {
+    revision?: {previous:string;feedback:string;question:string;attempts:number};
+    reading?: Record<"topic"|"people"|"scope"|"length", string>;
+    phase: 'read' | 'story' | 'draft' | 'workshop'; section?:number; text?:string; previous?:string[]; guidedEffect?:string; marks: number[]; story: string; effect: string;
+    stance: 'positive' | 'negative' | 'both' | null; sentence: string;
+  };
   lastStepId?: string | null;
   focusKpId?: string | null;
   lastOutcome?: {

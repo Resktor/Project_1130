@@ -1,0 +1,690 @@
+.writing {
+  min-height: 100%;
+  background: #f6f5ef;
+  color: #1b3741;
+  font: 16px/1.7 system-ui;
+  --green: #116859;
+  overflow-wrap: anywhere;
+}
+.writing header,
+.writing strong,
+.writing b,
+.writing button,
+.writing .primary,
+.writing nav,
+.writing .heading,
+.writing .actions,
+.writing .options {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+html:has(.writing) {
+  scroll-padding-top: 82px;
+}
+.writing header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: white;
+  border-bottom: 1px solid #e5e4dd;
+  padding: 9px max(5vw, calc((100% - 1140px) / 2));
+  gap: 24px;
+}
+.writing strong {
+  color: var(--green);
+  font-size: 20px;
+}
+.writing header span,
+.writing footer,
+.writing article p,
+.writing aside > a {
+  font-size: 14px;
+  color: #627476;
+}
+.writing button,
+.writing .primary {
+  cursor: pointer;
+  padding: 9px 15px;
+  border: 1px solid #d6dcd8;
+  border-radius: 10px;
+  font-weight: 550;
+  font-size: 14px;
+  background: white;
+  color: var(--green);
+  justify-content: center;
+}
+.writing button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.writing button:hover:enabled {
+  border-color: var(--green);
+  background: #e1f1e9;
+  color: #155544;
+}
+.writing header button {
+  margin-left: auto;
+}
+.writing .desk {
+  width: min(90%, 1140px);
+  margin: auto;
+  padding: 40px 0;
+}
+.writing .heading {
+  justify-content: space-between;
+  margin-bottom: 26px;
+  flex-wrap: wrap;
+  gap: 22px;
+}
+.writing small {
+  font-size: 12px;
+  letter-spacing: 1.4px;
+  color: var(--green);
+  font-weight: 650;
+}
+.writing h1 {
+  font: 600 clamp(38px, 4vw, 56px)/1.2 Georgia;
+  margin: 5px 0;
+}
+.writing h2 {
+  font-size: 25px;
+  font-weight: 650;
+  margin: 10px 0;
+}
+.writing nav button {
+  border: none;
+  background: none;
+  padding: 9px;
+  color: #516667;
+}
+.writing nav .active,
+.writing .primary,
+.writing .options [aria-pressed="true"] {
+  background: var(--green);
+  color: white;
+  opacity: 1;
+}
+.writing .columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+}
+.writing article,
+.writing section {
+  border-radius: 20px;
+  background: white;
+  padding: clamp(20px, 3vw, 40px);
+  border: 1px solid #e5e4de;
+}
+.writing article {
+  align-self: start;
+}
+.writing section {
+  padding: 25px;
+  margin-bottom: 18px;
+}
+.writing section:first-child {
+  background: #173f40;
+  color: white;
+}
+.writing section:first-child small {
+  color: #b5dbcb;
+  display: block;
+  margin-top: 6px;
+}
+.writing section p {
+  margin: 16px 0;
+  line-height: 1.9;
+}
+.writing section button {
+  display: inline-flex;
+  margin: 4px;
+  padding: 8px;
+}
+.writing section blockquote {
+  color: #173f40;
+}
+.writing aside > a {
+  padding-left: 16px;
+}
+.writing .paper,
+.writing .english {
+  font:
+    21px/1.9 Georgia,
+    serif;
+}
+.writing .paper {
+  padding: 22px 0;
+}
+.writing .paper button {
+  display: inline;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  font: inherit;
+  text-align: left;
+  color: #125d56;
+  text-decoration: underline dashed #7ca99d 1px;
+  text-underline-offset: 5px;
+}
+.writing .paper [aria-pressed="true"] {
+  background: #ffe4a3;
+  text-decoration: none;
+}
+.writing .actions,
+.writing .options {
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.writing article footer {
+  border-top: 1px solid #eee;
+  padding-top: 15px;
+  font-size: 12px;
+}
+.writing label {
+  display: block;
+  margin-top: 16px;
+  font-weight: 600;
+}
+.writing textarea {
+  display: block;
+  border: 1px solid #ced8d3;
+  border-radius: 10px;
+  padding: 14px;
+  width: 100%;
+  min-height: 115px;
+  font-weight: 400;
+  margin-top: 6px;
+}
+.writing details,
+.writing blockquote,
+.writing .inlineNote:not(:empty) {
+  padding: 13px 18px;
+  background: #eff5ef;
+  margin: 14px 0;
+  border-radius: 10px;
+}
+.writing summary {
+  cursor: pointer;
+}
+.writing fieldset {
+  min-width: 0;
+}
+.writing .inlineNote:not(:empty) {
+  background: #fff5dd;
+}
+@media (max-width: 900px) {
+  .writing .columns {
+    grid-template-columns: 1fr;
+  }
+  .writing header span {
+    display: none;
+  }
+  .writing .desk {
+    padding: 20px 0;
+  }
+  .writing nav {
+    gap: 2px;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .writing nav button {
+    font-size: 12px;
+    padding: 7px 4px;
+    gap: 3px;
+  }
+  .writing h2 {
+    font-size: 21px;
+  }
+  .writing .paper {
+    font-size: 18px;
+  }
+  .writing header {
+    gap: 6px;
+  }
+  .writing strong {
+    font-size: 17px;
+  }
+  .writing .options button {
+    padding: 8px;
+  }
+}
+.writing-progress {
+  margin-bottom: 18px;
+}
+.writing .writing-progress section {
+  background: white;
+  color: #234448;
+  padding: 14px 18px;
+}
+.writing .writing-progress section button {
+  opacity: 1;
+  margin: 0;
+  color: #244c4b;
+  background: #edf4f1;
+  display: flex;
+  justify-content: space-between;
+}
+.writing .writing-progress section button.bg-indigo-600 {
+  background: #116859;
+  color: white;
+}
+.writing .writing-progress section button.bg-rose-50 {
+  background: #fff1d6;
+  color: #734607;
+}
+.writing-progress .sm\:block {
+  display: none;
+}
+.writing article {
+  scroll-margin-top: 12px;
+}
+.writing .guideBox {
+  border-left: 4px solid #c28732;
+  background: #fff6de;
+  border-radius: 8px;
+  padding: 12px 15px;
+  margin: 12px 0;
+  font-size: 15px;
+}
+.writing .paper button.fix {
+  background: #ffe0d9;
+  text-decoration: underline solid #bd5927;
+}
+.writing .guideBox .actions {
+  margin: 9px 0 0;
+}
+.writing .guideBox button {
+  white-space: normal;
+  text-align: left;
+}
+.writing .actions {
+  scroll-margin-bottom: 30px;
+}
+@media (min-width: 901px) and (max-height: 850px) {
+  .writing .desk {
+    padding: 14px 0;
+  }
+  .writing .heading {
+    margin-bottom: 12px;
+  }
+  .writing h1 {
+    font-size: 32px;
+  }
+  .writing .paper {
+    padding: 10px 0;
+    font-size: 19px;
+    line-height: 1.8;
+  }
+  .writing article {
+    padding: 18px 24px;
+  }
+  .writing .writing-progress section {
+    padding: 7px 15px;
+    margin-bottom: 8px;
+  }
+  .writing .writing-progress {
+    margin-bottom: 10px;
+  }
+  .writing .heading small {
+    display: none;
+  }
+  .writing h2 {
+    margin: 3px 0;
+    font-size: 22px;
+  }
+}
+.writing .journey {
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.writing .journeyProgress {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font-size: 14px;
+  color: #116859;
+  margin: 14px 0;
+}
+.writing progress {
+  flex: 1;
+  height: 8px;
+  accent-color: #116859;
+}
+.writing .plan,
+.writing .coach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  margin: 16px 0;
+}
+.writing .plan span {
+  background: #eef2ec;
+  font-size: 14px;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.writing .plan .current {
+  background: #116859;
+  color: white;
+}
+.writing .coach {
+  padding: 15px;
+  border: 1px solid #e1dbbf;
+  border-radius: 14px;
+  background: #fff7de;
+}
+.writing .coach.wait,
+.writing .coach.dismiss {
+  font-size: 13px;
+  background: #f1f6f3;
+  color: #346057;
+  border: none;
+  justify-content: space-between;
+}
+.writing .coach b,
+.writing .coach p {
+  width: 100%;
+}
+.writing .coach .actions {
+  margin: 0;
+}
+.writing .coach input,
+.writing .extended select {
+  background: white;
+  border: 1px solid #bdcfc8;
+  padding: 9px;
+  border-radius: 8px;
+  width: 100%;
+  font-weight: 400;
+}
+.writing .model button {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  margin: 12px 0;
+  font: 18px/1.6 Georgia;
+}
+.writing .model [aria-pressed="true"] {
+  background: #edf7ed;
+  border-color: #116859;
+}
+.writing .model p {
+  font-family: system-ui;
+}
+.writing .extended textarea {
+  min-height: 155px;
+  font: 18px/1.7 Georgia;
+}
+.writing .extended textarea[aria-label="修订全文"] {
+  min-height: 360px;
+}
+.writing aside .privacy,
+.writing aside summary {
+  font-size: 13px;
+  margin: 10px 14px;
+  color: #50706d;
+}
+.writing .extended .paper {
+  font-size: 18px;
+}
+.writing .extended fieldset {
+  margin-top: 12px;
+}
+.writing .extended label {
+  font-weight: 500;
+}
+.writing .extended label select {
+  margin-top: 6px;
+}
+.writing header {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.writing .soundOptions {
+  display: grid;
+  grid-template-columns: auto minmax(75px, 140px) 44px auto;
+  gap: 2px 10px;
+  align-items: center;
+  margin-left: auto;
+}
+.writing .soundOptions select,
+.writing .soundOptions output {
+  font-size: 14px;
+  color: #116859;
+}
+.writing .soundOptions input {
+  width: 100%;
+  accent-color: #116859;
+}
+.writing .soundOptions div {
+  font-size: 12px;
+  color: #56716b;
+  grid-column: 1/-1;
+}
+.writing .soundOptions button {
+  padding: 5px 10px;
+}
+@media (max-width: 700px) {
+  html:has(.writing) { scroll-padding-top: 135px; }
+  .writing .soundOptions {
+    order: 3;
+    width: 100%;
+    grid-template-columns: auto minmax(50px, 1fr) 34px auto;
+    gap: 4px;
+  }
+  .writing .soundOptions select {
+    font-size: 13px;
+  }
+}
+
+.writing .restartLesson {
+  margin: auto;
+  width: min(420px, 92vw);
+  padding: 26px;
+  background: white;
+  color: #1b3741;
+  border-radius: 18px;
+  box-shadow: 0 18px 50px #102b3340;
+}
+.writing .restartLesson::backdrop { background: #142e3866; }
+.writing .restartLesson h2 { font-size: 20px; font-weight: 700; }
+.writing .restartLesson p { margin: 12px 0; font-size: 15px; }
+.writing .restartLesson a { color: var(--green); text-decoration: underline; font-size: 14px; }
+.writing .restartLesson .actions { justify-content: flex-end; margin: 22px 0 0; }
+@media (max-width: 1190px) {
+  .writing header { padding-inline: 2vw; }
+  .writing header button { padding: 8px 10px; gap: 5px; }
+}
+@media (max-width: 920px) {
+  .writing .soundOptions { order: 3; width: 100%; grid-template-columns: auto 1fr 44px auto; }
+  html:has(.writing) { scroll-padding-top: 144px; }
+}
+.writing .readingFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 12px 16px;
+  margin-bottom: 18px;
+}
+.writing .readingFields label { margin: 0; }
+.writing .readingFields input {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  margin: 6px 0 2px;
+  border: 1px solid #bdcfc8;
+  border-radius: 10px;
+  background: #fff;
+  font: 400 15px/1.5 system-ui;
+}
+.writing .readingFields input:focus { outline: 2px solid var(--green); }
+.writing .readingFields input[aria-invalid=true] { border-color:#b3691b; background:#fffaef; }
+.writing .readingFields small { font: 500 13px/1.5 system-ui; color:var(--green); letter-spacing:normal; }
+.writing .readingFields input[aria-invalid=true] + small { color:#925114; }
+@media(max-width: 540px){.writing .readingFields{grid-template-columns:1fr}}
+.writing .writingVision { background:#eff6f1; border:1px solid #d3e5dc; padding:12px 18px; margin:0 0 18px; border-radius:15px; font-size:14px;}
+.writing .writingVision p {font-size:13px; color:#516862; margin:6px 0;}
+.writing .visionLine,.writing .visionLive {display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap}
+.writing .visionLine span {color:#426860;flex:1;min-width:120px}
+.writing .writingVision button {padding:6px 12px;}
+.writing .visionLive {margin-top:10px}
+.writing .visionLive div {flex:1;min-width:180px}
+.writing .visionLive strong {font-size:15px}
+.writing .visionLive canvas {width:150px;max-width:100%;border-radius:10px;background:#142e38;transform:scaleX(-1)}
+.writing .writingVision summary {font-size:13px;color:#116859;cursor:pointer;}
+.writing .writingVision details {margin-top:4px;background:transparent;padding:0;}
+
+.writing .coach:empty,
+.writing .coach:has(.guidancePanel) { margin: 0; padding: 0; border: 0; background: none; }
+.writing .guidancePanel {
+  margin: auto;
+  width: min(520px, 92vw);
+  max-height: 85dvh;
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid #d6e3dc;
+  border-radius: 18px;
+  color: #183b39;
+  background: #fffdf7;
+  box-shadow: 0 16px 48px #102b3340;
+}
+.writing .guidancePanel[open] { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+.writing .guidancePanel::backdrop { background: #102b335c; }
+.writing .guidancePanel h2 { width:100%; margin:0; font-size:20px; }
+.writing .guidancePanel small { width:100%; }
+.writing .coach.ask .actions button:first-child,
+.writing .guidancePanel button.primary { background:#116859; color:white; }
+.writing .coach.ask {
+  position: fixed;
+  z-index: 1000;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: min(450px, 92vw);
+  max-height: 88dvh;
+  overflow: auto;
+  padding: 26px;
+  border-radius: 20px;
+  border: 1px solid #c6dbd3;
+  background: #fffefa;
+  color: #173941;
+  box-shadow: 0 18px 50px #102b3340, 0 0 0 150vmax #102b3344;
+  gap: 12px;
+}
+.writing .coach.ask .offerTitle {width:100%;font-size:14px;color:#116859;letter-spacing:.08em}
+.writing .coach.ask b {font-size:20px;line-height:1.5;margin-bottom:8px}
+.writing .coach.ask .actions {width:auto;display:contents}
+.writing .coach.ask button {min-height:44px;flex:1 0 auto;justify-content:center}
+.writing .offerCountdown,.writing .visionActive {
+  position:fixed; bottom:16px; left:50%; transform:translateX(-50%); z-index:75;
+  display:flex; align-items:center; gap:6px; padding:8px 16px; background:#174a45;
+  color:white; font-size:13px; border-radius:24px; pointer-events:none; white-space:nowrap;
+}
+.writing .coach:has(.offerCountdown) {background:none;border:0;padding:0;margin:0}
+.writing .posePopup {
+  position:fixed; z-index:950; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:min(390px,90vw); max-height:88dvh; overflow:auto; padding:20px;
+  background:#fffefa; border:1px solid #d4e5df; border-radius:20px; color:#173941;
+  box-shadow:0 18px 50px #102b3340,0 0 0 150vmax #102b3333;
+}
+.writing .posePopup header {display:flex;position:static;gap:8px;align-items:center;justify-content:start;padding:0 0 12px;background:none;border:0}
+.writing .posePopup header button {margin-left:auto;font-size:13px;padding:6px 11px}
+.writing .posePopup canvas {width:100%;border-radius:12px;background:#152f35;transform:scaleX(-1);margin-bottom:10px}
+.writing .posePopup small {display:block;color:#4f6963;font-size:13px}
+.writing .posePopup p {margin:8px 0;font-size:16px;font-weight:600;line-height:1.6}
+.writing .draftAssessment {width:100%;border-left:3px solid #ba7728;padding:4px 12px;color:#674219;font-size:15px}
+.writing .draftAssessment[data-action=resume] {border-color:#116859;color:#12584c}
+.writing .draftAssessment p {margin:6px 0;line-height:1.65}
+
+.writing .paper mark, .writing .readingFields small strong {
+  color: #653906;
+  background: #ffe6a6;
+  border-radius: 4px;
+  box-shadow: inset 0 -2px #cf8621;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.writing .paper:has(mark) { scroll-margin-top: 16px; }
+.writing .readingFields input[aria-invalid=true] + small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.65;
+  margin-top: 7px;
+}
+.writing .readingFields small strong {
+  display: block;
+  width: fit-content;
+  padding: 1px 5px;
+  margin-bottom: 5px;
+  font: bold 15px/1.55 Georgia, serif;
+}
+
+.writing .unsureHelp {display:flex;flex-wrap:wrap;gap:9px;padding:12px 0;border-top:1px solid #d4e5df}
+.writing .unsureHelp b {width:100%;font-size:16px}
+.writing .unsureHelp button {font-size:14px;padding:10px 14px}
+.writing .lessonBridge {margin:14px 0 20px;padding:15px 18px;background:#edf6f1;border-left:4px solid #237467;border-radius:10px;color:#194841;overflow-wrap:anywhere}
+.writing .lessonBridge b {display:block;color:#116859;font-size:14px}
+.writing .lessonBridge q {display:block;margin-top:8px;font:italic 17px/1.55 Georgia,serif;color:#395856}
+.writing .lessonBridge p {margin:8px 0 0;line-height:1.7;font-size:16px}
+.writing .submissionReview mark {background:#ffe8af;color:#654315;overflow-wrap:anywhere}
+
+.writing .robotControls,
+.writing .robotBattery {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.writing .robotBattery {
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--green);
+}
+.writing .robotBattery small { font-size: 12px; letter-spacing: normal; color: inherit; }
+.writing .robotBattery[data-state="low"] { color: #b44215; }
+.writing .robotBattery[data-state="unknown"] { color: #667673; }
+@media (min-width: 921px) and (max-width: 1040px) {
+  .writing .soundOptions { grid-template-columns: auto minmax(60px, 10vw) 38px auto; gap: 2px 6px; }
+  .writing header { gap: 6px; }
+}
+@media (min-width: 921px) and (max-width: 980px), (max-width: 700px) {
+  .writing .robotBattery small { display: none; }
+}
+@media (max-width: 600px) {
+  html:has(.writing) { scroll-padding-top: 190px; }
+}
+
+.extended .roleIssue {display:block; padding:14px 16px; border-left:4px solid #bd7021; background:#fff8e6; border-radius:8px; scroll-margin:24px}
+.extended .roleIssue mark {background:#ffe5aa; color:#263d42}
+.extended .roleIssue select[aria-invalid=true] {border-color:#ac5c15}
+.extended .roleHint {display:block; color:#70400f; font-size:15px; line-height:1.65; margin-top:8px}
+.extended .roleHint strong {display:block; margin-bottom:4px}
+
+.extended .essayReport { margin: 20px 0; padding: 20px; background: #f0f7f3; border-radius: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.extended .essayReport h3, .extended .essayReport dl { margin: 0; }
+.extended .essayReport dl > div { display: grid; grid-template-columns: 7em 1fr; padding: 12px 0; border-top: 1px solid #d5e5dd; }
+.extended .essayReport dt { font-weight: 650; color: #146b60; }
+.extended .essayReport dd { margin: 0; }
+@media (max-width: 620px) { .extended .essayReport dl > div { display: block; } }
+
+.writing .lessonOpening strong { display:block; color:#b5dbcb; font-size:.86em; margin-bottom:4px; }
+.writing .lessonOpening p { line-height:1.65; margin:14px 0; }
+.writing .lessonOpening p + p { border-top:1px solid #ffffff30; padding-top:12px; }
+
+.writing .readingIndex { display:inline-block; margin-right:.55em; color:var(--green); font-variant-numeric:tabular-nums; }
+.writing .readingClue { display:block; margin-top:4px; visibility:hidden; }
+.writing .readingFields .littleQuestion:focus-within .readingClue { visibility:visible; }
+
+.writing .littleQuestion > div { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px; margin-bottom:6px }
+.writing .littleQuestion button { padding:5px 10px; font-size:14px; min-height:36px }
+.writing .childHint { margin:14px 0; background:#eff6f1; border-radius:12px; padding:12px 16px; line-height:1.7 }
+.writing .childHint summary { cursor:pointer; color:var(--green); font-weight:650 }
+.writing .childHint span { display:block; margin-top:5px }
+.writing .transferBox {max-height:88dvh;overflow:auto}
+.writing .transferBox button {margin-left:0}
+.writing .transferBox section {background:#f0f6f2;padding:14px;margin:14px 0;border-radius:12px}
