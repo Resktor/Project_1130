@@ -186,6 +186,56 @@ def missing_education_level(answer: str) -> bool:
         r"|(?:高中|初中|小学|中学)生|同学们?", value))
 
 
+def check_reading_local(parts, answers):
+    """Deterministic local rule checker for step 0 (审题四空) when writingAi is off."""
+    anchors = {
+        "topic": parts[3],
+        "people": parts[1],
+        "scope": parts[7],
+        "length": parts[8].split(" in ")[-1] + parts[9],
+    }
+    raw_values = answers.model_dump()
+    if not all(value.strip() for value in raw_values.values()):
+        raise HTTPException(422, "请先填完四项。")
+
+    feedback: dict[str, str] = {}
+    evidence: dict[str, str] = {}
+
+    topic = unicodedata.normalize("NFKC", raw_values["topic"]).casefold()
+    if re.search(r"social\s*(?:media|networks?|platforms?|networking)|社交(?:媒体|网络|平台)", topic):
+        feedback["topic"] = ""
+    else:
+        evidence["topic"] = anchors["topic"]
+        feedback["topic"] = "such as 是“比如”，往前找这两个平台共同的名字：social media（社交媒体）。"
+
+    people_raw = raw_values["people"]
+    people = unicodedata.normalize("NFKC", people_raw).casefold()
+    if not missing_education_level(people_raw) and re.search(
+        r"college|universit|undergrad|大学|高校|本科", people
+    ):
+        feedback["people"] = ""
+    else:
+        evidence["people"] = anchors["people"]
+        feedback["people"] = "再看 students 前面的 college，它告诉你这群学生上什么学（大学生 / college students）。"
+
+    scope = unicodedata.normalize("NFKC", raw_values["scope"]).casefold()
+    if re.search(r"social\s*li|socializ|socialis|社交|人际|交友|交往|朋友圈|朋友关系", scope):
+        feedback["scope"] = ""
+    else:
+        evidence["scope"] = anchors["scope"]
+        feedback["scope"] = "读问句里的 their social life，它问的是生活中哪一方面（社交生活 / 人际交往）。"
+
+    length = unicodedata.normalize("NFKC", raw_values["length"])
+    nums = [int(n) for n in re.findall(r"\d+", length)]
+    if 100 in nums and 150 in nums and all(n in (100, 150) for n in nums):
+        feedback["length"] = ""
+    else:
+        evidence["length"] = anchors["length"]
+        feedback["length"] = "看句尾的 at least 100 words 和 no more than 150 words，要把 100 和 150 两个数字都写上。"
+
+    return feedback, evidence
+
+
 async def check_reading(parts, answers, override):
     prompt = "".join(parts)
     # Same source spans as the lesson's annotated prompt. Never display invented quotes.

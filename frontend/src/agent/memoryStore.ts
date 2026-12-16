@@ -213,6 +213,32 @@ export class DualLayerMemoryStore {
     this.persistAndNotify(this.snapshot.individualNotes.lastUpdateSummary);
   }
 
+  hydrateIndividualNotesFromServer(serverNotes: Record<string, unknown>): void {
+    const cur = this.snapshot.individualNotes;
+    const nextWeakPoints = Array.isArray(serverNotes.weakPoints)
+      ? (serverNotes.weakPoints as WeakPointNote[])
+      : cur.weakPoints;
+    const nextWins = Array.isArray(serverNotes.independentWins)
+      ? (serverNotes.independentWins as string[])
+      : cur.independentWins;
+    const nextSummary =
+      typeof serverNotes.lastUpdateSummary === 'string'
+        ? serverNotes.lastUpdateSummary
+        : cur.lastUpdateSummary;
+
+    this.snapshot = {
+      ...this.snapshot,
+      individualNotes: {
+        ...cur,
+        weakPoints: nextWeakPoints,
+        independentWins: nextWins,
+        lastUpdateSummary: nextSummary,
+        updatedAtIso: new Date().toISOString(),
+      },
+    };
+    this.persistAndNotify(nextSummary);
+  }
+
   resetIndividualNotes(): void {
     const fresh = createInitialSnapshot();
     this.snapshot = {

@@ -247,7 +247,7 @@ export function RoleplayAtomicCard({
             onClick={onComplete}
             className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"
           >
-            进阶到口语作品录制
+            {propsData.isRefreshBreak ? '换脑完成 · 回到原卡' : '进阶到口语作品录制'}
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>

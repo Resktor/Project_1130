@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from dotenv import load_dotenv
@@ -47,13 +49,31 @@ def current_model(base: str, model: str) -> str:
     return model
 
 
+_LOCAL_PLACEHOLDER_KEY = "local-no-auth"
+_NO_AUTH_SENTINELS = {"local", "local-no-auth", "none", "no-auth", "empty", "ollama"}
+
+
+def _is_local_or_lan_endpoint(base_url: str) -> bool:
+    host = (urlsplit(base_url).hostname or "").strip().lower()
+    if not host:
+        return False
+    if host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".local"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return ip.is_private or ip.is_loopback
+    except ValueError:
+        return False
+
+
 def resolve_llm_config(override: LlmOverride | None = None) -> tuple[str, str, str]:
     env_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
     env_base = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1").strip().rstrip("/")
     env_model = os.getenv("DEEPSEEK_MODEL", "deepseek-flash").strip()
 
     if override is None:
-        return env_base, env_key, current_model(env_base, env_model)
+        resolved_key = env_key or (_LOCAL_PLACEHOLDER_KEY if _is_local_or_lan_endpoint(env_base) else "")
+        return env_base, resolved_key, current_model(env_base, env_model)
 
     override_base = override.apiBaseUrl.strip().rstrip("/") if override.apiBaseUrl and override.apiBaseUrl.strip() else env_base
     override_model = override.model.strip() if override.model and override.model.strip() else env_model
@@ -61,9 +81,10 @@ def resolve_llm_config(override: LlmOverride | None = None) -> tuple[str, str, s
         override_key = override.apiKey.strip()
     elif override_base != env_base:
         # Never forward the configured cloud key to a custom endpoint when apiKey is omitted.
-        override_key = ""
+        # Allow local/LAN no-auth OpenAI-compatible servers via placeholder key.
+        override_key = _LOCAL_PLACEHOLDER_KEY if _is_local_or_lan_endpoint(override_base) else ""
     else:
-        override_key = env_key
+        override_key = env_key or (_LOCAL_PLACEHOLDER_KEY if _is_local_or_lan_endpoint(override_base) else "")
     return override_base, override_key, (override_model if override.model and override.model.strip()
                                          else current_model(override_base, override_model))
 
@@ -103,12 +124,12 @@ async def call_chat_completion(
 
     client = get_http_client()
     started = time.perf_counter()
+    headers = {"Content-Type": "application/json"}
+    if api_key.lower() not in _NO_AUTH_SENTINELS:
+        headers["Authorization"] = f"Bearer {api_key}"
     resp = await client.post(
         f"{base_url}/chat/completions",
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
+        headers=headers,
         json=payload,
     )
     resp.raise_for_status()
@@ -345,6 +366,7 @@ async def try_generate_remedial_drill_with_llm(
     evidence_zh: str,
     feedback_zh: str,
     student_response: Any,
+    diagnostic_focus_zh: str | None = None,
     override: LlmOverride | None = None,
 ) -> tuple[dict[str, Any], float] | None:
     if not is_server_llm_configured(override):
@@ -358,10 +380,11 @@ async def try_generate_remedial_drill_with_llm(
         "options (4项数组, 每项含 id 'A'|'B'|'C'|'D' 和 label), "
         "answerKey ('A'|'B'|'C'|'D'), explanationZh, errorDiagnosisZh。"
     )
+    focus_line = f"\n针对性要求：{diagnostic_focus_zh}" if diagnostic_focus_zh else ""
     user_prompt = (
         f"知识库上下文：\n{kp_context}\n\n"
         f"本次观察：{evidence_zh}\n"
-        f"本次学习重点：{feedback_zh}\n"
+        f"本次学习重点：{feedback_zh}{focus_line}\n"
         f"学生刚才的作答：{student_response if student_response is not None else '未提交作答'}\n"
         "请生成 1 道全新的辨析微练题 JSON。"
     )
@@ -425,3 +448,58 @@ async def writing_feedback(draft, fallback, override):
         except (httpx.HTTPError, ValueError, RuntimeError, KeyError, TypeError, AttributeError):
             pass
     return fallback, 0.0, "smart_mock"
+
+
+async def try_plan_reengagement_with_llm(
+    *,
+    current_kp_title: str,
+    mastery_summary: str,
+    weak_labels: list[str],
+    vocab_catalog: list[dict[str, str]],
+    chunk_catalog: list[dict[str, str]],
+    distracted_count: int,
+    is_posture: bool,
+    override: LlmOverride | None = None,
+) -> tuple[dict[str, Any], float] | None:
+    if not is_server_llm_configured(override):
+        return None
+
+    sys_prompt = (
+        "你是初中英语具身伴学编排智能体“悟空”。学生当前出现连续走神或坐姿偏近，"
+        "请结合学生当前知识点与掌握度，从 3 种轻松换脑卡中选最合适的一种："
+        "1) roleplay_card（趣味1轮英文快问快答）；"
+        "2) vocab_card（挑2个轻松词汇点读，避开已熟练词）；"
+        "3) shadowing_card（挑1句简短词块0.75x跟读）。"
+        "必须严格返回 JSON，字段："
+        "cardType ('roleplay_card'|'vocab_card'|'shadowing_card'), "
+        "vocabIds (若vocab_card给2个id数组), chunkId (若shadowing_card给1个id), "
+        "quickPromptEn, quickPromptZh, quickReplies (若roleplay_card给2条简短英文回复数组), "
+        "rationaleZh (一句话说明为何结合画像选此卡), bubbleText (悟空30字内温和中文提醒)。"
+    )
+    user_prompt = (
+        f"触发事件：{'坐姿偏近提醒' if is_posture else f'连续走神第 {distracted_count} 次'}\n"
+        f"当前学习知识点：{current_kp_title}\n"
+        f"各知识点掌握度：{mastery_summary}\n"
+        f"历史薄弱项：{', '.join(weak_labels) if weak_labels else '暂无'}\n"
+        f"可选词汇：{json.dumps(vocab_catalog, ensure_ascii=False)}\n"
+        f"可选词块：{json.dumps(chunk_catalog, ensure_ascii=False)}\n"
+        "请输出换脑卡编排 JSON。"
+    )
+    try:
+        raw, llm_ms, _ = await call_chat_completion(
+            [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user_prompt}],
+            override,
+            json_mode=True,
+            max_tokens=300,
+        )
+        match = re.search(r"\{[\s\S]*\}", raw)
+        if not match:
+            return None
+        parsed = json.loads(match.group(0))
+        if parsed.get("cardType") not in ("roleplay_card", "vocab_card", "shadowing_card"):
+            return None
+        if not parsed.get("rationaleZh") or not parsed.get("bubbleText"):
+            return None
+        return parsed, llm_ms
+    except Exception:
+        return None

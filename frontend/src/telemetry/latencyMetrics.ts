@@ -30,6 +30,7 @@ export function computeStats(samples: readonly number[]): LatencyBucketStats {
 
 class LatencyMetricsStore {
   private readonly edgeRules: number[] = [];
+  private readonly perceptionAsr: number[] = [];
   private readonly agentDecisions: number[] = [];
   private readonly llmGenerates: number[] = [];
   private readonly endToEndSteps: number[] = [];
@@ -37,6 +38,10 @@ class LatencyMetricsStore {
 
   recordEdgeRule(ms: number): void {
     this.push(this.edgeRules, ms);
+  }
+
+  recordPerceptionAsr(ms: number): void {
+    this.push(this.perceptionAsr, ms);
   }
 
   recordAgentDecision(ms: number): void {
@@ -56,6 +61,7 @@ class LatencyMetricsStore {
   getSnapshot(): LatencyDashboardSnapshot {
     return {
       edgeRuleMs: computeStats(this.edgeRules),
+      perceptionAsrMs: computeStats(this.perceptionAsr),
       agentDecisionMs: computeStats(this.agentDecisions),
       llmGenerateMs: computeStats(this.llmGenerates),
       endToEndStepMs: computeStats(this.endToEndSteps),
@@ -71,6 +77,7 @@ class LatencyMetricsStore {
 
   clear(): void {
     this.edgeRules.length = 0;
+    this.perceptionAsr.length = 0;
     this.agentDecisions.length = 0;
     this.llmGenerates.length = 0;
     this.endToEndSteps.length = 0;

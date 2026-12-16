@@ -105,19 +105,44 @@ function buildSafeMockHint(req: ScaffoldHintRequest): string {
   return `给你搭个小台阶：${req.safeHintContext} 先排除明显不符的选项，再听一遍关键词验证！`;
 }
 
+export function isLocalLlmBaseUrl(apiBaseUrl: string): boolean {
+  const raw = apiBaseUrl.trim();
+  if (!raw) return false;
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+      return true;
+    }
+    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (!ipv4) return false;
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+  } catch {
+    return false;
+  }
+}
+
+export function buildLlmOverride(config: LlmConfig): {
+  apiBaseUrl: string;
+  apiKey: string;
+  model: string;
+} | undefined {
+  const apiKey = config.apiKey.trim();
+  if (!apiKey && !isLocalLlmBaseUrl(config.apiBaseUrl)) {
+    return undefined;
+  }
+  return {
+    apiBaseUrl: config.apiBaseUrl.trim(),
+    apiKey,
+    model: config.model.trim(),
+  };
+}
+
 export async function testLlmConnection(
   config: LlmConfig,
 ): Promise<{ ok: boolean; latencyMs: number; message: string }> {
   try {
-    return await testBackendLlm(
-      config.apiKey.trim()
-        ? {
-            apiBaseUrl: config.apiBaseUrl,
-            apiKey: config.apiKey,
-            model: config.model,
-          }
-        : undefined,
-    );
+    return await testBackendLlm(buildLlmOverride(config));
   } catch (err) {
     return {
       ok: false,
@@ -136,13 +161,7 @@ export async function generateScaffoldHint(
     const res = await proxyHint({
       ...req,
       sessionId: telemetryTracker.getSessionId(),
-      llmOverride: config.apiKey.trim()
-        ? {
-            apiBaseUrl: config.apiBaseUrl,
-            apiKey: config.apiKey,
-            model: config.model,
-          }
-        : undefined,
+      llmOverride: buildLlmOverride(config),
     });
     return {
       text: res.text,
@@ -224,13 +243,7 @@ export async function generateRoleplayReply(
       nextPromptZh: req.nextPromptZh,
       scenarioFocus: req.scenarioFocus,
       sessionId: telemetryTracker.getSessionId(),
-      llmOverride: config.apiKey.trim()
-        ? {
-            apiBaseUrl: config.apiBaseUrl,
-            apiKey: config.apiKey,
-            model: config.model,
-          }
-        : undefined,
+      llmOverride: buildLlmOverride(config),
     });
     return {
       replyEn: res.replyEn,

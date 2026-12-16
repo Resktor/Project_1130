@@ -1,5 +1,6 @@
 {
   "unitId": "unit-1",
+  "moduleType": "listening_speaking",
   "code": "Unit 1",
   "title": "Campus Morning & English Reading Club",
   "description": "校园晨间对话与英语阅读社团（教材知识库 · 含目标、知识点依赖图、词块、重音规律、音频索引与题库）",
@@ -29,10 +30,23 @@
         "4:30 (four thirty) · Room 204 on the second floor（二楼 204 教室）",
         "4:15 (four fifteen) · near the library gate（图书馆门口附近碰面）"
       ],
-      "relatedSentenceIds": ["u1-l1-s3", "u1-l1-s4", "u1-l1-s9", "u1-l1-s10"],
+      "relatedSentenceIds": [
+        "u1-l1-s3",
+        "u1-l1-s4",
+        "u1-l1-s9",
+        "u1-l1-s10"
+      ],
       "relatedVocabIds": [],
-      "relatedChunkIds": ["chk-1", "chk-4"],
-      "relatedQuizIds": ["lis-q1", "lis-q2", "wu-q1", "wu-q2"],
+      "relatedChunkIds": [
+        "chk-1",
+        "chk-4"
+      ],
+      "relatedQuizIds": [
+        "lis-q1",
+        "lis-q2",
+        "wu-q1",
+        "wu-q2"
+      ],
       "remedialContrast": {
         "titleZh": "时间与地点双核对比拆解",
         "diagnosisHintZh": "最常见错因是把“4:15 集合”和“4:30 开课”或把“二楼 204”与其它楼层混淆。",
@@ -63,10 +77,22 @@
             "audioText": "It starts at four thirty in Room 204 on the second floor.",
             "relatedSentenceId": "u1-l1-s4",
             "options": [
-              { "id": "A", "label": "Second floor, starts at 4:30" },
-              { "id": "B", "label": "Second floor, starts at 4:15" },
-              { "id": "C", "label": "First floor, starts at 4:30" },
-              { "id": "D", "label": "Third floor, starts at 4:15" }
+              {
+                "id": "A",
+                "label": "Second floor, starts at 4:30"
+              },
+              {
+                "id": "B",
+                "label": "Second floor, starts at 4:15"
+              },
+              {
+                "id": "C",
+                "label": "First floor, starts at 4:30"
+              },
+              {
+                "id": "D",
+                "label": "Third floor, starts at 4:15"
+              }
             ],
             "answerKey": "A",
             "explanationZh": "Room 204 首位是 2，对应 second floor（二楼），正式开始时间是 4:30（4:15 是碰面时间）。",
@@ -79,8 +105,14 @@
             "audioText": "Great! Let us meet near the library gate at four fifteen.",
             "relatedSentenceId": "u1-l1-s9",
             "options": [
-              { "id": "True", "label": "True（正确）" },
-              { "id": "False", "label": "False（错误）" }
+              {
+                "id": "True",
+                "label": "True（正确）"
+              },
+              {
+                "id": "False",
+                "label": "False（错误）"
+              }
             ],
             "answerKey": "True",
             "explanationZh": "完全正确！4:15 在图书馆门口碰面，4:30 再一起进 204 教室参加活动。",
@@ -94,7 +126,9 @@
       "titleZh": "社团核心词汇与时态",
       "titleEn": "Core Club Vocabulary & Past Tense",
       "category": "vocabulary",
-      "prerequisites": ["kp_time_place"],
+      "prerequisites": [
+        "kp_time_place"
+      ],
       "difficulty": 1,
       "summaryZh": "掌握 gather, dialogue, prepare, confident, exciting, headphones 的词义、词性与一般过去式 prepared。",
       "keyPoints": [
@@ -102,10 +136,29 @@
         "prepare (v.) 准备 → 过去式 prepared",
         "headphones (n. pl.) 头戴耳机；dialogue (n.) 对话"
       ],
-      "relatedSentenceIds": ["u1-l1-s5", "u1-l1-s6", "u1-l1-s7", "u1-l1-s8", "u1-l2-s1", "u1-l2-s5"],
-      "relatedVocabIds": ["voc-1", "voc-2", "voc-3", "voc-4", "voc-5", "voc-6"],
+      "relatedSentenceIds": [
+        "u1-l1-s5",
+        "u1-l1-s6",
+        "u1-l1-s7",
+        "u1-l1-s8",
+        "u1-l2-s1",
+        "u1-l2-s5"
+      ],
+      "relatedVocabIds": [
+        "voc-1",
+        "voc-2",
+        "voc-3",
+        "voc-4",
+        "voc-5",
+        "voc-6"
+      ],
       "relatedChunkIds": [],
-      "relatedQuizIds": ["voc-q1", "voc-q2", "ov-q1", "ov-q2"],
+      "relatedQuizIds": [
+        "voc-q1",
+        "voc-q2",
+        "ov-q1",
+        "ov-q2"
+      ],
       "remedialContrast": {
         "titleZh": "核心词汇词性与变形对比拆解",
         "diagnosisHintZh": "词汇题常在“词性（adj. vs v.）”或“动词过去式 prepared 漏掉 -d”处失分。",
@@ -136,10 +189,22 @@
             "audioText": "Our teacher prepared a fun story about space travel.",
             "relatedSentenceId": "u1-l1-s6",
             "options": [
-              { "id": "A", "label": "prepare" },
-              { "id": "B", "label": "prepared" },
-              { "id": "C", "label": "confident" },
-              { "id": "D", "label": "gather" }
+              {
+                "id": "A",
+                "label": "prepare"
+              },
+              {
+                "id": "B",
+                "label": "prepared"
+              },
+              {
+                "id": "C",
+                "label": "confident"
+              },
+              {
+                "id": "D",
+                "label": "gather"
+              }
             ],
             "answerKey": "B",
             "explanationZh": "句中讲述老师课前已经准备好故事，prepare 的过去式为 prepared。",
@@ -152,10 +217,22 @@
             "audioText": "Please remember to bring your headphones to the reading club.",
             "relatedSentenceId": "u1-l1-s8",
             "options": [
-              { "id": "A", "label": "dialogue" },
-              { "id": "B", "label": "headphones" },
-              { "id": "C", "label": "exciting" },
-              { "id": "D", "label": "math" }
+              {
+                "id": "A",
+                "label": "dialogue"
+              },
+              {
+                "id": "B",
+                "label": "headphones"
+              },
+              {
+                "id": "C",
+                "label": "exciting"
+              },
+              {
+                "id": "D",
+                "label": "math"
+              }
             ],
             "answerKey": "B",
             "explanationZh": "headphones 表示头戴式耳机，通常用复数形式。",
@@ -169,7 +246,9 @@
       "titleZh": "校园邀约词块与跟读",
       "titleEn": "Invitation Chunks & Shadowing",
       "category": "chunks",
-      "prerequisites": ["kp_time_place"],
+      "prerequisites": [
+        "kp_time_place"
+      ],
       "difficulty": 2,
       "summaryZh": "通过 500ms 影子跟读掌握 What time does ... start? / remember to bring ... / Let us meet near ... at ... 等核心词块。",
       "keyPoints": [
@@ -177,9 +256,22 @@
         "Please remember to bring your headphones as well.",
         "Let us meet near the library gate at four fifteen."
       ],
-      "relatedSentenceIds": ["u1-l1-s3", "u1-l1-s5", "u1-l1-s8", "u1-l1-s9"],
-      "relatedVocabIds": ["voc-2", "voc-6"],
-      "relatedChunkIds": ["chk-1", "chk-2", "chk-3", "chk-4"],
+      "relatedSentenceIds": [
+        "u1-l1-s3",
+        "u1-l1-s5",
+        "u1-l1-s8",
+        "u1-l1-s9"
+      ],
+      "relatedVocabIds": [
+        "voc-2",
+        "voc-6"
+      ],
+      "relatedChunkIds": [
+        "chk-1",
+        "chk-2",
+        "chk-3",
+        "chk-4"
+      ],
       "relatedQuizIds": [],
       "remedialContrast": {
         "titleZh": "词块重读与结构拆解",
@@ -211,10 +303,22 @@
             "audioText": "What time does the reading club start after school?",
             "relatedSentenceId": "u1-l1-s3",
             "options": [
-              { "id": "A", "label": "What time does the reading club start?" },
-              { "id": "B", "label": "Remember to bring the reading club?" },
-              { "id": "C", "label": "Let us meet near four thirty?" },
-              { "id": "D", "label": "How exciting does it gather?" }
+              {
+                "id": "A",
+                "label": "What time does the reading club start?"
+              },
+              {
+                "id": "B",
+                "label": "Remember to bring the reading club?"
+              },
+              {
+                "id": "C",
+                "label": "Let us meet near four thirty?"
+              },
+              {
+                "id": "D",
+                "label": "How exciting does it gather?"
+              }
             ],
             "answerKey": "A",
             "explanationZh": "What time does ... start? 是询问具体时间的高频核心词块。",
@@ -228,7 +332,9 @@
       "titleZh": "实词重读与语音节奏",
       "titleEn": "Content Word Stress & Rhythm",
       "category": "pronunciation",
-      "prerequisites": ["kp_chunks_invite"],
+      "prerequisites": [
+        "kp_chunks_invite"
+      ],
       "difficulty": 2,
       "summaryZh": "识别句中传递核心信息的名词、实义动词、形容词与数词，弱读介词、冠词和代词。",
       "keyPoints": [
@@ -236,10 +342,25 @@
         "弱读功能词：介词 (in, at)、冠词 (the)、人称代词 (us)",
         "词内重音：pre-PARE vs HEAD-phones"
       ],
-      "relatedSentenceIds": ["u1-l1-s4", "u1-l1-s8", "u1-l1-s9", "u1-l2-s1"],
-      "relatedVocabIds": ["voc-1", "voc-3", "voc-6"],
-      "relatedChunkIds": ["chk-1", "chk-4"],
-      "relatedQuizIds": ["pro-q1", "pro-q2"],
+      "relatedSentenceIds": [
+        "u1-l1-s4",
+        "u1-l1-s8",
+        "u1-l1-s9",
+        "u1-l2-s1"
+      ],
+      "relatedVocabIds": [
+        "voc-1",
+        "voc-3",
+        "voc-6"
+      ],
+      "relatedChunkIds": [
+        "chk-1",
+        "chk-4"
+      ],
+      "relatedQuizIds": [
+        "pro-q1",
+        "pro-q2"
+      ],
       "remedialContrast": {
         "titleZh": "实词 vs 功能词重读排查法",
         "diagnosisHintZh": "标重音失分通常是把 in / the / at / us 这些虚词也选进去了。",
@@ -268,8 +389,19 @@
             "promptEn": "Quick Check: Tap the 3 content words (action + time) to stress:",
             "promptZh": "【错因微练】用“电报测试法”点选下面句中最关键的 3 个重读实词：",
             "audioText": "Let us meet at four fifteen.",
-            "words": ["Let", "us", "meet", "at", "four", "fifteen"],
-            "answerKey": ["meet", "four", "fifteen"],
+            "words": [
+              "Let",
+              "us",
+              "meet",
+              "at",
+              "four",
+              "fifteen"
+            ],
+            "answerKey": [
+              "meet",
+              "four",
+              "fifteen"
+            ],
             "explanationZh": "us 是代词、at 是介词需弱读；核心动词 meet 与时刻 four fifteen 必须重读。",
             "errorDiagnosisZh": "记得排除代词 us 和介词 at，只保留核心动词与时间数词。"
           },
@@ -278,8 +410,19 @@
             "promptEn": "Quick Check: Tap the 3 core content words (subject + verb + place):",
             "promptZh": "【错因微练】点选句中“谁 + 做什么 + 地点”这 3 个核心实词：",
             "audioText": "Students gather in the bright library.",
-            "words": ["Students", "gather", "in", "the", "bright", "library"],
-            "answerKey": ["Students", "gather", "library"],
+            "words": [
+              "Students",
+              "gather",
+              "in",
+              "the",
+              "bright",
+              "library"
+            ],
+            "answerKey": [
+              "Students",
+              "gather",
+              "library"
+            ],
             "explanationZh": "主语 Students、核心动词 gather 和地点名词 library 构成句子的核心骨架。",
             "errorDiagnosisZh": "不要点选介词 in 或冠词 the。"
           }
@@ -291,7 +434,10 @@
       "titleZh": "语篇精听与细节听写",
       "titleEn": "Listening Comprehension & Dictation",
       "category": "listening",
-      "prerequisites": ["kp_time_place", "kp_club_vocab"],
+      "prerequisites": [
+        "kp_time_place",
+        "kp_club_vocab"
+      ],
       "difficulty": 2,
       "summaryZh": "在连贯对话语境中捕捉故事主题（space travel）、携带物品及结尾学科名称（math class）。",
       "keyPoints": [
@@ -299,10 +445,23 @@
         "第 8 句：notebook, tablet, headphones",
         "第 10 句：Deal! See you after math class."
       ],
-      "relatedSentenceIds": ["u1-l1-s6", "u1-l1-s7", "u1-l1-s8", "u1-l1-s10"],
-      "relatedVocabIds": ["voc-3", "voc-5", "voc-6"],
-      "relatedChunkIds": ["chk-3"],
-      "relatedQuizIds": ["lis-q3"],
+      "relatedSentenceIds": [
+        "u1-l1-s6",
+        "u1-l1-s7",
+        "u1-l1-s8",
+        "u1-l1-s10"
+      ],
+      "relatedVocabIds": [
+        "voc-3",
+        "voc-5",
+        "voc-6"
+      ],
+      "relatedChunkIds": [
+        "chk-3"
+      ],
+      "relatedQuizIds": [
+        "lis-q3"
+      ],
       "remedialContrast": {
         "titleZh": "语篇末尾细节定位法",
         "diagnosisHintZh": "听写细节漏词时，建议切到 0.75x 慢速并只盯住对话最后两句的关键词。",
@@ -344,7 +503,10 @@
       "titleZh": "社团情景口语与表达迁移",
       "titleEn": "Roleplay & Independent Speaking Transfer",
       "category": "speaking",
-      "prerequisites": ["kp_club_vocab", "kp_chunks_invite"],
+      "prerequisites": [
+        "kp_club_vocab",
+        "kp_chunks_invite"
+      ],
       "difficulty": 3,
       "summaryZh": "撤去过多提示脚手架，在社团角色扮演与个人口语作品录制中综合运用时间、地点、物品与感受表达。",
       "keyPoints": [
@@ -352,9 +514,22 @@
         "在情景问答中自然融入 confident / exciting / space travel",
         "支持撤支架进阶表达（先独立回答，需要时再展开提示）"
       ],
-      "relatedSentenceIds": ["u1-l1-s4", "u1-l1-s6", "u1-l1-s8", "u1-l2-s5"],
-      "relatedVocabIds": ["voc-4", "voc-5", "voc-6"],
-      "relatedChunkIds": ["chk-1", "chk-3", "chk-4"],
+      "relatedSentenceIds": [
+        "u1-l1-s4",
+        "u1-l1-s6",
+        "u1-l1-s8",
+        "u1-l2-s5"
+      ],
+      "relatedVocabIds": [
+        "voc-4",
+        "voc-5",
+        "voc-6"
+      ],
+      "relatedChunkIds": [
+        "chk-1",
+        "chk-3",
+        "chk-4"
+      ],
       "relatedQuizIds": [],
       "remedialContrast": {
         "titleZh": "口语表达三步脚手架",
@@ -386,7 +561,9 @@
     {
       "id": "voc-1",
       "targetAnchor": "voc-1",
-      "knowledgeIds": ["kp_club_vocab"],
+      "knowledgeIds": [
+        "kp_club_vocab"
+      ],
       "word": "gather",
       "stressedDisplay": "GA-ther",
       "phonetic": "/ˈɡæðər/",
@@ -401,7 +578,9 @@
     {
       "id": "voc-2",
       "targetAnchor": "voc-2",
-      "knowledgeIds": ["kp_club_vocab"],
+      "knowledgeIds": [
+        "kp_club_vocab"
+      ],
       "word": "dialogue",
       "stressedDisplay": "DI-a-logue",
       "phonetic": "/ˈdaɪəlɒɡ/",
@@ -416,7 +595,9 @@
     {
       "id": "voc-3",
       "targetAnchor": "voc-3",
-      "knowledgeIds": ["kp_club_vocab"],
+      "knowledgeIds": [
+        "kp_club_vocab"
+      ],
       "word": "prepare",
       "stressedDisplay": "pre-PARE",
       "phonetic": "/prɪˈpeər/",
@@ -431,7 +612,10 @@
     {
       "id": "voc-4",
       "targetAnchor": "voc-4",
-      "knowledgeIds": ["kp_club_vocab", "kp_speaking_transfer"],
+      "knowledgeIds": [
+        "kp_club_vocab",
+        "kp_speaking_transfer"
+      ],
       "word": "confident",
       "stressedDisplay": "CON-fi-dent",
       "phonetic": "/ˈkɒnfɪdənt/",
@@ -446,7 +630,10 @@
     {
       "id": "voc-5",
       "targetAnchor": "voc-5",
-      "knowledgeIds": ["kp_club_vocab", "kp_speaking_transfer"],
+      "knowledgeIds": [
+        "kp_club_vocab",
+        "kp_speaking_transfer"
+      ],
       "word": "exciting",
       "stressedDisplay": "ex-CI-ting",
       "phonetic": "/ɪkˈsaɪtɪŋ/",
@@ -461,7 +648,10 @@
     {
       "id": "voc-6",
       "targetAnchor": "voc-6",
-      "knowledgeIds": ["kp_club_vocab", "kp_speaking_transfer"],
+      "knowledgeIds": [
+        "kp_club_vocab",
+        "kp_speaking_transfer"
+      ],
       "word": "headphones",
       "stressedDisplay": "HEAD-phones",
       "phonetic": "/ˈhedfəʊnz/",
@@ -478,10 +668,16 @@
     {
       "id": "chk-1",
       "targetAnchor": "chk-1",
-      "knowledgeIds": ["kp_chunks_invite", "kp_time_place"],
+      "knowledgeIds": [
+        "kp_chunks_invite",
+        "kp_time_place"
+      ],
       "chunkEn": "What time does ... start?",
       "chunkZh": "……几点开始？",
-      "stressedWords": ["time", "start"],
+      "stressedWords": [
+        "time",
+        "start"
+      ],
       "exampleEn": "What time does the reading club start after school?",
       "exampleZh": "放学后阅读社团几点开始？",
       "usageTipZh": "询问具体活动时间的高频句式，句末 start 保持清晰重读。",
@@ -490,10 +686,14 @@
     {
       "id": "chk-2",
       "targetAnchor": "chk-2",
-      "knowledgeIds": ["kp_chunks_invite"],
+      "knowledgeIds": [
+        "kp_chunks_invite"
+      ],
       "chunkEn": "be going to practice ...",
       "chunkZh": "打算练习……",
-      "stressedWords": ["practice"],
+      "stressedWords": [
+        "practice"
+      ],
       "exampleEn": "Are we going to practice a short dialogue together?",
       "exampleZh": "我们会一起练习一段简短的对话吗？",
       "usageTipZh": "表示计划或安排时，going to 在口语中可连读得轻快，重音落在动词 practice。",
@@ -502,10 +702,16 @@
     {
       "id": "chk-3",
       "targetAnchor": "chk-3",
-      "knowledgeIds": ["kp_chunks_invite", "kp_listening_detail"],
+      "knowledgeIds": [
+        "kp_chunks_invite",
+        "kp_listening_detail"
+      ],
       "chunkEn": "remember to bring ...",
       "chunkZh": "记得带上……",
-      "stressedWords": ["remember", "bring"],
+      "stressedWords": [
+        "remember",
+        "bring"
+      ],
       "exampleEn": "Please remember to bring your headphones as well.",
       "exampleZh": "也请记得带上你的耳机。",
       "usageTipZh": "remember to do sth. 表示“记得去做某事（尚未做）”。",
@@ -514,10 +720,16 @@
     {
       "id": "chk-4",
       "targetAnchor": "chk-4",
-      "knowledgeIds": ["kp_chunks_invite", "kp_time_place"],
+      "knowledgeIds": [
+        "kp_chunks_invite",
+        "kp_time_place"
+      ],
       "chunkEn": "Let us meet near ... at ...",
       "chunkZh": "我们几点在……附近碰面吧",
-      "stressedWords": ["meet", "near"],
+      "stressedWords": [
+        "meet",
+        "near"
+      ],
       "exampleEn": "Let us meet near the library gate at four fifteen.",
       "exampleZh": "我们四点十五分在图书馆门口附近碰面吧。",
       "usageTipZh": "用于约见地点与时间：先说地点 near ...，再说具体时刻 at ...。",
@@ -528,23 +740,37 @@
     {
       "id": "pro-1",
       "targetAnchor": "pro-1",
-      "knowledgeIds": ["kp_content_stress"],
+      "knowledgeIds": [
+        "kp_content_stress"
+      ],
       "titleZh": "实词重读（Content Word Stress）",
       "ruleZh": "在英语句子中，传递核心信息的名词、实义动词、形容词和数字通常需要重读；而介词、冠词、代词往往轻读带过。",
       "sampleEn": "It starts at four thirty in Room 204.",
       "sampleZh": "它在四点半于 204 教室开始。",
-      "stressedWords": ["starts", "four", "thirty", "Room", "204"],
+      "stressedWords": [
+        "starts",
+        "four",
+        "thirty",
+        "Room",
+        "204"
+      ],
       "audioUrl": "/audio/unit1/pro_1.mp3"
     },
     {
       "id": "pro-2",
       "targetAnchor": "pro-2",
-      "knowledgeIds": ["kp_content_stress"],
+      "knowledgeIds": [
+        "kp_content_stress"
+      ],
       "titleZh": "词内重音与节奏对比",
       "ruleZh": "双音节与多音节词注意重读音节饱满清晰，如 pre-PARE（重音在第二音节）与 HEAD-phones（重音在第一音节）。",
       "sampleEn": "Please remember to bring your headphones.",
       "sampleZh": "请记得带上你的耳机。",
-      "stressedWords": ["remember", "bring", "headphones"],
+      "stressedWords": [
+        "remember",
+        "bring",
+        "headphones"
+      ],
       "audioUrl": "/audio/unit1/pro_2.mp3"
     }
   ],
@@ -757,108 +983,218 @@
     {
       "id": "ov-q1",
       "sectionId": "opening_video",
-      "knowledgeIds": ["kp_club_vocab", "kp_listening_detail"],
+      "knowledgeIds": [
+        "kp_club_vocab"
+      ],
       "type": "image_choice",
       "promptEn": "Which story topic did the teacher prepare for the first club meeting?",
       "promptZh": "视频中老师为第一次社团活动准备了哪类故事主题？",
       "targetAnchor": "ov-q1",
       "relatedSentenceId": "u1-l1-s6",
       "options": [
-        { "id": "A", "label": "Space Travel", "sublabel": "太空旅行故事", "badge": "🚀" },
-        { "id": "B", "label": "Cooking Show", "sublabel": "校园烹饪节目", "badge": "🍳" },
-        { "id": "C", "label": "Football Match", "sublabel": "校际足球比赛", "badge": "⚽" },
-        { "id": "D", "label": "Winter Skiing", "sublabel": "冬日滑雪日记", "badge": "⛷️" }
+        {
+          "id": "A",
+          "label": "Space Travel",
+          "sublabel": "太空旅行故事",
+          "badge": "🚀"
+        },
+        {
+          "id": "B",
+          "label": "Cooking Show",
+          "sublabel": "校园烹饪节目",
+          "badge": "🍳"
+        },
+        {
+          "id": "C",
+          "label": "Football Match",
+          "sublabel": "校际足球比赛",
+          "badge": "⚽"
+        },
+        {
+          "id": "D",
+          "label": "Winter Skiing",
+          "sublabel": "冬日滑雪日记",
+          "badge": "⛷️"
+        }
       ],
       "answerKey": "A",
       "safeHintContext": "引导学生回听 Emma 问是否练习对话后，Liam 回答故事内容的片段，提示联想科幻与星空主题。",
-      "forbiddenTokens": ["Space Travel", "太空旅行", "选项A", "选A"],
+      "forbiddenTokens": [
+        "Space Travel",
+        "太空旅行",
+        "选项A",
+        "选A"
+      ],
       "explanationZh": "对话第 6 句提到 \"a fun story about space travel\"（关于太空旅行的有趣故事）。",
       "errorDiagnosisZh": "对第 6 句中的主题词 space travel 捕捉不够清晰，建议对照故事主题卡再精听一次。"
     },
     {
       "id": "ov-q2",
       "sectionId": "opening_video",
-      "knowledgeIds": ["kp_club_vocab"],
+      "knowledgeIds": [
+        "kp_club_vocab"
+      ],
       "type": "image_choice",
       "promptEn": "Besides a notebook and tablet, what extra item should Emma bring?",
       "promptZh": "除了笔记本和平板外，Liam 还提醒 Emma 带上哪件物品？",
       "targetAnchor": "ov-q2",
       "relatedSentenceId": "u1-l1-s8",
       "options": [
-        { "id": "A", "label": "Umbrella", "sublabel": "折叠雨伞", "badge": "☂️" },
-        { "id": "B", "label": "Headphones", "sublabel": "头戴耳机", "badge": "🎧" },
-        { "id": "C", "label": "Basketball", "sublabel": "篮球器材", "badge": "🏀" },
-        { "id": "D", "label": "Camera", "sublabel": "数码相机", "badge": "📷" }
+        {
+          "id": "A",
+          "label": "Umbrella",
+          "sublabel": "折叠雨伞",
+          "badge": "☂️"
+        },
+        {
+          "id": "B",
+          "label": "Headphones",
+          "sublabel": "头戴耳机",
+          "badge": "🎧"
+        },
+        {
+          "id": "C",
+          "label": "Basketball",
+          "sublabel": "篮球器材",
+          "badge": "🏀"
+        },
+        {
+          "id": "D",
+          "label": "Camera",
+          "sublabel": "数码相机",
+          "badge": "📷"
+        }
       ],
       "answerKey": "B",
       "safeHintContext": "提示学生回想听说练习课常用的收听设备，对应对话第 8 句末尾的复数名词。",
-      "forbiddenTokens": ["Headphones", "headphones", "耳机", "选项B", "选B"],
+      "forbiddenTokens": [
+        "Headphones",
+        "headphones",
+        "耳机",
+        "选项B",
+        "选B"
+      ],
       "explanationZh": "第 8 句 Liam 说道 \"please remember to bring your headphones as well\"。",
       "errorDiagnosisZh": "未听清听说物品词汇 headphones，需强化复数物品词辨析。"
     },
     {
       "id": "wu-q1",
       "sectionId": "warm_up",
-      "knowledgeIds": ["kp_time_place"],
+      "knowledgeIds": [
+        "kp_time_place"
+      ],
       "type": "single_choice",
       "promptEn": "Look at the club schedule. What will students probably do first?",
       "promptZh": "根据社团安排预测：同学们到达阅读社团前最合理的顺序准备是？",
       "targetAnchor": "wu-q1",
       "options": [
-        { "id": "A", "label": "Meet near the library gate at 4:15, then go to Room 204" },
-        { "id": "B", "label": "Have math class at 4:30 inside the library" },
-        { "id": "C", "label": "Go home right after school without headphones" }
+        {
+          "id": "A",
+          "label": "Meet near the library gate at 4:15, then go to Room 204"
+        },
+        {
+          "id": "B",
+          "label": "Have math class at 4:30 inside the library"
+        },
+        {
+          "id": "C",
+          "label": "Go home right after school without headphones"
+        }
       ],
       "answerKey": "A",
       "safeHintContext": "提示学生比较两个时间点：集合时间通常早于活动正式开始时间，并留意教室编号。",
-      "forbiddenTokens": ["4:15", "library gate", "Room 204", "选项A"],
+      "forbiddenTokens": [
+        "4:15",
+        "library gate",
+        "Room 204",
+        "选项A"
+      ],
       "explanationZh": "先于 4:15 在图书馆门口碰面，再去二楼 204 教室参加 4:30 开始的社团。",
       "errorDiagnosisZh": "混淆了 4:15 集合与 4:30 开课的时间先后关系。"
     },
     {
       "id": "wu-q2",
       "sectionId": "warm_up",
-      "knowledgeIds": ["kp_time_place"],
+      "knowledgeIds": [
+        "kp_time_place"
+      ],
       "type": "sequence_order",
       "promptEn": "Click the steps in order to organize Emma and Liam’s afternoon plan.",
       "promptZh": "按先后顺序依次点击下列活动，理清下午的行程安排：",
       "targetAnchor": "wu-q2",
       "options": [
-        { "id": "math", "label": "Finish math class" },
-        { "id": "meet", "label": "Meet near the library gate (4:15)" },
-        { "id": "club", "label": "Join the reading club in Room 204 (4:30)" }
+        {
+          "id": "math",
+          "label": "Finish math class"
+        },
+        {
+          "id": "meet",
+          "label": "Meet near the library gate (4:15)"
+        },
+        {
+          "id": "club",
+          "label": "Join the reading club in Room 204 (4:30)"
+        }
       ],
-      "answerKey": ["math", "meet", "club"],
+      "answerKey": [
+        "math",
+        "meet",
+        "club"
+      ],
       "safeHintContext": "提示先找“放学/下课”事件，再按时间 4:15 → 4:30 排列。",
-      "forbiddenTokens": ["math -> meet -> club", "Finish math class", "4:15"],
+      "forbiddenTokens": [
+        "math -> meet -> club",
+        "Finish math class",
+        "4:15"
+      ],
       "explanationZh": "正确顺序：数学课下课 → 4:15 图书馆门口碰面 → 4:30 在 204 教室开始社团活动。",
       "errorDiagnosisZh": "下午行程时间线（下课 → 4:15 碰面 → 4:30 开课）排序有误。"
     },
     {
       "id": "voc-q1",
       "sectionId": "vocabulary",
-      "knowledgeIds": ["kp_club_vocab"],
+      "knowledgeIds": [
+        "kp_club_vocab"
+      ],
       "type": "single_choice",
       "promptEn": "Listen to the prompt and choose the word that means \"feeling sure about yourself\":",
       "promptZh": "点击播放听音辨词：哪个单词表示“自信的；有把握的”？",
       "targetAnchor": "voc-q1",
       "audioText": "Even shy students feel confident speaking English aloud.",
       "options": [
-        { "id": "A", "label": "gather" },
-        { "id": "B", "label": "confident" },
-        { "id": "C", "label": "prepare" },
-        { "id": "D", "label": "headphones" }
+        {
+          "id": "A",
+          "label": "gather"
+        },
+        {
+          "id": "B",
+          "label": "confident"
+        },
+        {
+          "id": "C",
+          "label": "prepare"
+        },
+        {
+          "id": "D",
+          "label": "headphones"
+        }
       ],
       "answerKey": "B",
       "safeHintContext": "提示注意词性为形容词（adj.），且与例句中“连害羞的同学也能勇敢开口”构成反差语义。",
-      "forbiddenTokens": ["confident", "选项B", "选B"],
+      "forbiddenTokens": [
+        "confident",
+        "选项B",
+        "选B"
+      ],
       "explanationZh": "confident（adj. 自信的），对应例句中 feel confident speaking。",
       "errorDiagnosisZh": "词性与词义辨析混淆：需要找修饰状态的形容词 confident，而非动作词 gather/prepare。"
     },
     {
       "id": "voc-q2",
       "sectionId": "vocabulary",
-      "knowledgeIds": ["kp_club_vocab"],
+      "knowledgeIds": [
+        "kp_club_vocab"
+      ],
       "type": "fill_blank",
       "promptEn": "Complete the sentence: \"Our teacher ________ a fun story about space travel.\"",
       "promptZh": "结合课文原句，在横线处填入正确的动词过去式：",
@@ -867,94 +1203,165 @@
       "relatedSentenceId": "u1-l1-s6",
       "answerKey": "prepared",
       "safeHintContext": "提示词根表示“准备”，由 p-r-e 开头，注意句子讲述老师课前已经做好准备，要用一般过去式。",
-      "forbiddenTokens": ["prepared", "prepare"],
+      "forbiddenTokens": [
+        "prepared",
+        "prepare"
+      ],
       "explanationZh": "原句为 \"Our teacher prepared a fun story about space travel.\"，动词 prepare 加 d 构成过去式。",
       "errorDiagnosisZh": "拼写或时态错误：老师课前已经准备好故事，动词 prepare 需要变过去式 prepared。"
     },
     {
       "id": "pro-q1",
       "sectionId": "pronunciation",
-      "knowledgeIds": ["kp_content_stress"],
+      "knowledgeIds": [
+        "kp_content_stress"
+      ],
       "type": "stress_mark",
       "promptEn": "Tap the 3 key content words that should be stressed in this sentence:",
       "promptZh": "点击标选句中最需要重读的 3 个核心实词（主语、动词与核心地点）：",
       "targetAnchor": "pro-q1",
       "audioText": "Students gather in the bright library.",
-      "words": ["Students", "gather", "in", "the", "bright", "library"],
-      "answerKey": ["Students", "gather", "library"],
+      "words": [
+        "Students",
+        "gather",
+        "in",
+        "the",
+        "bright",
+        "library"
+      ],
+      "answerKey": [
+        "Students",
+        "gather",
+        "library"
+      ],
       "safeHintContext": "提示排除介词 in 和冠词 the，优先从“谁（主语）+ 做什么（动词）+ 核心地点（名词）”挑选 3 个实词。",
-      "forbiddenTokens": ["Students", "gather", "library"],
+      "forbiddenTokens": [
+        "Students",
+        "gather",
+        "library"
+      ],
       "explanationZh": "核心主语 Students、核心动词 gather 与地点名词 library 承担主要信息，需清晰重读。",
       "errorDiagnosisZh": "标选了功能词（如 in / the）或遗漏了句中承担核心信息的主干实词。"
     },
     {
       "id": "pro-q2",
       "sectionId": "pronunciation",
-      "knowledgeIds": ["kp_content_stress"],
+      "knowledgeIds": [
+        "kp_content_stress"
+      ],
       "type": "stress_mark",
       "promptEn": "Tap the 3 words carrying key time/action stress:",
       "promptZh": "点击标选下列句中承载“动作 + 具体时刻”重音的 3 个词：",
       "targetAnchor": "pro-q2",
       "audioText": "Let us meet at four fifteen.",
-      "words": ["Let", "us", "meet", "at", "four", "fifteen"],
-      "answerKey": ["meet", "four", "fifteen"],
+      "words": [
+        "Let",
+        "us",
+        "meet",
+        "at",
+        "four",
+        "fifteen"
+      ],
+      "answerKey": [
+        "meet",
+        "four",
+        "fifteen"
+      ],
       "safeHintContext": "提示代词 us 和介词 at 属于功能词需弱读，集中关注核心动词与两个数字词。",
-      "forbiddenTokens": ["meet", "four", "fifteen"],
+      "forbiddenTokens": [
+        "meet",
+        "four",
+        "fifteen"
+      ],
       "explanationZh": "动词 meet 以及具体时刻 four fifteen 是听话人最需要听清的核心信息词。",
       "errorDiagnosisZh": "功能词 us / at 应弱读，需锁定动词 meet 与两个时间数词 four fifteen。"
     },
     {
       "id": "lis-q1",
       "sectionId": "listening",
-      "knowledgeIds": ["kp_time_place"],
+      "knowledgeIds": [
+        "kp_time_place"
+      ],
       "type": "single_choice",
       "promptEn": "Where will the English reading club be held?",
       "promptZh": "根据 Lesson 1 录音，英语阅读社团将在哪间教室举行？",
       "targetAnchor": "u1-l1-s4",
       "relatedSentenceId": "u1-l1-s4",
       "options": [
-        { "id": "A", "label": "Room 104 on the first floor" },
-        { "id": "B", "label": "Room 204 on the second floor" },
-        { "id": "C", "label": "Room 304 on the third floor" },
-        { "id": "D", "label": "Inside the math classroom" }
+        {
+          "id": "A",
+          "label": "Room 104 on the first floor"
+        },
+        {
+          "id": "B",
+          "label": "Room 204 on the second floor"
+        },
+        {
+          "id": "C",
+          "label": "Room 304 on the third floor"
+        },
+        {
+          "id": "D",
+          "label": "Inside the math classroom"
+        }
       ],
       "answerKey": "B",
       "safeHintContext": "引导先定位到讨论“开始时间与地点”的第 4 句附近，注意楼层序数词与房间号首位数字一致。",
-      "forbiddenTokens": ["204", "second floor", "选项B", "选B"],
+      "forbiddenTokens": [
+        "204",
+        "second floor",
+        "选项B",
+        "选B"
+      ],
       "explanationZh": "第 4 句原话：\"It starts at four thirty in Room 204 on the second floor.\"",
       "diagnosesByOption": {
-        "A": "你选了第一层的 104 教室。第 4 句里说的是 Room 204 on the second floor，请一起核对房间号和楼层。",
-        "C": "你选了第三层的 304 教室。第 4 句里说的是 Room 204 on the second floor，请对比 second 和 third 的读音。",
-        "D": "你选了数学教室。教材在第 10 句用 after math class 交代课后碰面的时间，第 4 句才交代社团地点：二楼 204 教室。"
+        "A": "你选了第一层的 104 教室，房间号首位数字和楼层信息有偏差，请重点回听第 4 句里的楼层与房号。",
+        "C": "你选了第三层的 304 教室，楼层序数词听混了，请重点回听第 4 句对比序数词发音。",
+        "D": "你选了数学教室，把“下课时间线索”当成“社团地点”了，请对比第 10 句与第 4 句分别在说什么。"
       },
       "errorDiagnosisZh": "房间号与楼层序数词（204 ↔ second floor）未匹配成功，易与 104/304 混淆。"
     },
     {
       "id": "lis-q2",
       "sectionId": "listening",
-      "knowledgeIds": ["kp_time_place"],
+      "knowledgeIds": [
+        "kp_time_place"
+      ],
       "type": "true_false",
       "promptEn": "Emma and Liam plan to meet at 4:30 near the library gate.",
       "promptZh": "判断正误：Emma 和 Liam 计划 4:30 在图书馆门口碰面。",
       "targetAnchor": "u1-l1-s9",
       "relatedSentenceId": "u1-l1-s9",
       "options": [
-        { "id": "True", "label": "True（正确）" },
-        { "id": "False", "label": "False（错误）" }
+        {
+          "id": "True",
+          "label": "True（正确）"
+        },
+        {
+          "id": "False",
+          "label": "False（错误）"
+        }
       ],
       "answerKey": "False",
       "safeHintContext": "提示对比“社团正式开始时间”与“两人提前碰面的时间”，回听第 9 句结尾的数字。",
-      "forbiddenTokens": ["False", "错误", "4:15", "four fifteen"],
+      "forbiddenTokens": [
+        "False",
+        "错误",
+        "4:15",
+        "four fifteen"
+      ],
       "explanationZh": "错误（False）。社团 4:30 开始，但他们约好提前在 4:15（four fifteen）于图书馆门口碰面。",
       "diagnosesByOption": {
-        "True": "你把“4:30 在图书馆门口碰面”判为正确。第 9 句约的是 4:15 碰面，4:30 对应第 4 句的社团开课时间。"
+        "True": "你混淆了「碰面时间」与「社团正式开始时间」，请分别回听第 9 句和第 4 句里的两个时间点。"
       },
       "errorDiagnosisZh": "把“社团正式开始时间 4:30”和“两人提前碰面时间 4:15”混为一谈。"
     },
     {
       "id": "lis-q3",
       "sectionId": "listening",
-      "knowledgeIds": ["kp_listening_detail"],
+      "knowledgeIds": [
+        "kp_listening_detail"
+      ],
       "type": "fill_blank",
       "promptEn": "Dictation: \"Deal! See you after ________ class.\"",
       "promptZh": "听写填空：补全对话第 10 句中提到的最后一节学科名称（英文单词）：",
@@ -962,7 +1369,10 @@
       "relatedSentenceId": "u1-l1-s10",
       "answerKey": "math",
       "safeHintContext": "提示听最后一句末尾，考查一门常见的理科课程名称（4 个字母，以 m 开头）。",
-      "forbiddenTokens": ["math", "数学"],
+      "forbiddenTokens": [
+        "math",
+        "数学"
+      ],
       "explanationZh": "第 10 句结尾：\"Deal! See you after math class.\"",
       "errorDiagnosisZh": "未能准确听写出第 10 句末尾的 4 字母学科词 math。"
     }

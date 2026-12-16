@@ -33,6 +33,7 @@ export function RecordingAtomicCard({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const mountedRef = useRef(true);
+  const recordSessionIdRef = useRef(0);
   const chunksRef = useRef<BlobPart[]>([]);
   const timerRef = useRef<number | null>(null);
   const onBusyChangeRef = useRef(onBusyChange);
@@ -46,6 +47,7 @@ export function RecordingAtomicCard({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      recordSessionIdRef.current += 1;
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         mediaRecorderRef.current.stop();
@@ -67,6 +69,7 @@ export function RecordingAtomicCard({
   }, [recordedAudioUrl]);
 
   const startRecording = async () => {
+    const sessionId = ++recordSessionIdRef.current;
     setScore(null);
     setRecordedAudioUrl(null);
     setRecordSeconds(0);
@@ -76,7 +79,7 @@ export function RecordingAtomicCard({
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!mountedRef.current) {
+      if (!mountedRef.current || recordSessionIdRef.current !== sessionId) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -104,6 +107,7 @@ export function RecordingAtomicCard({
   };
 
   const stopRecording = () => {
+    recordSessionIdRef.current += 1;
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;

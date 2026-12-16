@@ -14,7 +14,7 @@ from fastapi.responses import StreamingResponse
 
 from .social import router as social_router
 from . import transfer
-from . import agent_engine, db, kb_service, llm_service
+from . import agent_engine, db, kb_service, llm_service, robot_gateway, speech_evaluator, wukong_transport
 from .schemas import (
     EventIngestRequest,
     HintProxyRequest,
@@ -27,8 +27,14 @@ from .schemas import (
     PerceptionEventRequest,
     QuizGradeRequest,
     QuizGradeResponse,
+    QuizRevealRequest,
+    QuizRevealResponse,
     RoleplayProxyRequest,
     RoleplayProxyResponse,
+    SpeechAttemptRequest,
+    SpeechAttemptResponse,
+    WukongCommandRequest,
+    WukongPlayAudioRequest,
 )
 
 _finalized_speeches: deque[tuple[str, int]] = deque(maxlen=512)
@@ -62,8 +68,25 @@ def _map_perception_signal(req: PerceptionEventRequest) -> str | None:
             return "distracted"
         if behavior == "face_robot":
             return "focus_restored"
+        if behavior == "look_at_pad":
+            return "look_at_pad"
+        if behavior == "uncertain":
+            return "visual_uncertain"
     if req.type == "behavior_end" and behavior == "look_away":
         return "distracted_end"
+    if req.type == "gaze_change":
+        gaze_to = req.data.get("to")
+        return {
+            "look_at_pad": "look_at_pad",
+            "pad": "look_at_pad",
+            "face_robot": "focus_restored",
+            "robot": "focus_restored",
+            "camera": "focus_restored",
+            "look_away": "distracted",
+            "away": "distracted",
+            "uncertain": "visual_uncertain",
+            "unknown": "visual_uncertain",
+        }.get(str(gaze_to))
     return {
         "speech_start": "speech_busy",
         "speech_end": "speech_idle",
@@ -105,13 +128,55 @@ app.add_middleware(
 @app.get("/api/health")
 def health():
     kb = kb_service.load_kb()
+    evaluator = speech_evaluator.get_speech_evaluator()
+    gateway = robot_gateway.get_robot_gateway()
     return {
         "ok": True,
         "unitId": kb["unitId"],
         "knowledgeNodeCount": len(kb.get("knowledgeGraph", [])),
         "llmConfigured": llm_service.is_server_llm_configured(),
+        "speechEvaluator": {
+            "engine": evaluator.engine_name,
+            "modeLabel": evaluator.mode_label,
+            "isMock": evaluator.is_mock,
+        },
+        "robotGateway": {
+            "adapter": gateway.adapter_name,
+            "isVirtual": gateway.is_virtual,
+        },
         "latencySummary": db.get_latency_summary(),
     }
+
+
+@app.get("/api/units")
+def list_units():
+    return {
+        "units": kb_service.list_units(),
+        "defaultUnitId": kb_service.DEFAULT_UNIT_ID,
+    }
+
+
+@app.get("/api/wukong/status")
+def wukong_hardware_status():
+    return wukong_transport.probe_hardware()
+
+
+@app.post("/api/wukong/play-audio")
+def wukong_play_audio(req: WukongPlayAudioRequest):
+    if req.audioUrl:
+        return wukong_transport.play_public_audio(
+            req.audioUrl, volume=req.volume, rate=req.rate
+        )
+    if req.text and req.text.strip():
+        return wukong_transport.speak_text(req.text.strip(), volume=req.volume)
+    raise HTTPException(422, "需要提供 audioUrl 或 text")
+
+
+@app.post("/api/wukong/command")
+def wukong_send_command(req: WukongCommandRequest):
+    return wukong_transport.send_safe_command(
+        action=req.action, expression=req.expression
+    )
 
 
 @app.get("/api/kb/unit1")
@@ -124,12 +189,30 @@ async def next_step(req: NextStepRequest):
     return await agent_engine.plan_next_step(req)
 
 
+@app.post("/api/speech/attempts", response_model=SpeechAttemptResponse)
+async def create_speech_attempt(req: SpeechAttemptRequest):
+    try:
+        return await agent_engine.evaluate_speech_attempt(req)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @app.post("/api/quiz/grade", response_model=QuizGradeResponse)
 def quiz_grade(req: QuizGradeRequest):
     try:
         return agent_engine.grade_quiz(req)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/quiz/reveal", response_model=QuizRevealResponse)
+def quiz_reveal(req: QuizRevealRequest):
+    try:
+        return agent_engine.reveal_quiz_answer(req)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
 @app.post("/api/events")

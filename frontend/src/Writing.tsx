@@ -28,7 +28,12 @@ import {
 import type { DynamicStep } from "./types/agentUi";
 import { proactiveEngine } from "./agent/proactiveEngine";
 import { virtualWukongProxy } from "./agent/robotProxy";
-import { loadLlmConfig } from "./agent/llmClient";
+import { buildLlmOverride, loadLlmConfig } from "./agent/llmClient";
+import {
+  mergeMissingWritingDraft,
+  WritingMirrorDrawer,
+} from "./components/WritingMirrorDrawer";
+import type { RobotAtomicOp, RobotPlan } from "./types/agentUi";
 const studentId = (() => {
   const fresh = crypto.randomUUID();
   try {
@@ -91,14 +96,7 @@ function payload(
         : {}),
     },
     writingAi: ai,
-    llmOverride:
-      ai && config.apiKey
-        ? {
-            apiBaseUrl: config.apiBaseUrl,
-            apiKey: config.apiKey,
-            model: config.model,
-          }
-        : undefined,
+    llmOverride: ai ? buildLlmOverride(config) : undefined,
   };
 }
 export default function Writing() {
@@ -195,7 +193,22 @@ export default function Writing() {
       return 25;
     }
   });
-  const [output, setOutput] = useState<"bluetooth" | "robot">("bluetooth");
+  const [output, setOutput] = useState<"browser" | "bluetooth" | "robot">(() => {
+    try {
+      const saved = localStorage.getItem("writing.output");
+      if (saved === "browser" || saved === "bluetooth" || saved === "robot") return saved;
+    } catch {}
+    return "browser";
+  });
+  const browserAudioRef = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    return () => {
+      if (browserAudioRef.current) {
+        browserAudioRef.current.pause();
+        browserAudioRef.current = null;
+      }
+    };
+  }, []);
   const [device, setDevice] = useState("");
   useEffect(() => {
     let live = true;
@@ -304,7 +317,7 @@ export default function Writing() {
   }
   function reactToAnswer(reaction: Reaction, draftOnly = false, feedback?: string) {
     if (!draftOnly) assisted.current.add(step);
-    if (!connected || busy || !canRespond()) return;
+    if ((!connected && output !== "browser") || busy || !canRespond()) return;
     const cue = reaction === "thinking" ? "review_task"
       : reaction === "nod" ? "pass_fixed" : "pass_guide";
     void robot("teach-" + cue, undefined, feedback, draftOnly ? "draft" : undefined);
@@ -320,12 +333,167 @@ export default function Writing() {
       return;
     }
     setReader(item);
-    if (connected) void robot("teach-" + item.cue, undefined, item.question, source);
+    if (connected || output === "browser") void robot("teach-" + item.cue, undefined, item.question, source);
+  }
+  async function playLocalBrowserDemo(rawId: string, feedback?: string) {
+    const labels: Record<string, string> = {
+      thinking: "思考表情",
+      nod: "点头确认",
+      soft_nod: "轻点头鼓励",
+      listen_tilt: "侧头倾听",
+      shake: "摇头提示重读",
+      tilt: "歪头询问",
+      arm_hello: "挥手致意并回位",
+      left_invite: "左手邀请并回位",
+      both_cheer: "双手鼓励并回位",
+      arm_praise: "抬手鼓励并回位",
+      arm_invite: "抬手引导并回位",
+      smile: "微笑",
+      clever: "机智表情",
+      curious: "疑问表情",
+      energized: "振奋鼓励",
+      reader_glasses: "戴眼镜细读",
+      reflect: "抬眼思考",
+      cool: "酷表情",
+      blink: "眨眼",
+      listening_blink: "眨眼倾听",
+      surprise: "惊喜",
+      determined: "加油鼓劲",
+      expectant: "期待",
+      heart: "爱心鼓励",
+      proofread: "戴眼镜通读",
+      grin: "憨笑",
+      thumbs_up: "点赞",
+      ok_sign: "OK 手势并收手",
+      invite_example: "伸手邀请举例",
+      wow: "惊喜鼓励",
+      goodbye: "挥手告别",
+      invite: "邀请手势",
+      raise_hand: "举手提问",
+      short_wave: "短挥右手",
+    };
+    const query = feedback ? `?event=${encodeURIComponent(feedback)}` : "";
+    const res = await fetch(`/api/social/virtual-plan/${encodeURIComponent(rawId)}${query}`);
+    if (!res.ok) throw new Error("virtual-plan unavailable");
+    const plan = (await res.json()) as {
+      prompt: string;
+      motion: string | null;
+      motionPart: "head" | "arm" | null;
+      face: string | null;
+      audioUrl: string;
+      text: string;
+    };
+
+    const ops: RobotAtomicOp[] = [];
+    if (plan.motion && plan.motionPart === "head") {
+      ops.push({
+        part: "head",
+        op: plan.motion === "tilt" || plan.motion === "listen_tilt" ? "tilt_head" : "nod",
+        labelZh: labels[plan.motion] || plan.motion,
+        durationMs: 2800,
+      });
+    } else if (plan.motion && plan.motionPart === "arm") {
+      const armOp =
+        plan.motion === "both_cheer" || plan.motion === "arm_praise" || plan.motion === "thumbs_up" || plan.motion === "wow"
+          ? "cheer"
+          : plan.motion === "arm_invite" || plan.motion === "left_invite" || plan.motion === "invite_example"
+            ? "point_to_pad"
+            : "invite_speak";
+      ops.push({
+        part: "arm",
+        op: armOp,
+        labelZh: labels[plan.motion] || plan.motion,
+        durationMs: 2800,
+      });
+    }
+    if (plan.face) {
+      const eyeOp = ["smile", "grin", "heart", "energized", "cool", "clever", "surprise"].includes(plan.face)
+        ? "happy"
+        : ["reader_glasses", "proofread", "determined"].includes(plan.face)
+          ? "focus"
+          : ["curious", "expectant"].includes(plan.face)
+            ? "curious"
+            : "thinking";
+      ops.push({
+        part: "eye",
+        op: eyeOp,
+        labelZh: labels[plan.face] || plan.face,
+        durationMs: 2800,
+      });
+    }
+    const canSpeak = !quiet && volume > 0;
+    ops.push({
+      part: "speaker",
+      op: "play_audio",
+      labelZh: canSpeak ? `本机浏览器播报 (${plan.prompt}.wav)` : "语音已静音",
+      durationMs: 2800,
+    });
+
+    const summaryParts = [
+      plan.motion ? labels[plan.motion] || plan.motion : null,
+      plan.face ? labels[plan.face] || plan.face : null,
+      canSpeak ? "本机浏览器" : "语音已静音",
+    ].filter(Boolean);
+
+    const robotPlan: RobotPlan = {
+      commandId: `writing-virtual-${Date.now()}`,
+      stepId: `writing-step-${step}`,
+      intent: plan.prompt,
+      intentLabelZh: summaryParts.join(" + ") || "本地演示播报",
+      steps: [
+        {
+          stepIndex: 1,
+          mode: "parallel",
+          labelZh: summaryParts.join(" + ") || "本地演示播报",
+          durationMs: 2800,
+          ops,
+        },
+      ],
+    };
+    virtualWukongProxy.executePlan(robotPlan, { speak: false });
+    report("本地演示 · " + summaryParts.join(" · "));
+
+    if (canSpeak) {
+      if (browserAudioRef.current) {
+        browserAudioRef.current.pause();
+        browserAudioRef.current = null;
+      }
+      const audio = new Audio(plan.audioUrl);
+      audio.volume = Math.max(0, Math.min(1, volume / 100));
+      browserAudioRef.current = audio;
+      await new Promise<void>((resolve) => {
+        const finish = () => {
+          if (browserAudioRef.current === audio) browserAudioRef.current = null;
+          resolve();
+        };
+        audio.onended = finish;
+        audio.onerror = () => {
+          report("本地演示 · 音频文件播放失败，请检查 WAV 资源");
+          finish();
+        };
+        void audio.play().catch(() => {
+          report("本地演示 · 浏览器拦截了自动播报，可点「听提示」播放");
+          finish();
+        });
+      });
+    }
+    if (rawId === "teach-start") played.current.add("teach-start");
   }
   async function robot(id: string, newLessonId?: string, spoken?: string, feedback?: string) {
     setWaveReady(false);
     // The replay control sends a bare audio cue. New answers keep their gesture.
     if (id === "teach-start" && played.current.has(id)) id = "start";
+    if (!connected && id !== "connect" && output === "browser") {
+      send(true);
+      try {
+        await playLocalBrowserDemo(id, feedback);
+      } catch {
+        report("本地演示计划获取失败，请检查后端连接");
+      } finally {
+        send(false);
+      }
+      return;
+    }
     const standalone = !connected && !newLessonId && id !== "connect";
     const lessonId = newLessonId || d.attemptId || studentId;
     if (standalone) {
@@ -339,9 +507,11 @@ export default function Writing() {
     send(true);
     try {
       report(id === "connect" ? "配对检查中…" : "等待真机回执…");
+      const deviceOutput: "bluetooth" | "robot" =
+        output === "bluetooth" ? "bluetooth" : "robot";
       if (id === "arm_hello") {
         try {
-          const wave = await virtualWukongProxy.sendToDevice(id, output, 0);
+          const wave = await virtualWukongProxy.sendToDevice(id, deviceOutput, 0);
           report(wave.finished?.includes("short_wave") ? "已完成 · 短挥右手并回位" :
             wave.finished?.includes("arm_hello") ? "已完成 · 挥手致意并回位" :
             wave.poseIssue || "手势未确认，请检查站姿和手臂");
@@ -352,7 +522,7 @@ export default function Writing() {
       }
 
       const dispatch = (opening?: { choice: "stand" | "skip"; token: string }) =>
-        virtualWukongProxy.sendToDevice(id, output, quiet ? 0 : volume, standalone, spoken, opening, feedback);
+        virtualWukongProxy.sendToDevice(id, deviceOutput, quiet ? 0 : volume, standalone, spoken, opening, feedback);
       let result = await dispatch();
       if (id === "teach-start" && result.state === "confirm_stand") {
         const dialog = standDialog.current;
@@ -550,13 +720,15 @@ export default function Writing() {
   async function run(
     trigger: "writing_guide" | "writing_review" | "writing_confirm" | "jump_kp",
     index = step,
+    draftOverride?: typeof empty,
   ) {
+    const current = draftOverride || d;
     wait(true);
 
     try {
       const result = await requestNextStep({
         ...payload(
-          d,
+          current,
           index,
           trigger,
           ai && ![4, 12].includes(index) && trigger === "writing_review",
@@ -581,7 +753,7 @@ export default function Writing() {
       const repeated = missedBlank ? missedBlanks.current.has(missedBlank) : tries > 0;
       const feedback = !reviewing ? undefined : !passCue ? (repeated ? "retry" : "mistake")
         : tries >= 2 ? "breakthrough" : tries ? "revised"
-        : assisted.current.has(index) || d.chains[index]?.length ? "guided" : "first";
+        : assisted.current.has(index) || current.chains[index]?.length ? "guided" : "first";
       if (reviewing) {
         if (index === 0) {
           missedBlanks.current = new Set(Object.entries(readingFeedback || {}).filter(([, hint]) => hint).map(([key]) => key));
@@ -594,17 +766,17 @@ export default function Writing() {
       }
       setReader(undefined);
       const advancing = phase !== step && trigger !== "jump_kp";
-      const effect = d.effect.trim().replace(/[。.!！?？]+$/, "");
+      const effectText = current.effect.trim().replace(/[。.!！?？]+$/, "");
       const transition = !advancing ? "" :
         submission?.bridge?.trim() ||
-        (phase === 5 && effect && effect.length <= 60
-          ? "例子里，有人约吃午饭，新同学就敢开口了。你写到「" + effect + "」。回到你的中心句，选一点，用一句英语说清楚。"
+        (phase === 5 && effectText && effectText.length <= 60
+          ? "例子里，有人约吃午饭，新同学就敢开口了。你写到「" + effectText + "」。回到你的中心句，选一点，用一句英语说清楚。"
           : lines[passCue || id] || "");
       const issue = submission && submission.kind !== "pass";
       const previous =
-        index === 1 ? [d.story, d.effect].join(" ") : d.texts[index] || "";
+        index === 1 ? [current.story, current.effect].join(" ") : current.texts[index] || "";
       move(phase, {
-        transition: phase !== step ? transition : d.transition,
+        transition: phase !== step ? transition : current.transition,
         revision: issue
           ? {
               previous:
@@ -613,7 +785,7 @@ export default function Writing() {
                   : previous,
               feedback: submission.feedback,
               question: submission.question,
-              attempts: Math.min(20, (d.revision?.attempts || 0) + 1),
+              attempts: Math.min(20, (current.revision?.attempts || 0) + 1),
             }
           : undefined,
         ...(phase !== step ? { chains: {} } : {}),
@@ -623,12 +795,12 @@ export default function Writing() {
         guided: trigger === "writing_guide",
         readingFeedback: readingFeedback || {},
         readingEvidence: readingEvidence || {},
-        marks: guidedMarks || d.marks,
+        marks: guidedMarks || current.marks,
         reviewed: reviewing && phase === 2 && step === 2,
-        ...(phase === 11 && index === 10 && d.texts[11] === undefined
-          ? { texts: { ...d.texts, 11: compose(d) } }
+        ...(phase === 11 && index === 10 && current.texts[11] === undefined
+          ? { texts: { ...current.texts, 11: compose(current) } }
           : {}),
-        original: reviewing && step === 2 ? original || sentence : original,
+        original: reviewing && step === 2 ? current.original || current.sentence : current.original,
       });
       if (passCue) showCoachCue(passCue);
       proactiveEngine.setForegroundMode(phase === 0 ? "quiz" : "expression");
@@ -637,7 +809,7 @@ export default function Writing() {
         canRespond() &&
         proactiveEngine.presentStep(result) &&
         result.robotAction.deviceCue &&
-        (connected || (output === "bluetooth" && volume > 0 && !!device)) &&
+        (connected || (output === "browser" && volume > 0) || (output === "bluetooth" && volume > 0 && !!device)) &&
         !sending
       ) {
         if (passCue) {
@@ -744,6 +916,12 @@ export default function Writing() {
         return;
       }
       void robot((nod ? "corrected-" : "teach-") + id, undefined, spoken || (id === "offer" ? offerLine(step) : undefined));
+    } else if (output === "browser" && volume) {
+      if (id === "returning") {
+        void robot(nod ? "teach-pass_fixed" : "teach-pass_guide");
+        return;
+      }
+      void robot((nod ? "corrected-" : "teach-") + id, undefined, spoken || (id === "offer" ? offerLine(step) : undefined));
     } else if (output === "bluetooth" && device && volume) void robot(id);
   }
   function back(n: number) {
@@ -809,7 +987,7 @@ export default function Writing() {
         <header>
           <strong>
             <Feather />
-            悟空伴写
+            悟空伴学 · 英语写作
           </strong>
           <button
             disabled={busy}
@@ -830,10 +1008,19 @@ export default function Writing() {
               disabled={busy}
               aria-label="播报设备"
               value={output}
-              onChange={(e) =>
-                setOutput(e.target.value === "robot" ? "robot" : "bluetooth")
-              }
+              onChange={(e) => {
+                const next = e.target.value === "robot"
+                  ? "robot"
+                  : e.target.value === "bluetooth"
+                    ? "bluetooth"
+                    : "browser";
+                setOutput(next);
+                try {
+                  localStorage.setItem("writing.output", next);
+                } catch {}
+              }}
             >
+              <option value="browser">本机浏览器（默认）</option>
               <option value="bluetooth">{document.querySelector('meta[name="tablet-agent"]') ? "平板蓝牙耳机" : "Mac 蓝牙耳机"}</option>
               <option value="robot">悟空外放</option>
             </select>
@@ -860,9 +1047,11 @@ export default function Writing() {
               试听
             </button>
             <div role="status">
-              {output === "bluetooth"
-                ? device || "蓝牙未连接 · 停播"
-                : "悟空扬声器"}{" "}
+              {output === "browser"
+                ? "本机浏览器扬声器"
+                : output === "bluetooth"
+                  ? device || "蓝牙未连接 · 停播"
+                  : "悟空扬声器"}{" "}
               · 下一句生效
             </div>
           </div>
@@ -956,6 +1145,7 @@ export default function Writing() {
                   const clue = id.startsWith("clue_");
                   if (clue) { setReader(undefined); showCoachCue(id); }
                   if (connected) void robot("teach-" + id, undefined, clue ? undefined : text, source || "reader");
+                  else if (output === "browser" && volume) void robot("teach-" + id, undefined, clue ? undefined : text, source || "reader");
                   else if (clue && output === "bluetooth" && device && volume) void robot(id);
                 }}
                 quiet={quiet}
@@ -1019,7 +1209,7 @@ export default function Writing() {
                       {quiet ? "恢复动作与讲解" : "静默陪写"}
                     </button>
                   }
-                  {(connected || (output === "bluetooth" && !!device)) && !quiet && step === 0 && cue === "start" && (
+                  {(connected || output === "browser" || (output === "bluetooth" && !!device)) && !quiet && step === 0 && cue === "start" && (
                     <button
                       disabled={busy}
                       onClick={async () => {
@@ -1076,7 +1266,7 @@ export default function Writing() {
                     {step === 0
                       ? ai
                         ? "大模型审题"
-                        : "等待启用模型"
+                        : "规则审题"
                       : active.metrics.source === "llm"
                         ? "模型辅助检查"
                         : ai && d.reviewed
@@ -1102,6 +1292,22 @@ export default function Writing() {
           </ObservationContext.Provider>
         </div>
       </div>
+      <WritingMirrorDrawer
+        hidden={connected}
+        step={step}
+        onApplyDebugPatch={(patch) =>
+          change({
+            ...patch,
+            ...(patch.reading ? { reading: { ...d.reading, ...patch.reading } } : {}),
+            ...(patch.texts ? { texts: { ...d.texts, ...patch.texts } } : {}),
+          })
+        }
+        onJumpStep={(targetStep, patch) => {
+          const nextDraft = mergeMissingWritingDraft(d, patch);
+          set(nextDraft);
+          void run("jump_kp", targetStep, nextDraft);
+        }}
+      />
     </>
   );
 }

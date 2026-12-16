@@ -216,7 +216,7 @@ export function WritingAtomicCard(card: WritingCardProps) {
                               'input[aria-label="' + fields[next] + '"]',
                             )
                             ?.focus();
-                        else if (complete && card.ai && !busy && !pendingRobot)
+                        else if (complete && !busy && !pendingRobot)
                           review();
                       }}
                     />
@@ -238,12 +238,12 @@ export function WritingAtomicCard(card: WritingCardProps) {
               })}
             </div>
             <p role="status">
-              {!card.ai
-                ? "请老师打开模型陪写，悟空就能帮你检查。"
-                : busy
-                  ? "悟空正在逐项检查…"
-                  : hasFeedback
-                    ? `已经找对 ${keys.filter(k => d.readingFeedback[k] === "").length} 个。看看有提示的格子，改好再试。`
+              {busy
+                ? "悟空正在逐项检查…"
+                : hasFeedback
+                  ? `已经找对 ${keys.filter(k => d.readingFeedback[k] === "").length} 个。看看有提示的格子，改好再试。`
+                  : !card.ai
+                    ? "当前为本地规则检查，四项答对后自动进入写经历（也可随时点下方或顶部「模型配置」切换大模型陪写）。"
                     : "四项都答对后，自动进入写经历。"}
             </p>
           </>
@@ -365,11 +365,7 @@ export function WritingAtomicCard(card: WritingCardProps) {
         {error && <p role="alert">{error}</p>}
         {step === 2 && !stance && <p>先选择你想强调的影响，再写一句英文。</p>}
         <div className="actions writing-advance">
-          {step === 0 && !card.ai ? (
-            <button className="primary" onClick={configure}>
-              配置并启用模型
-            </button>
-          ) : step === 1 && card.ai && !effect.trim() ? null : step < 3 ? (
+          {step === 1 && card.ai && !effect.trim() ? null : step < 3 ? (
             <button
               className="primary"
               disabled={
@@ -401,6 +397,11 @@ export function WritingAtomicCard(card: WritingCardProps) {
               <Download size={17} />
               导出写作笔记
             </a>
+          )}
+          {step === 0 && !card.ai && (
+            <button type="button" onClick={configure}>
+              配置并启用模型
+            </button>
           )}
           {step === 2 && d.reviewed && /[a-z]/i.test(sentence) && (
             <button disabled={pendingRobot} onClick={confirm}>

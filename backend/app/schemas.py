@@ -40,6 +40,33 @@ class RobotActionDirective(BaseModel):
     level: Literal["L0", "L1", "L2", "L3"] = "L0"
 
 
+RobotPart = Literal["head", "arm", "eye", "speaker", "camera", "pad"]
+
+
+class RobotAtomicOp(BaseModel):
+    part: RobotPart
+    op: str
+    labelZh: str
+    value: str | None = None
+    durationMs: int = Field(default=800, ge=100, le=10000)
+
+
+class RobotPlanStep(BaseModel):
+    stepIndex: int
+    mode: Literal["sequential", "parallel"] = "sequential"
+    labelZh: str
+    durationMs: int = Field(default=900, ge=150, le=10000)
+    ops: list[RobotAtomicOp]
+
+
+class RobotPlan(BaseModel):
+    commandId: str
+    stepId: str
+    intent: str
+    intentLabelZh: str
+    steps: list[RobotPlanStep]
+
+
 class StepMetrics(BaseModel):
     decisionMs: float
     llmMs: float = 0.0
@@ -54,8 +81,10 @@ class NextStepOutcome(BaseModel):
     targetKnowledgeIds: list[str] = Field(default_factory=list)
     score: float | None = Field(default=None, ge=0.0, le=100.0)
     sentenceId: str | None = None
+    chunkId: str | None = None
     repeatCount: int | None = Field(default=None, ge=1)
     simulated: bool = False
+    diagnosticChoice: Literal["speed_words", "meaning_logic"] | None = None
 
 
 class ReadingAnswers(BaseModel):
@@ -87,6 +116,18 @@ class Draft(BaseModel):
     sentence: str = Field(max_length=800, default="")
 
 
+WidgetType = Literal[
+    "writing_card",
+    "vocab_card",
+    "quiz_card",
+    "shadowing_card",
+    "listening_card",
+    "remedial_card",
+    "roleplay_card",
+    "recording_card",
+]
+
+
 class NextStepRequest(BaseModel):
     writing: Draft | None = None
     writingAi: bool = False
@@ -113,21 +154,13 @@ class NextStepRequest(BaseModel):
     ] = "initial"
     lastStepId: str | None = None
     focusKpId: str | None = None
+    focusChunkId: str | None = None
+    focusLessonId: str | None = None
+    focusQuizId: str | None = None
+    focusWidgetType: WidgetType | None = None
     lastOutcome: NextStepOutcome | None = None
     memorySnapshot: dict[str, Any] | None = None
     llmOverride: LlmOverride | None = None
-
-
-WidgetType = Literal[
-    "writing_card",
-    "vocab_card",
-    "quiz_card",
-    "shadowing_card",
-    "listening_card",
-    "remedial_card",
-    "roleplay_card",
-    "recording_card",
-]
 
 
 class NextStepResponse(BaseModel):
@@ -138,6 +171,7 @@ class NextStepResponse(BaseModel):
     scaffoldLevel: Literal["high", "standard", "faded"]
     widgetProps: dict[str, Any]
     robotAction: RobotActionDirective
+    robotPlan: RobotPlan | None = None
     metrics: StepMetrics
     knowledgeProgress: list[KnowledgeProgressItem]
 
@@ -158,6 +192,19 @@ class QuizGradeResponse(BaseModel):
     masteryDelta: float
     decisionMs: float
     knowledgeProgress: list[KnowledgeProgressItem]
+
+
+class QuizRevealRequest(BaseModel):
+    questionId: str
+    studentId: str = "stu_demo_01"
+    sessionId: str = "default"
+    runtimeMode: Literal["self_study", "classroom", "exam_locked"] = "self_study"
+
+
+class QuizRevealResponse(BaseModel):
+    questionId: str
+    answerDisplayZh: str
+    explanationZh: str
 
 
 class EventIngestRequest(BaseModel):
@@ -256,3 +303,84 @@ class LlmTestResponse(BaseModel):
 class MemorySyncRequest(BaseModel):
     sharedContext: dict[str, Any]
     individualNotes: dict[str, Any]
+
+
+class SpeechScoreDetail(BaseModel):
+    total: float = Field(ge=0.0, le=100.0)
+    accuracy: float | None = Field(default=None, ge=0.0, le=100.0)
+    fluency: float | None = Field(default=None, ge=0.0, le=100.0)
+    integrity: float | None = Field(default=None, ge=0.0, le=100.0)
+    scale: int = 100
+
+
+class SpeechWordEvidence(BaseModel):
+    word: str
+    wordIndex: int
+    indexBase: int = 1
+    status: Literal["ok", "omission", "corrected", "mispronounced", "insertion"]
+    issue: str | None = None
+    dp_message: int = 0
+
+
+class SpeechAttemptRequest(BaseModel):
+    studentId: str = "stu_demo_01"
+    sessionId: str = "default"
+    stepId: str | None = None
+    taskId: str
+    chunkId: str
+    round: int = Field(ge=1, le=5)
+    attemptNonce: str
+    scaffoldActive: bool = False
+    playbackRate: float = Field(default=1.0, ge=0.5, le=1.5)
+    durationMs: int = Field(default=0, ge=0, le=60000)
+    peakRms: float = Field(default=0.0, ge=0.0, le=1.0)
+    speechDetected: bool = True
+    audioMimeType: str | None = None
+    audioBase64: str | None = None
+    previousTotalScore: float | None = Field(default=None, ge=0.0, le=100.0)
+    demoScenario: Literal["guided_omission_loop", "first_try_pass", "unusable_audio"] = (
+        "guided_omission_loop"
+    )
+
+
+class SpeechAttemptResponse(BaseModel):
+    attemptId: str
+    taskId: str
+    chunkId: str
+    round: int
+    source: Literal["local_mock_evaluator", "xunfei_ise"]
+    modeLabel: str
+    audioQuality: Literal["usable", "unusable"]
+    unusableReasonZh: str | None = None
+    score: SpeechScoreDetail | None = None
+    previousScore: float | None = None
+    scoreDelta: float | None = None
+    evidence: list[SpeechWordEvidence] = Field(default_factory=list)
+    decision: Literal[
+        "retry_capture",
+        "practice_target",
+        "verify_independent",
+        "completed_independent",
+    ]
+    targetWord: str | None = None
+    padHighlightWord: str | None = None
+    nextRecommendedRate: float = 1.0
+    nextScaffoldActive: bool = False
+    independentVerified: bool = False
+    robotFeedbackZh: str
+    robotPlan: RobotPlan
+    updateMastery: bool = False
+    evalLatencyMs: float = 0.0
+    knowledgeProgress: list[KnowledgeProgressItem]
+
+
+class WukongPlayAudioRequest(BaseModel):
+    audioUrl: str | None = None
+    text: str | None = Field(default=None, max_length=240)
+    rate: float = Field(default=1.0, ge=0.5, le=1.5)
+    volume: int = Field(default=100, ge=0, le=100)
+
+
+class WukongCommandRequest(BaseModel):
+    action: str | None = None
+    expression: str | None = None

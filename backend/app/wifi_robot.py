@@ -11,7 +11,33 @@ from pathlib import Path
 import ssl
 import stat
 from urllib.parse import urlsplit, parse_qs
-pair_file = Path.home() / "Library/Application Support/com.miaoqian.wukongwriting.mac/classroom-robot.pairing"
+
+_env_pair_file = os.getenv("WUKONG_PAIR_FILE", "").strip()
+_env_data_dir = os.getenv("WUKONG_DATA_DIR", "").strip()
+pair_file = (
+    Path(_env_pair_file)
+    if _env_pair_file
+    else (
+        Path(_env_data_dir) / "classroom-robot.pairing"
+        if _env_data_dir
+        else Path.home() / "Library/Application Support/com.miaoqian.wukongwriting.mac/classroom-robot.pairing"
+    )
+)
+
+
+def _read_private_file(path: Path, limit: int) -> str:
+    if hasattr(os, "getuid") and hasattr(os, "O_NOFOLLOW"):
+        flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
+        with os.fdopen(os.open(path, flags)) as f:
+            meta = os.fstat(f.fileno())
+            if not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid() or meta.st_mode & 0o077:
+                raise ValueError()
+            return f.read(limit)
+    if path.is_symlink() or not path.is_file():
+        raise FileNotFoundError(str(path))
+    with path.open("r", encoding="utf-8") as f:
+        return f.read(limit)
+
 
 def camera_key_file(pin):
     return pair_file.with_name("writing-camera-" + pin + ".key")
@@ -19,14 +45,10 @@ def camera_key_file(pin):
 
 def camera_key(pin):
     try:
-        with os.fdopen(os.open(camera_key_file(pin), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
-            meta = os.fstat(f.fileno())
-            if not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid() or meta.st_mode & 0o077:
-                raise ValueError()
-            key = f.read(65)
-            if not re.fullmatch("[0-9a-f]{64}", key):
-                raise ValueError()
-            return key
+        key = _read_private_file(camera_key_file(pin), 65)
+        if not re.fullmatch("[0-9a-f]{64}", key):
+            raise ValueError()
+        return key
     except (OSError, ValueError):
         raise HTTPException(403, "本机未获悟空无线摄像头授权") from None
 
@@ -34,11 +56,7 @@ def camera_key(pin):
 def pairing():
     code = os.getenv("WUKONG_PAIRING")
     if not code:
-        with os.fdopen(os.open(pair_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
-            meta = os.fstat(f.fileno())
-            if not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid() or meta.st_mode & 0o077:
-                raise ValueError()
-            code = f.read(1024)
+        code = _read_private_file(pair_file, 1024)
     url = urlsplit(code.strip())
     fields = parse_qs(url.query)
     pin, token = fields["pin"][0], fields["token"][0]

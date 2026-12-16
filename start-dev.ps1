@@ -4,6 +4,12 @@ $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $BackendDir = Join-Path $RootDir "backend"
 $FrontendDir = Join-Path $RootDir "frontend"
 $VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
+if (-not (Test-Path $VenvPython)) {
+    $FallbackVenv = Join-Path $RootDir ".venv\Scripts\python.exe"
+    if (Test-Path $FallbackVenv) {
+        $VenvPython = $FallbackVenv
+    }
+}
 
 if (-not (Test-Path $VenvPython)) {
     Write-Error "Backend virtual environment not found at $VenvPython"

@@ -43,6 +43,100 @@ export interface RobotActionDirective {
   level: 'L0' | 'L1' | 'L2' | 'L3';
 }
 
+export type RobotPart = 'head' | 'arm' | 'eye' | 'speaker' | 'camera' | 'pad';
+
+export interface RobotAtomicOp {
+  part: RobotPart;
+  op: string;
+  labelZh: string;
+  value?: string | null;
+  durationMs: number;
+}
+
+export interface RobotPlanStep {
+  stepIndex: number;
+  mode: 'sequential' | 'parallel';
+  labelZh: string;
+  durationMs: number;
+  ops: RobotAtomicOp[];
+}
+
+export interface RobotPlan {
+  commandId: string;
+  stepId: string;
+  intent: string;
+  intentLabelZh: string;
+  steps: RobotPlanStep[];
+}
+
+export type SilenceVisualState =
+  | 'look_at_pad'
+  | 'face_robot'
+  | 'look_away'
+  | 'uncertain';
+
+export type SpeechDemoScenario =
+  | 'guided_omission_loop'
+  | 'first_try_pass'
+  | 'unusable_audio';
+
+export interface SpeechScoreDetail {
+  total: number;
+  accuracy: number | null;
+  fluency: number | null;
+  integrity: number | null;
+  scale: number;
+}
+
+export interface SpeechWordEvidence {
+  word: string;
+  wordIndex: number;
+  indexBase: number;
+  status: 'ok' | 'omission' | 'corrected' | 'mispronounced' | 'insertion';
+  issue?: string | null;
+  dp_message: number;
+}
+
+export interface SpeechAttemptResponse {
+  attemptId: string;
+  taskId: string;
+  chunkId: string;
+  round: number;
+  source: 'local_mock_evaluator' | 'xunfei_ise';
+  modeLabel: string;
+  audioQuality: 'usable' | 'unusable';
+  unusableReasonZh: string | null;
+  score: SpeechScoreDetail | null;
+  previousScore: number | null;
+  scoreDelta: number | null;
+  evidence: SpeechWordEvidence[];
+  decision:
+    | 'retry_capture'
+    | 'practice_target'
+    | 'verify_independent'
+    | 'completed_independent';
+  targetWord: string | null;
+  padHighlightWord: string | null;
+  nextRecommendedRate: number;
+  nextScaffoldActive: boolean;
+  independentVerified: boolean;
+  robotFeedbackZh: string;
+  robotPlan: RobotPlan;
+  updateMastery: boolean;
+  evalLatencyMs: number;
+  knowledgeProgress: KnowledgeProgressItem[];
+}
+
+export interface UnitSummary {
+  unitId: string;
+  code: string;
+  title: string;
+  description: string;
+  moduleType: string;
+  kpCount: number;
+  isDefault?: boolean;
+}
+
 export interface StepMetrics {
   decisionMs: number;
   llmMs: number;
@@ -66,14 +160,19 @@ export interface VocabWidgetProps {
   subtitleZh: string;
   items: VocabItem[];
   checkQuestion?: SafeQuizQuestion | null;
+  isRefreshBreak?: boolean;
+  returnKpId?: string;
 }
 
 export interface ShadowingWidgetProps {
   titleZh: string;
   subtitleZh: string;
   chunk: ChunkItem;
+  availableChunks?: ChunkItem[];
   recommendedRate: number;
   stepDownTip?: string | null;
+  isRefreshBreak?: boolean;
+  returnKpId?: string;
 }
 
 export interface ListeningWidgetProps {
@@ -93,10 +192,21 @@ export interface StressQuizWidgetProps {
   question: SafeQuizQuestion;
 }
 
+export type DiagnosticChoice = 'speed_words' | 'meaning_logic';
+
+export interface RemedialFocusKeyword {
+  word: string;
+  phonetic: string;
+  meaningZh: string;
+  stressedDisplay: string;
+}
+
 export interface RemedialWidgetProps {
   titleZh: string;
   diagnosisZh: string;
   feedbackLabelZh?: string;
+  remedialMode?: 'listening_breakdown' | 'meaning_contrast' | 'default';
+  focusKeywords?: RemedialFocusKeyword[];
   contrastItems: RemedialContrastItem[];
   stepsZh: string[];
   relatedSentences: SentenceItem[];
@@ -110,6 +220,8 @@ export interface RoleplayWidgetProps {
   turns: SpeakingTurn[];
   scenarioFocus?: string;
   hideQuickRepliesByDefault?: boolean;
+  isRefreshBreak?: boolean;
+  returnKpId?: string;
 }
 
 export interface RecordingWidgetProps {
@@ -127,6 +239,7 @@ export interface DynamicStep {
   scaffoldLevel: ScaffoldLevel;
   widgetProps: Record<string, unknown>;
   robotAction: RobotActionDirective;
+  robotPlan?: RobotPlan | null;
   metrics: StepMetrics;
   knowledgeProgress: KnowledgeProgressItem[];
 }
@@ -183,6 +296,7 @@ export interface LatencyBucketStats {
 
 export interface LatencyDashboardSnapshot {
   edgeRuleMs: LatencyBucketStats;
+  perceptionAsrMs: LatencyBucketStats;
   agentDecisionMs: LatencyBucketStats;
   llmGenerateMs: LatencyBucketStats;
   endToEndStepMs: LatencyBucketStats;

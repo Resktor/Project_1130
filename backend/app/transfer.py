@@ -24,7 +24,17 @@ from . import db, kb_service
 router = APIRouter(prefix="/api/social/transfer")
 PORT = 8768
 LIMIT = 256 * 1024
-folder = Path.home()/"Library/Application Support/com.miaoqian.wukongwriting.mac/transfer"
+_env_transfer_dir = os.getenv("WUKONG_TRANSFER_DIR", "").strip()
+_env_data_dir = os.getenv("WUKONG_DATA_DIR", "").strip()
+folder = (
+    Path(_env_transfer_dir)
+    if _env_transfer_dir
+    else (
+        Path(_env_data_dir) / "transfer"
+        if _env_data_dir
+        else Path.home() / "Library/Application Support/com.miaoqian.wukongwriting.mac/transfer"
+    )
+)
 tablet = bool(os.getenv("WK_TABLET_DIR"))
 config = (Path(os.environ["WK_TABLET_DIR"]) if tablet else folder)/"peer.json"
 last_seen = 0.0

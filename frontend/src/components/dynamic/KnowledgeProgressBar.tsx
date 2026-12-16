@@ -61,7 +61,7 @@ export function KnowledgeProgressBar({
 
           <div className="hidden h-1.5 w-32 overflow-hidden rounded-full bg-slate-200/80 sm:block md:w-44">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[#116859] to-emerald-500 transition-all duration-300"
               style={{ width: `${Math.max(4, avgMastery)}%` }}
             />
           </div>
@@ -78,7 +78,7 @@ export function KnowledgeProgressBar({
             type="button"
             onClick={onManualNext}
             disabled={isLoadingStep}
-            className="inline-flex h-7.5 items-center gap-1 rounded-lg bg-white px-2.5 text-xs font-medium text-indigo-700 shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-200/70 transition hover:bg-indigo-50/50 disabled:opacity-50"
+            className="inline-flex h-7.5 items-center gap-1 rounded-lg bg-white px-2.5 text-xs font-medium text-[#116859] shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-200/70 transition hover:bg-[#e1f1e9]/60 disabled:opacity-50"
           >
             <Wand2 className="h-3 w-3" />
             换下一卡
@@ -98,7 +98,7 @@ export function KnowledgeProgressBar({
 
       {/* Single-row 6-node strip */}
       {items.length > 0 && (
-        <div className={writing ? "grid grid-cols-3 gap-2" : "grid grid-cols-3 gap-1.5 sm:grid-cols-6"}>
+        <div className={writing ? "grid grid-cols-2 gap-2" : "grid grid-cols-3 gap-1.5 sm:grid-cols-6"}>
           {items.map((item) => {
             const isActive = activeKpIds.includes(item.kpId);
             const pct = Math.round(item.mastery * 100);
@@ -106,7 +106,7 @@ export function KnowledgeProgressBar({
 
             let tone = 'bg-white/75 text-slate-600 hover:bg-white';
             if (isActive) {
-              tone = 'bg-indigo-600 text-white shadow-xs';
+              tone = 'bg-[#116859] text-white shadow-xs';
             } else if (item.status === 'mastered') {
               tone = 'bg-emerald-50/90 text-emerald-800 hover:bg-emerald-50';
             } else if (item.status === 'needs_work') {
@@ -121,17 +121,17 @@ export function KnowledgeProgressBar({
                 type="button"
                 onClick={() => onSelectKp?.(item.kpId)}
                 disabled={!onSelectKp} title={writing ? `已检查 ${item.attempts} 次` : `${item.titleZh}（${pct}%）`}
-                className={`flex h-8 items-center justify-between gap-1 rounded-xl px-2.5 text-[11px] font-medium transition ${tone}`}
+                className={`flex h-8 items-center justify-between gap-1.5 rounded-xl px-2.5 text-[11px] font-medium transition ${tone}`}
               >
-                <span className="flex min-w-0 items-center gap-1 truncate">
+                <span className="flex min-w-0 items-center gap-1">
                   {item.status === 'mastered' && !isActive && (
                     <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
                   )}
-                  <span className="truncate">{label}</span>
+                  <span className={writing ? "whitespace-nowrap shrink-0" : "truncate"}>{label}</span>
                 </span>
                 <span
-                  className={`font-mono text-[10px] ${
-                    isActive ? 'text-indigo-100' : 'opacity-70'
+                  className={`whitespace-nowrap shrink-0 font-mono text-[10px] ${
+                    isActive ? 'text-emerald-100' : 'opacity-70'
                   }`}
                 >
                   {writing ? (item.status === "mastered" ? "通过" : item.status==="improving" ? "带读" : item.attempts ? "待改" : "未查") : pct+"%"}

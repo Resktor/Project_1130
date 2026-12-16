@@ -1,6 +1,9 @@
-import { BookOpenCheck, CheckCircle2, RotateCcw, Volume2, XCircle } from 'lucide-react';
+import { BookOpenCheck, CheckCircle2, Eye, RotateCcw, Volume2, XCircle } from 'lucide-react';
 import { useState } from 'react';
-import { track } from '../telemetry/tracker';
+import { memoryStore } from '../agent/memoryStore';
+import { proactiveEngine } from '../agent/proactiveEngine';
+import { revealQuizAnswerOnServer } from '../api/backendClient';
+import { telemetryTracker, track } from '../telemetry/tracker';
 import type { PlaybackRate, QuizQuestion, SubtitleMode } from '../types/textbook';
 import { speakEnglish } from '../utils/speechPlayer';
 
@@ -44,6 +47,11 @@ export function QuizQuestionCard({
   const [sequenceOrder, setSequenceOrder] = useState<string[]>([]);
   const [selectedStressWords, setSelectedStressWords] = useState<string[]>([]);
   const [isGrading, setIsGrading] = useState(false);
+  const [isRevealing, setIsRevealing] = useState(false);
+  const [revealedAnswer, setRevealedAnswer] = useState<{
+    answerDisplayZh: string;
+    explanationZh: string;
+  } | null>(null);
   const [submittedResult, setSubmittedResult] = useState<{
     correct: boolean;
     submittedAt: number;
@@ -82,6 +90,7 @@ export function QuizQuestionCard({
 
     const { isCorrect, explanationZh, errorDiagnosisZh } = graded;
 
+    setRevealedAnswer(null);
     setSubmittedResult({
       correct: isCorrect,
       submittedAt: Date.now(),
@@ -117,6 +126,26 @@ export function QuizQuestionCard({
     setSequenceOrder([]);
     setSelectedStressWords([]);
     setSubmittedResult(null);
+    setRevealedAnswer(null);
+  };
+
+  const handleRevealAnswer = async () => {
+    if (isRevealing || revealedAnswer) return;
+    setIsRevealing(true);
+    try {
+      const res = await revealQuizAnswerOnServer({
+        questionId: question.id,
+        studentId: memoryStore.getSnapshot().individualNotes.studentId,
+        sessionId: telemetryTracker.getSessionId(),
+        runtimeMode: proactiveEngine.getStatus().mode,
+      });
+      setRevealedAnswer({
+        answerDisplayZh: res.answerDisplayZh,
+        explanationZh: res.explanationZh,
+      });
+    } finally {
+      setIsRevealing(false);
+    }
   };
 
   const showEn = subtitleMode !== 'zh' && subtitleMode !== 'hidden';
@@ -376,7 +405,7 @@ export function QuizQuestionCard({
 
         {submittedResult && (
           <div
-            className={`flex items-center gap-1.5 text-xs font-semibold ${
+            className={`flex flex-wrap items-center gap-2 text-xs font-semibold ${
               submittedResult.correct ? 'text-emerald-700' : 'text-rose-700'
             }`}
           >
@@ -391,13 +420,39 @@ export function QuizQuestionCard({
                 <span>
                   {submittedResult.errorDiagnosisZh
                     ? submittedResult.errorDiagnosisZh
-                    : '答案有误（已标红并触发伴学诊断，可先看悟空提示再重试）'}
+                    : '答案有误（请结合错因方向排查后再重试）'}
                 </span>
+                {!revealedAnswer && proactiveEngine.getStatus().mode !== 'exam_locked' && (
+                  <button
+                    type="button"
+                    data-testid={`quiz-reveal-${question.id}`}
+                    disabled={isRevealing}
+                    onClick={() => void handleRevealAnswer()}
+                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 text-[11px] font-medium text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    {isRevealing ? '获取中...' : '揭晓标准答案'}
+                  </button>
+                )}
               </>
             )}
           </div>
         )}
       </div>
+
+      {revealedAnswer && (
+        <div
+          data-testid={`quiz-revealed-answer-${question.id}`}
+          className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-emerald-950"
+        >
+          <p className="font-semibold text-emerald-800">
+            标准答案：{revealedAnswer.answerDisplayZh}
+          </p>
+          {revealedAnswer.explanationZh && (
+            <p className="mt-1 text-emerald-900/85">解析：{revealedAnswer.explanationZh}</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

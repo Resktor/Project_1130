@@ -10,7 +10,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Camera, MessageCircle } from "lucide-react";
 import type { FaceLandmarker, PoseLandmarker } from "@mediapipe/tasks-vision";
-import { loadLlmConfig } from "../agent/llmClient";
+import { buildLlmOverride, loadLlmConfig } from "../agent/llmClient";
 import { offerLine } from "../agent/reader";
 import { limit, pose, shoulders, HandObservation, VisionObserver, type Pose } from "../agent/visionObserver";
 
@@ -46,7 +46,7 @@ async function consult(
   evidence: Record<string, number|string|boolean>,
   context?: LearningEvent,
 ) {
-  const { apiKey, apiBaseUrl, model } = loadLlmConfig();
+  const llmOverride = buildLlmOverride(loadLlmConfig());
   const res = await fetch("/api/social/vision/judge", {
     method: "POST",
     headers,
@@ -58,7 +58,7 @@ async function consult(
 
       idle,
       step,
-      llmOverride: apiKey ? { apiKey, apiBaseUrl, model } : undefined,
+      llmOverride,
     }),
   });
   const data = await res.json();
@@ -553,13 +553,13 @@ export default function WritingVision(props: Props) {
           live(false);
           const idle = Math.min(600, Math.floor((performance.now()-lastInput)/1000));
           const context = field ? learningContext(field,idle) : undefined;
-          const {apiKey,apiBaseUrl,model} = cfg;
+          const llmOverride = buildLlmOverride(cfg);
           setStatus("取景已停止 · DeepSeek 正在对比 3 张照片");
           deadline = window.setTimeout(()=>offerHelp("图片判断超时，可以自己选择。"),26000);
           const response = await fetch("/api/social/vision/snapshots",{
             method:"POST",signal,cache:"no-store",headers:{...headers,"X-Vision-Mode":"deepseek-images"},
             body:JSON.stringify({images:photos,context,idle,step:latest.current.step,
-              llmOverride:apiKey ? {apiKey,apiBaseUrl,model} : undefined}),
+              llmOverride}),
           });
           photos.length = 0;
           if (signal.aborted) return;

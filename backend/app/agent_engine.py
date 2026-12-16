@@ -1,17 +1,26 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import time
+import uuid
 from typing import Any
 
-from . import db, kb_service, llm_service
+from . import db, kb_service, llm_service, robot_gateway, speech_evaluator
+from .robot_gateway import build_robot_plan, op
 from .schemas import (
     KnowledgeProgressItem,
     NextStepRequest,
     NextStepResponse,
     QuizGradeRequest,
     QuizGradeResponse,
+    QuizRevealRequest,
+    QuizRevealResponse,
     RobotActionDirective,
+    RobotPlan,
+    RobotPlanStep,
+    SpeechAttemptRequest,
+    SpeechAttemptResponse,
     StepMetrics,
 )
 
@@ -96,6 +105,46 @@ def _diagnose_wrong_answer(question: dict[str, Any], response: str | list[str]) 
     return "本次作答与教材答案不一致，可以结合题目解析核对具体差异。"
 
 
+def reveal_quiz_answer(req: QuizRevealRequest) -> QuizRevealResponse:
+    if req.runtimeMode == "exam_locked":
+        raise PermissionError("模考锁状态下禁止查看标准答案")
+
+    q_def = kb_service.get_quiz_definition(req.questionId)
+    if q_def is None:
+        raise KeyError(f"Unknown questionId: {req.questionId}")
+
+    mem = db.get_or_init_student_memory(
+        req.studentId, kb_service.get_shared_concepts(), kb_service.get_kp_ids()
+    )
+    indiv = mem["individualNotes"]
+    credit_key = q_def.get("drillSignature") or req.questionId
+    attempted = set(indiv.get("attemptedQuestions", []))
+    passed = set(indiv.get("passedQuestions", []))
+    if req.questionId not in attempted and req.questionId not in passed and credit_key not in passed:
+        raise PermissionError("请先提交作答后再查看标准答案")
+
+    expected = q_def["answerKey"]
+    question_type = q_def["type"]
+    labels = {option["id"]: option["label"] for option in q_def.get("options", [])}
+
+    if question_type == "fill_blank":
+        answer_display = str(expected).strip()
+    elif question_type == "stress_mark" and isinstance(expected, list):
+        answer_display = "、".join(str(word) for word in expected)
+    elif question_type == "sequence_order" and isinstance(expected, list):
+        answer_display = " → ".join(labels.get(str(item), str(item)) for item in expected)
+    elif isinstance(expected, str) and expected in labels:
+        answer_display = f"{expected} · {labels[expected]}"
+    else:
+        answer_display = str(expected)
+
+    return QuizRevealResponse(
+        questionId=req.questionId,
+        answerDisplayZh=answer_display,
+        explanationZh=q_def["explanationZh"],
+    )
+
+
 def grade_quiz(req: QuizGradeRequest) -> QuizGradeResponse:
     started = time.perf_counter()
     q_def = kb_service.get_quiz_definition(req.questionId)
@@ -114,9 +163,13 @@ def grade_quiz(req: QuizGradeRequest) -> QuizGradeResponse:
     kp_map = kb_service.get_kp_map()
 
     passed_questions: list[str] = indiv.setdefault("passedQuestions", [])
-    already_passed = req.questionId in passed_questions
+    attempted_questions: list[str] = indiv.setdefault("attemptedQuestions", [])
+    if req.questionId not in attempted_questions:
+        attempted_questions.append(req.questionId)
+    credit_key = q_def.get("drillSignature") or req.questionId
+    already_passed = credit_key in passed_questions
     if is_correct and not already_passed:
-        passed_questions.append(req.questionId)
+        passed_questions.append(credit_key)
 
     mastery_delta = 0.0
     for idx, kp_id in enumerate(target_kps):
@@ -237,18 +290,47 @@ def _build_widget_for_kp(
     kp_mastery: dict[str, dict[str, Any]],
     scaffold_level: str,
     passed_questions: list[str],
+    *,
+    focus_chunk_id: str | None = None,
+    focus_lesson_id: str | None = None,
+    focus_quiz_id: str | None = None,
+    focus_widget_type: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
     kp = kp_map[kp_id]
     quiz_ids = kp.get("relatedQuizIds", [])
-    next_quiz_id = next((qid for qid in quiz_ids if qid not in passed_questions), None)
+    next_quiz_id = focus_quiz_id or next((qid for qid in quiz_ids if qid not in passed_questions), None)
+
+    if focus_widget_type == "recording_card":
+        return _build_recording_widget(kp, scaffold_level)
+    if focus_widget_type == "roleplay_card":
+        return _build_roleplay_widget(kp, kp_mastery, scaffold_level)
+    if focus_widget_type == "shadowing_card" or focus_chunk_id:
+        return _build_shadowing_widget(
+            kp_map.get("kp_chunks_invite", kp),
+            focus_chunk_id or "chk-3",
+            recommended_rate=0.75 if scaffold_level == "high" else 1.0,
+        )
+    if focus_widget_type == "listening_card" or focus_lesson_id:
+        fallback_quiz = "voc-q1" if focus_lesson_id == "u1-l2" else (quiz_ids[0] if quiz_ids else "lis-q1")
+        return _build_listening_widget(
+            kp,
+            next_quiz_id or fallback_quiz,
+            scaffold_level,
+            lesson_id=focus_lesson_id,
+        )
+    if focus_widget_type == "vocab_card":
+        return _build_vocab_widget(kp, next_quiz_id or (quiz_ids[0] if quiz_ids else "voc-q1"), limit=6)
+    if focus_widget_type == "quiz_card":
+        return _build_stress_quiz_widget(kp, next_quiz_id or (quiz_ids[0] if quiz_ids else "pro-q1"))
+
     if kp_id == "kp_time_place":
         return _build_listening_widget(kp, next_quiz_id or quiz_ids[0], scaffold_level)
     if kp_id == "kp_club_vocab":
-        return _build_vocab_widget(kp, next_quiz_id or quiz_ids[0], limit=3)
+        return _build_vocab_widget(kp, next_quiz_id or quiz_ids[0], limit=6)
     if kp_id == "kp_chunks_invite":
         return _build_shadowing_widget(
             kp,
-            "chk-3",
+            focus_chunk_id or "chk-3",
             recommended_rate=0.75 if scaffold_level == "high" else 1.0,
         )
     if kp_id == "kp_content_stress":
@@ -258,14 +340,51 @@ def _build_widget_for_kp(
     return _build_roleplay_widget(kp, kp_mastery, scaffold_level)
 
 
-def _build_listening_widget(kp: dict[str, Any], quiz_id: str, scaffold: str) -> tuple[str, dict[str, Any]]:
+def _resolve_lesson(
+    kb: dict[str, Any],
+    *,
+    lesson_id: str | None = None,
+    sentence_id: str | None = None,
+) -> dict[str, Any]:
+    lessons = kb.get("lessons", [])
+    if lesson_id:
+        matched = next((item for item in lessons if item["id"] == lesson_id), None)
+        if matched is not None:
+            return matched
+    if sentence_id:
+        for item in lessons:
+            if any(s["id"] == sentence_id for s in item.get("sentences", [])):
+                return item
+    return lessons[0]
+
+
+def _build_listening_widget(
+    kp: dict[str, Any],
+    quiz_id: str,
+    scaffold: str,
+    *,
+    lesson_id: str | None = None,
+) -> tuple[str, dict[str, Any]]:
     kb = kb_service.load_kb()
-    sentences = kb_service.find_sentences_by_ids(kp.get("relatedSentenceIds", []))
     quiz_raw = next((q for q in kb["quizBank"] if q["id"] == quiz_id), kb["quizBank"][0])
-    lesson = kb["lessons"][0]
+    lesson = _resolve_lesson(
+        kb,
+        lesson_id=lesson_id,
+        sentence_id=quiz_raw.get("relatedSentenceId"),
+    )
+    if lesson_id:
+        sentences = copy.deepcopy(lesson.get("sentences", []))
+    else:
+        lesson_sentence_ids = {s["id"] for s in lesson.get("sentences", [])}
+        wanted = [sid for sid in kp.get("relatedSentenceIds", []) if sid in lesson_sentence_ids]
+        sentences = (
+            kb_service.find_sentences_by_ids(wanted)
+            if wanted
+            else copy.deepcopy(lesson.get("sentences", [])[:4])
+        )
     return "listening_card", {
-        "titleZh": f"{kp['titleZh']} · 原声精听诊断",
-        "subtitleZh": kp["summaryZh"],
+        "titleZh": f"{lesson['title']} · 原声精听",
+        "subtitleZh": lesson.get("subtitle") or kp["summaryZh"],
         "lessonId": lesson["id"],
         "audioUrl": lesson["audioUrl"],
         "sentences": sentences,
@@ -274,7 +393,7 @@ def _build_listening_widget(kp: dict[str, Any], quiz_id: str, scaffold: str) -> 
     }
 
 
-def _build_vocab_widget(kp: dict[str, Any], quiz_id: str | None, limit: int = 3) -> tuple[str, dict[str, Any]]:
+def _build_vocab_widget(kp: dict[str, Any], quiz_id: str | None, limit: int = 6) -> tuple[str, dict[str, Any]]:
     kb = kb_service.load_kb()
     vocab_ids = kp.get("relatedVocabIds", [])
     items = [v for v in kb["vocabulary"] if not vocab_ids or v["id"] in vocab_ids][:limit]
@@ -289,17 +408,20 @@ def _build_vocab_widget(kp: dict[str, Any], quiz_id: str | None, limit: int = 3)
 
 def _build_shadowing_widget(
     kp: dict[str, Any],
-    chunk_id: str,
+    chunk_id: str | None = None,
     *,
     recommended_rate: float = 1.0,
     step_down_tip: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
     kb = kb_service.load_kb()
-    chunk = next((c for c in kb["chunks"] if c["id"] == chunk_id), kb["chunks"][0])
+    chunks = kb.get("chunks", [])
+    target_id = chunk_id or "chk-3"
+    chunk = next((c for c in chunks if c["id"] == target_id), chunks[0])
     return "shadowing_card", {
-        "titleZh": f"{kp['titleZh']} · 500ms 影子跟读",
-        "subtitleZh": "听示范原声 → 停顿 500ms → 大声跟读 3 遍",
+        "titleZh": f"{kp['titleZh']} · 500ms 影子跟读闭环",
+        "subtitleZh": "听教材示范 → 停顿 500ms → 自动收音评测三遍（漏词纠错 → 补读对比 → 独立验证）",
         "chunk": chunk,
+        "availableChunks": chunks,
         "recommendedRate": recommended_rate,
         "stepDownTip": step_down_tip,
     }
@@ -382,22 +504,10 @@ async def plan_next_step(req: NextStepRequest) -> NextStepResponse:
     source: str = "smart_mock"
     scaffold_level = "standard"
 
-    # Update mastery for non-quiz completion triggers
+    # Update mastery for non-quiz completion triggers.
+    # Shadowing mastery/attempts are updated exclusively in POST /api/speech/attempts.
     passed_questions: list[str] = indiv.get("passedQuestions", [])
-    if req.trigger == "shadowing_complete" and req.lastOutcome and req.lastOutcome.score is not None:
-        score = float(req.lastOutcome.score)
-        entry = kp_mastery["kp_chunks_invite"]
-        entry["attempts"] = int(entry.get("attempts", 0)) + 1
-        old_m = float(entry.get("mastery", 0.0))
-        if score >= 75:
-            entry["mastery"] = round(min(1.0, max(0.8, old_m + 0.5)), 2)
-            indiv["lastUpdateSummary"] = f"完成 500ms × 3 影子跟读训练（{int(score)}分）"
-        else:
-            entry["mastery"] = round(min(0.6, old_m + 0.15), 2)
-            indiv["lastUpdateSummary"] = f"跟读尚需巩固（{int(score)}分）"
-        entry["status"] = _status_from_mastery(entry["mastery"], entry["attempts"], entry["missCount"])
-        db.save_student_memory(req.studentId, mem["sharedContext"], indiv, kp_mastery)
-    elif req.trigger == "roleplay_complete":
+    if req.trigger == "roleplay_complete":
         entry = kp_mastery["kp_speaking_transfer"]
         entry["attempts"] = int(entry.get("attempts", 0)) + 1
         entry["mastery"] = round(max(0.65, float(entry.get("mastery", 0.0))), 2)
@@ -534,23 +644,28 @@ async def plan_next_step(req: NextStepRequest) -> NextStepResponse:
             level="L2",
         )
 
-    # Branch 2: Shadowing low score -> step-down shadowing card at 0.5x
+    # Branch 2: Shadowing low score -> step-down shadowing card on the active chunk
     elif req.trigger == "shadowing_low_score":
         kp = kp_map["kp_chunks_invite"]
+        active_chunk_id = (
+            req.focusChunkId
+            or (req.lastOutcome.chunkId if req.lastOutcome else None)
+            or "chk-3"
+        )
         widget_type, widget_props = _build_shadowing_widget(
             kp,
-            "chk-1",
-            recommended_rate=0.5,
-            step_down_tip="先按 0.5x 慢速逐个点练黄色重读词，再拼回整句跟读 3 遍",
+            active_chunk_id,
+            recommended_rate=0.75,
+            step_down_tip="先按 0.75x 慢速逐个点练重点重读词，再拼回整句开启自动收音跟读",
         )
         scaffold_level = "high"
         target_kps = ["kp_chunks_invite"]
-        rationale_zh = "检测到词块跟读连续低分，Agent 自动下调语速脚手架至 0.5x 并激活重读词逐词拆分模式。"
+        rationale_zh = "检测到词块跟读需要局部巩固，Agent 自动下调语速脚手架至 0.75x 并激活重读词逐词拆分模式。"
         robot_action = RobotActionDirective(
             expression="encouraging",
             action="tilt_head",
             actionLabel="降速拆词陪练",
-            bubbleText="跟读慢一点没关系！我帮你切到 0.5x 并亮出重读词，先单点黄色词试试。",
+            bubbleText="跟读慢一点没关系！我帮你切到 0.75x 并亮出重点词，先点读再跟读一遍。",
             level="L2",
         )
 
@@ -696,7 +811,15 @@ async def plan_next_step(req: NextStepRequest) -> NextStepResponse:
                 target_kps = [next_kp_id]
                 scaffold_level = "faded" if (mastered_count >= 2 or came_from_remedial) else "standard"
                 widget_type, widget_props = _build_widget_for_kp(
-                    next_kp_id, kp_map, kp_mastery, scaffold_level, passed_questions
+                    next_kp_id,
+                    kp_map,
+                    kp_mastery,
+                    scaffold_level,
+                    passed_questions,
+                    focus_chunk_id=req.focusChunkId,
+                    focus_lesson_id=req.focusLessonId,
+                    focus_quiz_id=req.focusQuizId,
+                    focus_widget_type=req.focusWidgetType,
                 )
 
                 if req.trigger == "recording_complete":
@@ -723,6 +846,15 @@ async def plan_next_step(req: NextStepRequest) -> NextStepResponse:
                     ),
                     level="L0",
                 )
+
+    robot_plan = _build_step_robot_plan(
+        step_id=step_id,
+        trigger=req.trigger,
+        widget_type=widget_type,
+        widget_props=widget_props,
+        robot_action=robot_action,
+    )
+    await robot_gateway.get_robot_gateway().dispatch_plan(robot_plan)
 
     decision_ms = round(max(0.1, (time.perf_counter() - t_start) * 1000.0 - llm_ms), 2)
     total_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
@@ -751,6 +883,7 @@ async def plan_next_step(req: NextStepRequest) -> NextStepResponse:
         scaffoldLevel=scaffold_level,  # type: ignore[arg-type]
         widgetProps=widget_props,
         robotAction=robot_action,
+        robotPlan=robot_plan,
         metrics=StepMetrics(
             decisionMs=decision_ms,
             llmMs=llm_ms,
@@ -758,6 +891,308 @@ async def plan_next_step(req: NextStepRequest) -> NextStepResponse:
         ),
         knowledgeProgress=build_knowledge_progress(kp_mastery),
     )
+
+
+def _build_step_robot_plan(
+    *,
+    step_id: str,
+    trigger: str,
+    widget_type: str,
+    widget_props: dict[str, Any],
+    robot_action: RobotActionDirective,
+) -> RobotPlan:
+    bubble = robot_action.bubbleText or robot_action.actionLabel
+
+    if widget_type == "shadowing_card":
+        chunk = widget_props.get("chunk", {})
+        stressed = chunk.get("stressedWords") or []
+        focus_word = stressed[-1] if stressed else None
+        return build_robot_plan(
+            step_id=step_id,
+            intent="prepare_shadowing",
+            intent_label_zh="词块跟读准备 · 多部件协同引导",
+            steps=[
+                RobotPlanStep(
+                    stepIndex=1,
+                    mode="parallel",
+                    labelZh="转头看向 Pad + 指向当前词块句",
+                    durationMs=850,
+                    ops=[
+                        op("head", "look_at_pad", "转头朝向 Pad"),
+                        op("arm", "point_to_pad", "抬手引向词块卡"),
+                        op("eye", "focus", "眼屏切换聚焦提示"),
+                        *(
+                            [op("pad", "highlight_word", f"标出重点词 {focus_word}", value=focus_word)]
+                            if focus_word
+                            else []
+                        ),
+                    ],
+                ),
+                RobotPlanStep(
+                    stepIndex=2,
+                    mode="sequential",
+                    labelZh="音箱简短提示三遍跟读节奏",
+                    durationMs=950,
+                    ops=[op("speaker", "speak", "播报任务引导", value=bubble)],
+                ),
+                RobotPlanStep(
+                    stepIndex=3,
+                    mode="parallel",
+                    labelZh="转向学生待命 · 准备示范交棒",
+                    durationMs=700,
+                    ops=[
+                        op("head", "look_at_student", "转头面向学生"),
+                        op("arm", "invite_speak", "抬手待命交棒"),
+                        op("eye", "curious", "眼屏微笑待命"),
+                    ],
+                ),
+            ],
+        )
+
+    if widget_type == "remedial_card":
+        return build_robot_plan(
+            step_id=step_id,
+            intent="remedial_breakdown",
+            intent_label_zh="错因拆解 · 屏机协同定位",
+            steps=[
+                RobotPlanStep(
+                    stepIndex=1,
+                    mode="parallel",
+                    labelZh="转头看 Pad + 手指错因对比区",
+                    durationMs=900,
+                    ops=[
+                        op("head", "look_at_pad", "转头朝向 Pad"),
+                        op("arm", "point_to_pad", "手臂引向对比卡"),
+                        op("eye", "focus", "眼屏切换定位图标"),
+                    ],
+                ),
+                RobotPlanStep(
+                    stepIndex=2,
+                    mode="sequential",
+                    labelZh="音箱播报针对性引导",
+                    durationMs=1000,
+                    ops=[op("speaker", "speak", "播报拆解建议", value=bubble)],
+                ),
+                RobotPlanStep(
+                    stepIndex=3,
+                    mode="parallel",
+                    labelZh="面向学生鼓励微练",
+                    durationMs=750,
+                    ops=[
+                        op("head", "look_at_student", "转头面向学生"),
+                        op("eye", "encouraging", "眼屏切换鼓励表情"),
+                    ],
+                ),
+            ],
+        )
+
+    if trigger in ("distracted", "posture_alert"):
+        is_posture = trigger == "posture_alert"
+        return build_robot_plan(
+            step_id=step_id,
+            intent=trigger,
+            intent_label_zh="坐姿护眼提醒" if is_posture else "轻唤醒拉回专注",
+            steps=[
+                RobotPlanStep(
+                    stepIndex=1,
+                    mode="parallel",
+                    labelZh="按需视觉确认 + 温和动作提醒",
+                    durationMs=900,
+                    ops=[
+                        op(
+                            "camera",
+                            "on_demand_check",
+                            "按需视觉确认：坐姿偏近" if is_posture else "按需视觉确认：视线偏离",
+                        ),
+                        op("head", "tilt_head", "轻歪头示意"),
+                        op("arm", "posture_remind" if is_posture else "wave", "抬手温和提醒"),
+                        op("eye", "curious", "眼屏柔和蓝光微闪"),
+                    ],
+                ),
+                RobotPlanStep(
+                    stepIndex=2,
+                    mode="sequential",
+                    labelZh="音箱轻量安抚并切入换脑卡",
+                    durationMs=900,
+                    ops=[op("speaker", "speak", "播报轻量提醒", value=bubble)],
+                ),
+            ],
+        )
+
+    return build_robot_plan(
+        step_id=step_id,
+        intent=f"stage_{widget_type}",
+        intent_label_zh=robot_action.actionLabel,
+        steps=[
+            RobotPlanStep(
+                stepIndex=1,
+                mode="parallel",
+                labelZh=f"悟空同步动作：{robot_action.actionLabel}",
+                durationMs=850,
+                ops=[
+                    op("head", "nod" if robot_action.action in ("nod", "cheer") else "look_at_student", "面向学生轻点头"),
+                    op("arm", robot_action.action, robot_action.actionLabel),
+                    op("eye", robot_action.expression, f"眼屏表情：{robot_action.expression}"),
+                ],
+            ),
+            RobotPlanStep(
+                stepIndex=2,
+                mode="sequential",
+                labelZh="音箱同步伴学提示",
+                durationMs=900,
+                ops=[op("speaker", "speak", "播报伴学提示", value=bubble)],
+            ),
+        ],
+    )
+
+
+async def evaluate_speech_attempt(req: SpeechAttemptRequest) -> SpeechAttemptResponse:
+    cached = db.get_speech_attempt_by_nonce(req.attemptNonce)
+    if cached is not None:
+        return SpeechAttemptResponse(**cached)
+
+    started = time.perf_counter()
+    kb = kb_service.load_kb()
+    chunk = next((c for c in kb.get("chunks", []) if c["id"] == req.chunkId), None)
+    if chunk is None:
+        raise KeyError(f"Unknown chunkId: {req.chunkId}")
+
+    audio_bytes = speech_evaluator.decode_audio_base64(req.audioBase64)
+    evaluator = speech_evaluator.get_speech_evaluator()
+    eval_res = await evaluator.evaluate(req, chunk, audio_bytes)
+
+    await robot_gateway.get_robot_gateway().dispatch_plan(eval_res.robot_plan)
+
+    kp_ids = kb_service.get_kp_ids()
+    mem = db.get_or_init_student_memory(
+        req.studentId, kb_service.get_shared_concepts(), kp_ids
+    )
+    kp_mastery = mem["kpMastery"]
+    indiv = mem["individualNotes"]
+    entry = kp_mastery.setdefault(
+        "kp_chunks_invite",
+        {"mastery": 0.0, "status": "unseen", "attempts": 0, "missCount": 0},
+    )
+
+    target_word = eval_res.target_word or ""
+    wp_anchor = f"{req.chunkId}:{target_word}" if target_word else req.chunkId
+    weak_points: list[dict[str, Any]] = indiv.setdefault("weakPoints", [])
+
+    if eval_res.audio_quality == "usable" and eval_res.score is not None:
+        entry["attempts"] = int(entry.get("attempts", 0)) + 1
+        old_m = float(entry.get("mastery", 0.0))
+
+        if eval_res.decision == "practice_target" and target_word:
+            entry["missCount"] = int(entry.get("missCount", 0)) + 1
+            entry["mastery"] = round(max(old_m, 0.25), 2)
+            existing = next((w for w in weak_points if w.get("anchor") == wp_anchor), None)
+            reason = f"第 {req.round} 遍跟读检测到漏读目标词「{target_word}」（总分 {int(eval_res.score.total)}）"
+            if existing:
+                existing["missCount"] = int(existing.get("missCount", 0)) + 1
+                existing["reason"] = reason
+                existing["status"] = "needs_work"
+            else:
+                weak_points.insert(
+                    0,
+                    {
+                        "id": f"wp_{int(time.time() * 1000)}",
+                        "label": f"词块漏读 · {target_word}",
+                        "anchor": wp_anchor,
+                        "sectionId": "chunks",
+                        "reason": reason,
+                        "missCount": 1,
+                        "status": "needs_work",
+                        "updatedAtIso": mem["updatedAt"],
+                    },
+                )
+            indiv["lastUpdateSummary"] = f"跟读评测发现漏读「{target_word}」，已触发 0.75x 局部带练"
+        elif eval_res.decision == "verify_independent":
+            entry["mastery"] = round(max(old_m, 0.58), 2)
+            for wp in weak_points:
+                if wp.get("anchor") == wp_anchor:
+                    wp["status"] = "improving"
+                    wp["reason"] = f"第 {req.round} 遍带提示补读成功（{int(eval_res.score.total)} 分），待独立验证"
+            indiv["lastUpdateSummary"] = (
+                f"第 {req.round} 遍带提示补读成功（{int(eval_res.score.total)} 分），进入撤提示独立验证"
+            )
+        elif eval_res.decision == "completed_independent" and eval_res.update_mastery:
+            entry["mastery"] = round(min(1.0, max(0.85, old_m + 0.35)), 2)
+            for wp in weak_points:
+                if wp.get("anchor") == wp_anchor:
+                    wp["status"] = "mastered"
+                    wp["reason"] = f"独立跟读验证通过（{int(eval_res.score.total)} 分），无漏词"
+            wins: list[str] = indiv.setdefault("independentWins", [])
+            win_label = f"独立跟读 · {chunk['chunkEn']}"
+            if win_label not in wins:
+                wins.insert(0, win_label)
+                del wins[10:]
+            indiv["lastUpdateSummary"] = (
+                f"独立跟读通过：{chunk['chunkEn']}（{int(eval_res.score.total)} 分，目标词完整）"
+            )
+
+        entry["status"] = _status_from_mastery(
+            entry["mastery"], entry["attempts"], entry["missCount"]
+        )
+        db.save_student_memory(req.studentId, mem["sharedContext"], indiv, kp_mastery)
+
+    eval_ms = round((time.perf_counter() - started) * 1000.0, 2)
+    db.record_latency(
+        req.sessionId,
+        "speech_eval",
+        eval_ms,
+        eval_res.source,
+        student_id=req.studentId,
+    )
+
+    attempt_id = f"att_{int(time.time() * 1000)}_{uuid.uuid4().hex[:6]}"
+    score_delta = (
+        round(eval_res.score.total - req.previousTotalScore, 1)
+        if eval_res.score is not None and req.previousTotalScore is not None
+        else None
+    )
+
+    response = SpeechAttemptResponse(
+        attemptId=attempt_id,
+        taskId=req.taskId,
+        chunkId=req.chunkId,
+        round=req.round,
+        source=eval_res.source,  # type: ignore[arg-type]
+        modeLabel=eval_res.mode_label,
+        audioQuality=eval_res.audio_quality,  # type: ignore[arg-type]
+        unusableReasonZh=eval_res.unusable_reason_zh,
+        score=eval_res.score,
+        previousScore=req.previousTotalScore,
+        scoreDelta=score_delta,
+        evidence=eval_res.evidence,
+        decision=eval_res.decision,  # type: ignore[arg-type]
+        targetWord=eval_res.target_word,
+        padHighlightWord=eval_res.pad_highlight_word,
+        nextRecommendedRate=eval_res.next_recommended_rate,
+        nextScaffoldActive=eval_res.next_scaffold_active,
+        independentVerified=eval_res.independent_verified,
+        robotFeedbackZh=eval_res.robot_feedback_zh,
+        robotPlan=eval_res.robot_plan,
+        updateMastery=eval_res.update_mastery,
+        evalLatencyMs=eval_ms,
+        knowledgeProgress=build_knowledge_progress(kp_mastery),
+    )
+
+    db.save_speech_attempt(
+        attempt_id=attempt_id,
+        attempt_nonce=req.attemptNonce,
+        student_id=req.studentId,
+        session_id=req.sessionId,
+        task_id=req.taskId,
+        chunk_id=req.chunkId,
+        round_num=req.round,
+        source=eval_res.source,
+        audio_quality=eval_res.audio_quality,
+        total_score=eval_res.score.total if eval_res.score else None,
+        decision=eval_res.decision,
+        update_mastery=eval_res.update_mastery,
+        response_payload=response.model_dump(),
+    )
+    return response
 
 
 def writing_memory(student_id: str):
@@ -811,11 +1246,13 @@ async def plan_writing(req: NextStepRequest) -> NextStepResponse:
     reading_evidence = {}
     reading_feedback = None
     if review and phase == 0 and draft.reading is not None:
-        from .writing_dialogue import check_reading
-        if not req.writingAi:
-            raise HTTPException(409, "请先启用模型陪写。")
-        reading_feedback, reading_evidence, llm_ms = await check_reading(kb["parts"], draft.reading, req.llmOverride)
-        source = "llm"
+        from .writing_dialogue import check_reading, check_reading_local
+        if req.writingAi:
+            reading_feedback, reading_evidence, llm_ms = await check_reading(kb["parts"], draft.reading, req.llmOverride)
+            source = "llm"
+        else:
+            reading_feedback, reading_evidence = check_reading_local(kb["parts"], draft.reading)
+            source = "smart_mock"
         cue = next((key for key, hint in reading_feedback.items() if hint), "story")
     if review and phase == 2 and req.writingAi and draft.stance and cue not in ("english","story","draft"):
         cue, llm_ms, source = await llm_service.writing_feedback(draft, cue, req.llmOverride)

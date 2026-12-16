@@ -46,7 +46,7 @@ export function VocabAtomicCard({
             onClick={onManualNext}
             className="inline-flex h-8 items-center gap-1 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700"
           >
-            完成并继续
+            {propsData.isRefreshBreak ? '换脑完成 · 回到原卡' : '完成并继续'}
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         )}

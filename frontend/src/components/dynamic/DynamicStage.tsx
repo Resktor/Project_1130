@@ -1,6 +1,7 @@
 import { ArrowRight, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
 import type { ServerGradeOutcome } from '../QuizQuestionCard';
 import type {
+  DiagnosticChoice,
   DynamicStep,
   KnowledgeProgressItem,
   ListeningWidgetProps,
@@ -8,6 +9,8 @@ import type {
   RemedialWidgetProps,
   RoleplayWidgetProps,
   ShadowingWidgetProps,
+  SilenceVisualState,
+  SpeechDemoScenario,
   StepHistoryEntry,
   StressQuizWidgetProps,
   VocabWidgetProps,
@@ -45,6 +48,7 @@ const SCAFFOLD_META: Record<
 
 interface DynamicStageProps {
   currentStep: DynamicStep | null;
+  studentId: string;
   knowledgeProgress: KnowledgeProgressItem[];
   stepHistory: StepHistoryEntry[];
   isLoadingStep: boolean;
@@ -53,7 +57,7 @@ interface DynamicStageProps {
   pendingAdvanceBanner: {
     isCorrect: boolean;
     messageZh: string;
-    questionId: string;
+    questionId?: string;
     targetKnowledgeIds: string[];
   } | null;
   activeSentenceId: string | null;
@@ -61,9 +65,13 @@ interface DynamicStageProps {
   playbackRate: PlaybackRate;
   subtitleMode: SubtitleMode;
   highlightedAnchor: string | null;
+  silenceVisualState: SilenceVisualState;
+  speechDemoScenario: SpeechDemoScenario;
   onSelectSentence: (sentenceId: string) => void;
   onChangePlaybackRate: (rate: PlaybackRate) => void;
   onBusyChange: (busy: boolean) => void;
+  onKnowledgeProgressChange: (progress: KnowledgeProgressItem[]) => void;
+  onSyncMemoryFromServer: () => void;
   onServerGrade: (
     questionId: string,
     studentResponse: string | string[],
@@ -72,11 +80,10 @@ interface DynamicStageProps {
     question: QuizQuestion,
     result: ServerGradeOutcome & { studentResponse: string | string[] },
   ) => void;
-  onAdvanceFromBanner: () => void;
+  onAdvanceFromBanner: (diagnosticChoice?: DiagnosticChoice) => void;
   onSelectKp: (kpId: string) => void;
   onManualNext: () => void;
-  onShadowingComplete: (score: number) => void;
-  onShadowingLowScore: (chunkId: string, label: string) => void;
+  onShadowingComplete: (score: number, chunkId: string) => void;
   onRoleplayComplete: () => void;
   onRecordingComplete: () => void;
   onRestartDynamicFlow: () => void;
@@ -94,6 +101,7 @@ export function DynamicStage(props: DynamicStageProps | WritingCardProps) {
 
 function ListeningStage({
   currentStep,
+  studentId,
   knowledgeProgress,
   stepHistory,
   isLoadingStep,
@@ -105,16 +113,19 @@ function ListeningStage({
   playbackRate,
   subtitleMode,
   highlightedAnchor,
+  silenceVisualState,
+  speechDemoScenario,
   onSelectSentence,
   onChangePlaybackRate,
   onBusyChange,
+  onKnowledgeProgressChange,
+  onSyncMemoryFromServer,
   onServerGrade,
   onQuizGraded,
   onAdvanceFromBanner,
   onSelectKp,
   onManualNext,
   onShadowingComplete,
-  onShadowingLowScore,
   onRoleplayComplete,
   onRecordingComplete,
   onRestartDynamicFlow,
@@ -126,7 +137,7 @@ function ListeningStage({
   return (
     <div
       data-testid="dynamic-stage"
-      className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-20"
+      className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-20"
     >
       <KnowledgeProgressBar
         items={knowledgeProgress}
@@ -228,12 +239,17 @@ function ListeningStage({
             {currentStep.widgetType === 'shadowing_card' && (
               <ShadowingAtomicCard
                 propsData={currentStep.widgetProps as unknown as ShadowingWidgetProps}
+                studentId={studentId}
+                stepId={currentStep.stepId}
                 playbackRate={playbackRate}
                 subtitleMode={subtitleMode}
+                silenceVisualState={silenceVisualState}
+                speechDemoScenario={speechDemoScenario}
                 onBusyChange={onBusyChange}
+                onKnowledgeProgressChange={onKnowledgeProgressChange}
+                onSyncMemoryFromServer={onSyncMemoryFromServer}
                 onComplete={onShadowingComplete}
                 onSkip={onManualNext}
-                onLowScore={onShadowingLowScore}
               />
             )}
 
@@ -295,34 +311,50 @@ function ListeningStage({
                   />
                   <span>{pendingAdvanceBanner.messageZh}</span>
                 </div>
-                <button
-                  type="button"
-                  data-testid="dynamic-advance-btn"
-                  disabled={isLoadingStep}
-                  onClick={onAdvanceFromBanner}
-                  className={`inline-flex h-8.5 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white transition disabled:opacity-50 ${
-                    pendingAdvanceBanner.isCorrect
-                      ? 'bg-emerald-600 hover:bg-emerald-700'
-                      : 'bg-amber-600 hover:bg-amber-700'
-                  }`}
-                >
-                  {isLoadingStep ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      生成中...
-                    </>
-                  ) : pendingAdvanceBanner.isCorrect ? (
-                    <>
-                      进入下一张进阶卡
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </>
-                  ) : (
-                    <>
-                      查看本次补练
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </>
-                  )}
-                </button>
+                {pendingAdvanceBanner.isCorrect ? (
+                  <button
+                    type="button"
+                    data-testid="dynamic-advance-btn"
+                    disabled={isLoadingStep}
+                    onClick={() => onAdvanceFromBanner()}
+                    className="inline-flex h-8.5 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {isLoadingStep ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        生成中...
+                      </>
+                    ) : (
+                      <>
+                        进入下一张进阶卡
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="diagnostic-choice-speed"
+                      disabled={isLoadingStep}
+                      onClick={() => onAdvanceFromBanner('speed_words')}
+                      className="inline-flex h-8.5 items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:opacity-50"
+                    >
+                      {isLoadingStep ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                      语速太快，没听清词
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="diagnostic-choice-meaning"
+                      disabled={isLoadingStep}
+                      onClick={() => onAdvanceFromBanner('meaning_logic')}
+                      className="inline-flex h-8.5 items-center gap-1.5 rounded-xl bg-violet-600 px-3.5 text-xs font-semibold text-white transition hover:bg-violet-700 disabled:opacity-50"
+                    >
+                      {isLoadingStep ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                      听到了词，没理清句意
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -4,10 +4,21 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
-adb = Path.home() / "Library/Android/sdk/platform-tools/adb"
+_env_adb = os.getenv("WUKONG_ADB_PATH", "").strip()
+_which_adb = shutil.which("adb")
+adb = (
+    Path(_env_adb)
+    if _env_adb
+    else (
+        Path(_which_adb)
+        if sys.platform != "darwin" and _which_adb
+        else Path.home() / "Library/Android/sdk/platform-tools/adb"
+    )
+)
 forward = None
 
 
@@ -16,7 +27,18 @@ def run(*args):
 
 
 def paired_serial():
-    if sys.platform != "darwin" or not adb.is_file() or os.getenv("WUKONG_HOST"):
+    if os.getenv("WUKONG_HOST") or not adb.is_file():
+        return None
+    env_serial = os.getenv("WUKONG_USB_SERIAL", "").strip()
+    if env_serial:
+        if not re.fullmatch("[A-Za-z0-9_-]+", env_serial):
+            return None
+        try:
+            devices = run(adb, "devices").splitlines()
+            return env_serial if f"{env_serial}\tdevice" in devices else None
+        except (subprocess.SubprocessError, OSError, ValueError):
+            return None
+    if sys.platform != "darwin":
         return None
     try:
         serial = run("defaults", "read", "com.miaoqian.wukongagent.desktop", "robotAddress")

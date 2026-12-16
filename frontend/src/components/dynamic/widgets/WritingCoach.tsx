@@ -7,7 +7,7 @@ import {
   writingReaction,
   type DialogueAction,
 } from "../../../agent/writingReaction";
-import { loadLlmConfig } from "../../../agent/llmClient";
+import { buildLlmOverride, loadLlmConfig } from "../../../agent/llmClient";
 import { offerLine } from "../../../agent/reader";
 import {
   type ReactNode,
@@ -221,7 +221,7 @@ export function WritingCoach({ card }: { card: WritingCardProps }) {
     if (checking) return;
     readerSource.current = source;
     const seq = ++revision.current;
-    const { apiKey, apiBaseUrl, model } = loadLlmConfig();
+    const llmOverride = buildLlmOverride(loadLlmConfig());
     const value = intent === "reply" ? response.trim() : "";
     const turns = intent === "start" || intent === "reader" ? [] : history;
     check(true);
@@ -264,7 +264,7 @@ export function WritingCoach({ card }: { card: WritingCardProps }) {
                       ? d.revision.feedback + " " + d.revision.question
                       : "",
                   },
-            llmOverride: apiKey ? { apiKey, apiBaseUrl, model } : undefined,
+            llmOverride,
           },
         }),
       });
@@ -383,7 +383,7 @@ export function WritingCoach({ card }: { card: WritingCardProps }) {
         )
           return;
         const { writing: w } = latest.current;
-        const { apiKey, apiBaseUrl, model } = loadLlmConfig();
+        const llmOverride = buildLlmOverride(loadLlmConfig());
         pending = new AbortController();
         const signal = pending.signal;
         reviewStatus("悟空正在检查" + name + "…");
@@ -410,7 +410,7 @@ export function WritingCoach({ card }: { card: WritingCardProps }) {
                   explanation: w.texts[7] || "",
                   secondParagraph: w.step >= 10 ? w.texts[8] || "" : "",
                 },
-                llmOverride: apiKey ? { apiKey, apiBaseUrl, model } : undefined,
+                llmOverride,
               },
             }),
           });

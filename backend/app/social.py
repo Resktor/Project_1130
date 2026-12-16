@@ -18,7 +18,7 @@ from .writing_dialogue import Dialogue, decide, SupportInput, decide_support
 from .workshop import guidance, SOCIAL
 
 from .kb_service import KB_PATH, load_kb
-from . import usb_robot, audio_output
+from . import usb_robot, audio_output, wukong_transport
 from .wifi_robot import exchange
 from fastapi import Query
 
@@ -27,12 +27,47 @@ from . import writing_vision
 router.include_router(writing_vision.router)
 resource = load_kb("unit-3")
 lines = resource["lines"]
-lock = threading.Lock()
+lock = wukong_transport.device_lock
 
 
 @router.get("")
 def lesson():
     return resource
+
+
+@router.get("/virtual-plan/{cue}")
+def virtual_plan(cue: str, event: str = Query(default="", max_length=32)):
+    """Read-only preview of teaching_response() for local virtual Wukong demo mode.
+    Never touches hardware lock, pose checks, or physical device dispatch."""
+    correction = cue.startswith("corrected-")
+    if cue == "reading-passed":
+        prompt = "pass_story"
+    elif cue.startswith(("teach-", "corrected-")):
+        prompt = cue.split("-", 1)[1]
+    else:
+        prompt = cue
+    if prompt not in lines:
+        raise HTTPException(404, "未知教学提示")
+    is_teaching = cue == "reading-passed" or cue.startswith(("teach-", "corrected-"))
+    if is_teaching:
+        actions = ["nod", "smile"] if correction else teaching_response(prompt, event or None)
+    else:
+        gesture = GESTURES.get(prompt)
+        actions = [gesture] if gesture else []
+    motion = next((x for x in actions if x in MOTIONS), None)
+    face = next((x for x in actions if x in EXPRESSIONS), None)
+    motion_part = "head" if motion in HEAD else ("arm" if motion else None)
+    return {
+        "cue": cue,
+        "prompt": prompt,
+        "event": event,
+        "actions": actions,
+        "motion": motion,
+        "motionPart": motion_part,
+        "face": face,
+        "audioUrl": f"/social/{prompt}.wav",
+        "text": lines[prompt],
+    }
 
 
 class HelpReply(BaseModel):

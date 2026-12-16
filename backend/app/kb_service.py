@@ -8,14 +8,59 @@ from typing import Any
 
 from . import db
 
-KB_PATH = Path(__file__).resolve().parent.parent / "kb" / "unit1_kb.json"
+KB_DIR = Path(__file__).resolve().parent.parent / "kb"
+KB_PATH = KB_DIR / "unit1_kb.json"
+DEFAULT_UNIT_ID = "unit-3"
 
 
-@lru_cache(maxsize=2)
+def _scan_kb_files() -> dict[str, Path]:
+    mapping: dict[str, Path] = {}
+    for path in sorted(KB_DIR.glob("*.json")):
+        with path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+        uid = data.get("unitId")
+        if isinstance(uid, str) and uid.strip():
+            mapping[uid.strip()] = path
+    return mapping
+
+
+@lru_cache(maxsize=16)
 def load_kb(unit_id: str = "unit-1") -> dict[str, Any]:
-    path = KB_PATH.with_name("social.json") if unit_id == "unit-3" else KB_PATH
+    if unit_id == "unit-3":
+        path = KB_PATH.with_name("social.json")
+    elif unit_id == "unit-1":
+        path = KB_PATH
+    else:
+        path = _scan_kb_files().get(unit_id)
+        if path is None:
+            raise KeyError(f"Unknown unitId: {unit_id}")
     with path.open("r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def list_units() -> list[dict[str, Any]]:
+    units: list[dict[str, Any]] = []
+    for unit_id, path in _scan_kb_files().items():
+        with path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+        module_type = str(
+            data.get("moduleType")
+            or ("writing" if unit_id == "unit-3" else "listening_speaking")
+        )
+        units.append(
+            {
+                "unitId": unit_id,
+                "code": str(data.get("code") or unit_id),
+                "title": str(data.get("title") or unit_id),
+                "description": str(data.get("description") or ""),
+                "moduleType": module_type,
+                "kpCount": len(data.get("knowledgeGraph", [])),
+                "isDefault": unit_id == DEFAULT_UNIT_ID,
+            }
+        )
+    # Keep default unit (writing) first, then stable sort by unitId
+    units.sort(key=lambda item: (0 if item["isDefault"] else 1, item["unitId"]))
+    return units
 
 
 def strip_answer_key(question: dict[str, Any]) -> dict[str, Any]:

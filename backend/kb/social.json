@@ -101,7 +101,10 @@
     "test_voice": "你好呀，我是悟空。咱们一起写吧！"
   },
   "unitId": "unit-3",
+  "moduleType": "writing",
+  "code": "Unit 3",
   "title": "Unit 3 · Social Media",
+  "description": "社交媒体英语写作课堂（审题、经历、立场、PEEL 段落与定稿修订）",
   "sharedConcepts": [
     "审题区分主题、对象和范围",
     "由经历解释社交关系的变化",

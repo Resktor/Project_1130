@@ -1,9 +1,14 @@
 import { latencyMetrics } from '../telemetry/latencyMetrics';
 import type {
+  DiagnosticChoice,
   DynamicStep,
   GradeQuizResponse,
   KnowledgeProgressItem,
+  SpeechAttemptResponse,
+  SpeechDemoScenario,
   UnitKnowledgeBase,
+  UnitSummary,
+  WidgetType,
 } from '../types/agentUi';
 
 export interface LlmOverridePayload {
@@ -42,6 +47,10 @@ export interface NextStepPayload {
   };
   lastStepId?: string | null;
   focusKpId?: string | null;
+  focusChunkId?: string | null;
+  focusLessonId?: string | null;
+  focusQuizId?: string | null;
+  focusWidgetType?: WidgetType | null;
   lastOutcome?: {
     questionId?: string | null;
     isCorrect?: boolean | null;
@@ -49,8 +58,10 @@ export interface NextStepPayload {
     targetKnowledgeIds?: string[];
     score?: number | null;
     sentenceId?: string | null;
+    chunkId?: string | null;
     repeatCount?: number;
     simulated?: boolean;
+    diagnosticChoice?: DiagnosticChoice;
   };
   memorySnapshot?: unknown;
   llmOverride?: LlmOverridePayload;
@@ -61,6 +72,40 @@ export interface BackendHealth {
   unitId: string;
   knowledgeNodeCount: number;
   llmConfigured: boolean;
+  speechEvaluator?: {
+    engine: string;
+    modeLabel: string;
+    isMock: boolean;
+  };
+  robotGateway?: {
+    adapter: string;
+    isVirtual: boolean;
+  };
+}
+
+export interface SpeechAttemptPayload {
+  studentId?: string;
+  sessionId?: string;
+  stepId?: string | null;
+  taskId: string;
+  chunkId: string;
+  round: number;
+  attemptNonce: string;
+  scaffoldActive: boolean;
+  playbackRate: number;
+  durationMs: number;
+  peakRms: number;
+  speechDetected: boolean;
+  audioMimeType?: string | null;
+  audioBase64?: string | null;
+  previousTotalScore?: number | null;
+  demoScenario?: SpeechDemoScenario;
+}
+
+export interface WukongHardwareStatus {
+  connected: boolean;
+  transport: 'USB' | 'Wi-Fi' | 'virtual';
+  reason?: string;
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -77,6 +122,39 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export async function fetchHealth(): Promise<BackendHealth> {
   return requestJson<BackendHealth>('/api/health');
+}
+
+export async function fetchUnits(): Promise<{
+  units: UnitSummary[];
+  defaultUnitId: string;
+}> {
+  return requestJson('/api/units');
+}
+
+export async function fetchWukongHardwareStatus(): Promise<WukongHardwareStatus> {
+  return requestJson<WukongHardwareStatus>('/api/wukong/status');
+}
+
+export async function playAudioOnWukong(params: {
+  audioUrl?: string;
+  text?: string;
+  rate?: number;
+  volume?: number;
+}): Promise<{ ok: boolean; state: string; transport: string }> {
+  return requestJson('/api/wukong/play-audio', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+}
+
+export async function sendWukongCommand(params: {
+  action?: string;
+  expression?: string;
+}): Promise<{ ok: boolean; state: string; transport: string }> {
+  return requestJson('/api/wukong/command', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
 }
 
 export async function fetchUnitKb(): Promise<UnitKnowledgeBase> {
@@ -110,6 +188,59 @@ export async function gradeQuizOnServer(params: {
   return data;
 }
 
+export async function revealQuizAnswerOnServer(params: {
+  questionId: string;
+  studentId?: string;
+  sessionId?: string;
+  runtimeMode?: 'self_study' | 'classroom' | 'exam_locked';
+}): Promise<{ questionId: string; answerDisplayZh: string; explanationZh: string }> {
+  return requestJson('/api/quiz/reveal', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+}
+
+export async function submitSpeechAttempt(
+  payload: SpeechAttemptPayload,
+): Promise<SpeechAttemptResponse> {
+  const started = performance.now();
+  const data = await requestJson<SpeechAttemptResponse>('/api/speech/attempts', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  latencyMetrics.recordAgentDecision(data.evalLatencyMs || performance.now() - started);
+  return data;
+}
+
+export async function postPerceptionEvent(params: {
+  type:
+    | 'gaze_change'
+    | 'behavior_start'
+    | 'behavior_end'
+    | 'speech_start'
+    | 'speech_end';
+  source: 'video' | 'audio';
+  confidence?: number;
+  data: Record<string, unknown>;
+  studentId?: string;
+  sessionId?: string;
+}): Promise<{ ok: boolean; eventId: string | null; mappedSignal: string | null }> {
+  const nowSec = Date.now() / 1000;
+  return requestJson('/api/events', {
+    method: 'POST',
+    body: JSON.stringify({
+      type: params.type,
+      t: nowSec,
+      source: params.source,
+      detected_t: nowSec,
+      confidence: params.confidence ?? 0.92,
+      data: params.data,
+      studentId: params.studentId ?? 'stu_demo_01',
+      sessionId: params.sessionId ?? 'default',
+    }),
+  });
+}
+
 export async function postExternalEvent(params: {
   sessionId: string;
   studentId?: string;
@@ -141,6 +272,8 @@ export interface PerceptionStreamEvent {
     | 'distracted'
     | 'focus_restored'
     | 'distracted_end'
+    | 'look_at_pad'
+    | 'visual_uncertain'
     | 'speech_busy'
     | 'speech_idle'
     | 'asr_final'

@@ -3,7 +3,6 @@ import { QuizQuestionCard } from '../../QuizQuestionCard';
 import { SentenceCard } from '../../SentenceCard';
 import type { ListeningWidgetProps } from '../../../types/agentUi';
 import type { PlaybackRate, QuizQuestion, SubtitleMode } from '../../../types/textbook';
-import { speakEnglish } from '../../../utils/speechPlayer';
 
 interface ListeningAtomicCardProps {
   propsData: ListeningWidgetProps;
@@ -72,13 +71,7 @@ export function ListeningAtomicCard({
               isPlaying={isPlaying && activeSentenceId === sentence.id}
               isHighlighted={highlightedAnchor === sentence.id}
               subtitleMode={subtitleMode}
-              onSelect={(id) => {
-                if (propsData.lessonId === 'u1-l1') {
-                  onSelectSentence(id);
-                } else {
-                  speakEnglish(sentence.textEn, playbackRate);
-                }
-              }}
+              onSelect={(id) => onSelectSentence(id)}
             />
           ))}
         </div>

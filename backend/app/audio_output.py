@@ -7,7 +7,14 @@ import subprocess
 import wave
 from fastapi import HTTPException
 
-helper = Path(__file__).resolve().parents[1] / ".venv/bin/wukong-audio"
+import os
+
+_env_helper = os.getenv("WUKONG_AUDIO_HELPER", "").strip()
+helper = (
+    Path(_env_helper)
+    if _env_helper
+    else Path(__file__).resolve().parents[1] / ".venv/bin/wukong-audio"
+)
 
 
 def output():

@@ -82,6 +82,23 @@ def init_db() -> None:
                 llm_ms REAL NOT NULL,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS speech_attempts (
+                attempt_id TEXT PRIMARY KEY,
+                attempt_nonce TEXT UNIQUE NOT NULL,
+                student_id TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                task_id TEXT NOT NULL,
+                chunk_id TEXT NOT NULL,
+                round INTEGER NOT NULL,
+                source TEXT NOT NULL,
+                audio_quality TEXT NOT NULL,
+                total_score REAL,
+                decision TEXT NOT NULL,
+                update_mastery INTEGER NOT NULL DEFAULT 0,
+                response_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
             """
         )
         conn.execute("BEGIN IMMEDIATE")
@@ -407,7 +424,7 @@ def get_latency_summary(
     student_id: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     conn = get_connection()
-    metric_types = ["edge_rule", "agent_decision", "llm_generate", "step_total"]
+    metric_types = ["edge_rule", "perception_asr", "speech_eval", "agent_decision", "llm_generate", "step_total"]
     summary: dict[str, dict[str, Any]] = {}
     try:
         for m_type in metric_types:
@@ -507,5 +524,66 @@ def get_recent_steps(
             }
             for r in rows
         ]
+    finally:
+        conn.close()
+
+
+def get_speech_attempt_by_nonce(attempt_nonce: str) -> dict[str, Any] | None:
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT response_json FROM speech_attempts WHERE attempt_nonce = ?",
+            (attempt_nonce,),
+        ).fetchone()
+        if row is None:
+            return None
+        return json.loads(row["response_json"])
+    finally:
+        conn.close()
+
+
+def save_speech_attempt(
+    *,
+    attempt_id: str,
+    attempt_nonce: str,
+    student_id: str,
+    session_id: str,
+    task_id: str,
+    chunk_id: str,
+    round_num: int,
+    source: str,
+    audio_quality: str,
+    total_score: float | None,
+    decision: str,
+    update_mastery: bool,
+    response_payload: dict[str, Any],
+) -> None:
+    conn = get_connection()
+    try:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO speech_attempts
+                (attempt_id, attempt_nonce, student_id, session_id, task_id, chunk_id, round,
+                 source, audio_quality, total_score, decision, update_mastery, response_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                attempt_id,
+                attempt_nonce,
+                student_id,
+                session_id,
+                task_id,
+                chunk_id,
+                round_num,
+                source,
+                audio_quality,
+                total_score,
+                decision,
+                1 if update_mastery else 0,
+                json.dumps(response_payload, ensure_ascii=False),
+                _utc_iso(),
+            ),
+        )
+        conn.commit()
     finally:
         conn.close()
