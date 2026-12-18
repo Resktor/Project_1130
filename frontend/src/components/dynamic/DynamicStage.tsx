@@ -137,7 +137,7 @@ function ListeningStage({
   return (
     <div
       data-testid="dynamic-stage"
-      className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-20"
+      className="mx-auto flex w-full max-w-[1140px] flex-col gap-5 pb-20"
     >
       <KnowledgeProgressBar
         items={knowledgeProgress}
@@ -169,11 +169,11 @@ function ListeningStage({
           className="overflow-hidden rounded-3xl bg-white shadow-[0_4px_24px_rgba(15,23,42,0.05)] ring-1 ring-slate-200/70"
         >
           {/* Quiet Typographic Rationale Header */}
-          <div className="border-b border-slate-100 bg-slate-50/60 px-5 py-3.5 sm:px-6">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 font-semibold text-indigo-600">
-                  <Sparkles className="h-3.5 w-3.5" />
+          <div className="border-b border-[#ecebe4] bg-[#faf9f5] px-6 py-4 sm:px-8">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#116859]">
+                  <Sparkles className="h-4 w-4" />
                   Agent 决策
                 </span>
                 <span className="text-slate-300">·</span>
@@ -186,7 +186,7 @@ function ListeningStage({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
+              <div className="flex items-center gap-2 font-mono text-xs text-slate-400">
                 <span>
                   {currentStep.metrics.decisionMs.toFixed(1)} ms
                   {currentStep.metrics.llmMs > 0
@@ -194,21 +194,21 @@ function ListeningStage({
                     : ''}
                 </span>
                 {isLoadingStep && (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
+                  <Loader2 className="h-4 w-4 animate-spin text-[#116859]" />
                 )}
               </div>
             </div>
 
             <p
               data-testid="agent-rationale-text"
-              className="mt-1.5 text-[13px] leading-relaxed text-slate-700"
+              className="mt-2 text-sm leading-relaxed text-[#35525a]"
             >
               {currentStep.rationaleZh}
             </p>
           </div>
 
           {/* Atomic Component Canvas */}
-          <div className="p-5 sm:p-6">
+          <div className="p-6 sm:p-8">
             {currentStep.widgetType === 'listening_card' && (
               <ListeningAtomicCard
                 propsData={currentStep.widgetProps as unknown as ListeningWidgetProps}

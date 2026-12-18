@@ -36,23 +36,23 @@ export function ListeningAtomicCard({
   onQuizGraded,
 }: ListeningAtomicCardProps) {
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-bold text-slate-900">{propsData.titleZh}</h3>
-          <p className="mt-0.5 text-xs text-slate-500">{propsData.subtitleZh}</p>
+          <h3 className="text-xl font-bold text-[#1b3741]">{propsData.titleZh}</h3>
+          <p className="mt-1 text-sm text-[#627476]">{propsData.subtitleZh}</p>
         </div>
 
-        <div className="flex items-center gap-0.5 rounded-xl bg-slate-100 p-0.5 text-xs">
+        <div className="flex items-center gap-1 rounded-xl bg-[#f0efe8] p-1 text-xs">
           {([0.75, 1.0] as PlaybackRate[]).map((rate) => (
             <button
               key={rate}
               type="button"
               onClick={() => onChangePlaybackRate(rate)}
-              className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
+              className={`rounded-lg px-3 py-1.5 font-mono text-xs font-semibold transition ${
                 playbackRate === rate
-                  ? 'bg-white text-indigo-700 shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800'
+                  ? 'bg-white text-[#116859] shadow-2xs'
+                  : 'text-[#516667] hover:text-[#1b3741]'
               }`}
             >
               {rate}x
@@ -62,7 +62,7 @@ export function ListeningAtomicCard({
       </div>
 
       {propsData.sentences.length > 0 && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {propsData.sentences.map((sentence) => (
             <SentenceCard
               key={sentence.id}

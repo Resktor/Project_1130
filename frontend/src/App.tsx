@@ -94,14 +94,14 @@ export function App() {
       {/* Unified Course / Unit Registry Switcher Shell */}
       <div
         data-testid="course-unit-switcher"
-        className="z-40 flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[#e5e4dd] bg-[#f6f5ef] px-3 text-xs text-[#1b3741] sm:px-5"
+        className="z-40 flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[#e5e4dd] bg-[#f6f5ef] px-4 text-sm text-[#1b3741] sm:px-6"
       >
-        <div className="flex min-w-0 items-center gap-2.5 overflow-x-auto">
+        <div className="flex min-w-0 items-center gap-3 overflow-x-auto">
           <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-[#516667]">
-            <BookMarked className="h-3.5 w-3.5 text-[#116859]" />
+            <BookMarked className="h-4 w-4 text-[#116859]" />
             课程单元
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {units.map((u) => {
               const active = u.unitId === activeUnit.unitId;
               const typeLabel = MODULE_TYPE_LABELS[u.moduleType] ?? u.moduleType;
@@ -111,7 +111,7 @@ export function App() {
                   type="button"
                   data-testid={`switch-unit-${u.unitId}`}
                   onClick={() => handleSelectUnit(u.unitId)}
-                  className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold transition ${
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition ${
                     active
                       ? 'bg-[#116859] text-white shadow-2xs'
                       : 'border border-[#dcdbd2] bg-white text-[#35525a] hover:border-[#116859]/50 hover:bg-[#e1f1e9] hover:text-[#116859]'

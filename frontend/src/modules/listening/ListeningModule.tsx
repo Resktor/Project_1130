@@ -895,6 +895,7 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-[#f6f5ef] text-[#1b3741]">
+      <div className="listening-shell flex min-h-0 flex-1 flex-col overflow-hidden">
       <TopBar
         activeUnit={activeUnit}
         activeLesson={activeLesson}
@@ -909,8 +910,8 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
       />
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <main className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-6">
-          <div className="mx-auto w-full max-w-5xl">
+        <main className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
+          <div className="mx-auto w-full max-w-[1140px]">
           {viewMode === 'dynamic' ? (
             <DynamicStage
               currentStep={currentStep}
@@ -997,8 +998,27 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
           )}
           </div>
         </main>
+      </div>
 
-        <TelemetryDrawer
+      <PlayerBar
+        isPlaying={player.isPlaying}
+        currentTimeMs={player.currentTimeMs}
+        durationMs={player.durationMs}
+        playbackRate={player.playbackRate}
+        playbackMode={player.playbackMode}
+        subtitleMode={player.subtitleMode}
+        sentences={activeLesson?.sentences ?? []}
+        onTogglePlay={player.togglePlay}
+        onPrevSentence={player.prevSentence}
+        onNextSentence={player.nextSentence}
+        onSeekToMs={(ms) => player.seekToMs(ms, 'scrubber')}
+        onChangePlaybackRate={player.setPlaybackRate}
+        onChangePlaybackMode={player.setPlaybackMode}
+        onChangeSubtitleMode={player.setSubtitleMode}
+      />
+      </div>
+
+      <TelemetryDrawer
           isOpen={isTelemetryOpen}
           events={telemetryEvents}
           memory={memorySnapshot}
@@ -1039,24 +1059,6 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
               .catch(() => {});
           }}
         />
-      </div>
-
-      <PlayerBar
-        isPlaying={player.isPlaying}
-        currentTimeMs={player.currentTimeMs}
-        durationMs={player.durationMs}
-        playbackRate={player.playbackRate}
-        playbackMode={player.playbackMode}
-        subtitleMode={player.subtitleMode}
-        sentences={activeLesson?.sentences ?? []}
-        onTogglePlay={player.togglePlay}
-        onPrevSentence={player.prevSentence}
-        onNextSentence={player.nextSentence}
-        onSeekToMs={(ms) => player.seekToMs(ms, 'scrubber')}
-        onChangePlaybackRate={player.setPlaybackRate}
-        onChangePlaybackMode={player.setPlaybackMode}
-        onChangeSubtitleMode={player.setSubtitleMode}
-      />
 
       <ApiSettingsModal
         isOpen={isApiSettingsOpen}

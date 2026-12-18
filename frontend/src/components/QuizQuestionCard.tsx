@@ -170,29 +170,29 @@ export function QuizQuestionCard({
             }`
       }
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="space-y-1">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1.5">
           {showEn && (
-            <p className="text-sm font-semibold text-slate-900">{question.promptEn}</p>
+            <p className="text-[19px] font-semibold leading-snug text-[#1b3741]">{question.promptEn}</p>
           )}
           {showZh && (
-            <p className="text-xs leading-relaxed text-slate-600">{question.promptZh}</p>
+            <p className="text-[15px] leading-relaxed text-[#627476]">{question.promptZh}</p>
           )}
           {subtitleMode === 'hidden' && (
-            <p className="text-xs italic text-slate-500">
+            <p className="text-[15px] italic text-slate-500">
               字幕隐藏模式：{question.promptZh}
             </p>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           {question.audioText && (
             <button
               type="button"
               onClick={() => speakEnglish(question.audioText!, playbackRate)}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+              className="inline-flex h-9.5 items-center gap-1.5 rounded-xl border border-[#116859]/25 bg-[#e1f1e9] px-3.5 text-xs font-medium text-[#116859] hover:bg-[#d2eadf]"
             >
-              <Volume2 className="h-3.5 w-3.5" />
+              <Volume2 className="h-4 w-4" />
               朗读题音 ({playbackRate}x)
             </button>
           )}
@@ -200,9 +200,9 @@ export function QuizQuestionCard({
             <button
               type="button"
               onClick={() => onLocateSentence(question.relatedSentenceId!)}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              className="inline-flex h-9.5 items-center gap-1.5 rounded-xl border border-[#dcdbd2] bg-white px-3.5 text-xs font-medium text-[#35525a] hover:bg-[#f6f5ef]"
             >
-              <BookOpenCheck className="h-3.5 w-3.5" />
+              <BookOpenCheck className="h-4 w-4" />
               原句线索
             </button>
           )}
@@ -210,13 +210,13 @@ export function QuizQuestionCard({
       </div>
 
       {/* Question Inputs */}
-      <div className="mt-3">
+      <div className="mt-4">
         {(question.type === 'single_choice' || question.type === 'true_false') &&
           question.options && (
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2">
               {question.options.map((opt) => {
                 const picked = selectedSingle === opt.id;
-                let style = 'border-slate-200 bg-slate-50/60 hover:border-indigo-300';
+                let style = 'border-[#e5e4dd] bg-[#faf9f5] hover:border-[#116859]/50';
                 if (submittedResult) {
                   if (picked && submittedResult.correct) {
                     style = 'border-emerald-500 bg-emerald-50 text-emerald-900';
@@ -224,7 +224,7 @@ export function QuizQuestionCard({
                     style = 'border-rose-500 bg-rose-50 text-rose-900';
                   }
                 } else if (picked) {
-                  style = 'border-indigo-500 bg-indigo-50 text-indigo-900 ring-1 ring-indigo-500/20';
+                  style = 'border-[#116859] bg-[#e1f1e9] text-[#116859] ring-1 ring-[#116859]/20';
                 }
 
                 return (
@@ -235,9 +235,9 @@ export function QuizQuestionCard({
                       setSelectedSingle(opt.id);
                       setSubmittedResult(null);
                     }}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition ${style}`}
+                    className={`flex items-center gap-3 rounded-xl border px-4 py-3.5 text-left text-[15px] font-medium transition ${style}`}
                   >
-                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white font-mono text-[11px] font-bold text-slate-700 shadow-2xs">
+                    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white font-mono text-xs font-bold text-[#1b3741] shadow-2xs">
                       {opt.id}
                     </span>
                     <span>{opt.label}</span>
@@ -382,23 +382,23 @@ export function QuizQuestionCard({
       </div>
 
       {/* Action & Feedback Row */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             disabled={!canSubmit || isGrading || Boolean(submittedResult?.correct)}
             data-testid={`quiz-submit-${question.id}`}
             onClick={() => void handleSubmit()}
-            className="inline-flex h-8 items-center rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+            className="inline-flex h-10 items-center rounded-xl bg-[#116859] px-5 text-sm font-semibold text-white transition hover:bg-[#0e584b] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
           >
             {isGrading ? '判分中...' : submittedResult?.correct ? '已通过' : '提交判分'}
           </button>
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-600 hover:bg-slate-50"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#dcdbd2] bg-white px-4 text-sm text-[#35525a] hover:bg-[#f6f5ef]"
           >
-            <RotateCcw className="h-3 w-3" />
+            <RotateCcw className="h-3.5 w-3.5" />
             重做
           </button>
         </div>

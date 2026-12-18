@@ -48,18 +48,18 @@ export function KnowledgeProgressBar({
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="flex items-center gap-2 text-xs">
             <span
-              className={`h-2 w-2 rounded-full ${
+              className={`h-2.5 w-2.5 rounded-full ${
                 backendOnline ? 'bg-emerald-500' : 'bg-rose-400'
               }`}
               title={backendOnline ? 'KB + Agent 后端在线' : '后端离线'}
             />
             <span className="font-semibold text-slate-800">{writing ? '写作检查' : 'Unit 1 掌握度'}</span>
-            <span className="font-mono text-[11px] text-slate-500">
+            <span className={`font-mono text-slate-500 ${writing ? 'text-[11px]' : 'text-xs'}`}>
               {masteredCount}/{items.length || 6} {!writing && <>· {avgMastery}%</>}
             </span>
           </div>
 
-          <div className="hidden h-1.5 w-32 overflow-hidden rounded-full bg-slate-200/80 sm:block md:w-44">
+          <div className="hidden h-2 w-36 overflow-hidden rounded-full bg-slate-200/80 sm:block md:w-48">
             <div
               className="h-full rounded-full bg-gradient-to-r from-[#116859] to-emerald-500 transition-all duration-300"
               style={{ width: `${Math.max(4, avgMastery)}%` }}
@@ -67,20 +67,20 @@ export function KnowledgeProgressBar({
           </div>
 
           {engineSource && (
-            <span className="hidden text-[11px] text-slate-400 md:inline">
+            <span className={`hidden text-slate-400 md:inline ${writing ? 'text-[11px]' : 'text-xs'}`}>
               {engineSource === 'llm' ? 'DeepSeek 编排' : '智能策略 (Mock)'}
             </span>
           )}
         </div>
 
-        {!writing && <div className="flex items-center gap-1.5">
+        {!writing && <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onManualNext}
             disabled={isLoadingStep}
-            className="inline-flex h-7.5 items-center gap-1 rounded-lg bg-white px-2.5 text-xs font-medium text-[#116859] shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-200/70 transition hover:bg-[#e1f1e9]/60 disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-medium text-[#116859] shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-200/70 transition hover:bg-[#e1f1e9]/60 disabled:opacity-50"
           >
-            <Wand2 className="h-3 w-3" />
+            <Wand2 className="h-3.5 w-3.5" />
             换下一卡
           </button>
           <button
@@ -88,9 +88,9 @@ export function KnowledgeProgressBar({
             onClick={onRestart}
             disabled={isLoadingStep}
             title="重置当前学生画像并从头体验"
-            className="inline-flex h-7.5 items-center gap-1 rounded-lg px-2 text-xs text-slate-500 transition hover:bg-white hover:text-slate-800 disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs text-slate-500 transition hover:bg-white hover:text-slate-800 disabled:opacity-50"
           >
-            <RotateCcw className="h-3 w-3" />
+            <RotateCcw className="h-3.5 w-3.5" />
             重置
           </button>
         </div>}
@@ -98,13 +98,13 @@ export function KnowledgeProgressBar({
 
       {/* Single-row 6-node strip */}
       {items.length > 0 && (
-        <div className={writing ? "grid grid-cols-2 gap-2" : "grid grid-cols-3 gap-1.5 sm:grid-cols-6"}>
+        <div className={writing ? "grid grid-cols-2 gap-2" : "grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"}>
           {items.map((item) => {
             const isActive = activeKpIds.includes(item.kpId);
             const pct = Math.round(item.mastery * 100);
             const label = SHORT_KP_LABELS[item.kpId] ?? item.titleZh;
 
-            let tone = 'bg-white/75 text-slate-600 hover:bg-white';
+            let tone = 'bg-white/80 text-slate-700 hover:bg-white';
             if (isActive) {
               tone = 'bg-[#116859] text-white shadow-xs';
             } else if (item.status === 'mastered') {
@@ -121,16 +121,20 @@ export function KnowledgeProgressBar({
                 type="button"
                 onClick={() => onSelectKp?.(item.kpId)}
                 disabled={!onSelectKp} title={writing ? `已检查 ${item.attempts} 次` : `${item.titleZh}（${pct}%）`}
-                className={`flex h-8 items-center justify-between gap-1.5 rounded-xl px-2.5 text-[11px] font-medium transition ${tone}`}
+                className={`flex items-center justify-between gap-1.5 rounded-xl font-medium transition ${
+                  writing ? 'h-8 px-2.5 text-[11px]' : 'h-10 px-3 text-xs'
+                } ${tone}`}
               >
                 <span className="flex min-w-0 items-center gap-1">
                   {item.status === 'mastered' && !isActive && (
-                    <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                   )}
                   <span className={writing ? "whitespace-nowrap shrink-0" : "truncate"}>{label}</span>
                 </span>
                 <span
-                  className={`whitespace-nowrap shrink-0 font-mono text-[10px] ${
+                  className={`whitespace-nowrap shrink-0 font-mono ${
+                    writing ? 'text-[10px]' : 'text-xs'
+                  } ${
                     isActive ? 'text-emerald-100' : 'opacity-70'
                   }`}
                 >

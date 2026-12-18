@@ -120,3 +120,21 @@
 .anchor-highlight {
   animation: anchorPulse 1.8s ease-in-out infinite;
 }
+
+/* Align Unit 1 ListeningModule typography scale with WritingModule (16px body, 14px controls, 20-25px headings) */
+.listening-shell {
+  font-size: 16px;
+  line-height: 1.7;
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.6;
+  --text-base: 1.125rem;
+  --text-base--line-height: 1.65;
+  --text-lg: 1.3125rem;
+  --text-lg--line-height: 1.5;
+  --text-xl: 1.4375rem;
+  --text-xl--line-height: 1.4;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 1.3;
+}
