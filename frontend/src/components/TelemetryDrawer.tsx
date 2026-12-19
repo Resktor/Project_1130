@@ -60,7 +60,6 @@ interface TelemetryDrawerProps {
   onSimulateImitationOrRepeat: () => void;
   onResetCooldown: () => void;
   onPassCurrentCard?: () => void;
-  onOpenApiSettings: () => void;
   onClose: () => void;
   onClearTelemetry: () => void;
   onResetIndividualMemory: () => void;
@@ -140,7 +139,6 @@ export function TelemetryDrawer({
   onSimulateImitationOrRepeat,
   onResetCooldown,
   onPassCurrentCard,
-  onOpenApiSettings,
   onClose,
   onClearTelemetry,
   onResetIndividualMemory,
@@ -257,15 +255,10 @@ export function TelemetryDrawer({
             <section className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/90 p-3">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-900">本地适配器与模型状态</span>
-                <button
-                  type="button"
-                  data-testid="open-api-settings-btn"
-                  onClick={onOpenApiSettings}
-                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
-                >
-                  <KeyRound className="h-3 w-3" />
-                  {hasApiKey ? '模型已配置' : '配置 LLM'}
-                </button>
+                <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-600">
+                  <KeyRound className="h-3 w-3 text-[#116859]" />
+                  {hasApiKey ? '全局模型已配置' : '规则模式（顶栏可配）'}
+                </span>
               </div>
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 <div className="rounded-xl bg-white px-2.5 py-2 ring-1 ring-slate-200/70">

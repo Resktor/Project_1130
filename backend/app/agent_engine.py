@@ -482,6 +482,9 @@ def _build_recording_widget(kp: dict[str, Any], scaffold_level: str) -> tuple[st
 async def plan_next_step(req: NextStepRequest) -> NextStepResponse:
     if req.unitId == "unit-3":
         return await plan_writing(req)
+    if req.unitId != "unit-1":
+        from fastapi import HTTPException
+        raise HTTPException(422, "此课型需要独立的会话接口")
     if req.writing or req.trigger.startswith("writing_"):
         from fastapi import HTTPException
         raise HTTPException(422, "写作任务需要 Unit 3")

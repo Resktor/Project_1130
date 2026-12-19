@@ -17,9 +17,9 @@ type ModuleLoader = () => Promise<{ default: ComponentType<CourseModuleProps> }>
 export const MODULE_REGISTRY = {
   writing: () => import('./writing/WritingModule'),
   listening_speaking: () => import('./listening/ListeningModule'),
+  speaking_dialogue: () => import('./speaking/SpeakingModule'),
   // Future course types (uncomment & add folder when ready):
   // reading: () => import('./reading/ReadingModule'),
-  // speaking_dialogue: () => import('./speaking/SpeakingModule'),
 } as const satisfies Record<string, ModuleLoader>;
 
 export type ModuleType = keyof typeof MODULE_REGISTRY;
@@ -30,7 +30,7 @@ export function isRegisteredModuleType(value: string): value is ModuleType {
 
 export const MODULE_TYPE_LABELS: Record<string, string> = {
   writing: '写作课',
-  listening_speaking: '听说课',
+  listening_speaking: '听说教材',
   reading: '阅读课',
-  speaking_dialogue: '口语对话课',
+  speaking_dialogue: '情境口语',
 };

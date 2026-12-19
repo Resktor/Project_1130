@@ -1,0 +1,39 @@
+{
+  "unitId": "unit-speaking-welcome",
+  "code": "Unit 2",
+  "title": "Unit 2 · 情境口语",
+  "moduleType": "speaking_dialogue",
+  "description": "在正门接待新生，听懂需求，比较路线并核对走法。",
+  "nodes": {
+    "G": "Main Gate", "P": "Central Plaza", "D": "Student Center",
+    "T": "Library Terrace", "R": "Market Ramp", "H": "Glass Hall"
+  },
+  "routes": {
+    "T": {"path":["G","P","T","D"], "side":"left", "label":"左线", "feature":"台阶", "stairs":true, "meters":260, "seconds":200},
+    "R": {"path":["G","P","R","D"], "side":"middle", "label":"中线", "feature":"坡道", "stairs":false, "meters":300, "seconds":280},
+    "H": {"path":["G","P","H","D"], "side":"right", "label":"右线", "feature":"玻璃连廊", "stairs":false, "meters":340, "seconds":270}
+  },
+  "role":"new_student",
+  "destination":"D",
+  "avoidStairs":true,
+  "scenarios": {
+    "A": {
+      "preference":"meters", "label":"希望少走",
+      "need":"I'd prefer a shorter walk.",
+      "question":"How much time would I save going through Glass Hall instead?",
+      "decision":"I'd rather walk less, so I'll take the shorter step-free route."
+    },
+    "B": {
+      "preference":"seconds", "label":"赶时间",
+      "need":"I'm late for orientation. I need to get there as soon as possible.",
+      "question":"I'm in a hurry. Which step-free route is faster, and by how much?",
+      "decision":"Every second counts. I'll take the faster step-free route."
+    }
+  },
+  "goals":["主动邀请共看地图","连续说明共同路段和三条分支","按通行条件和偏好提出建议","澄清指代和比较","核实新生回述"],
+  "chunk":"… seconds quicker than …",
+  "evidence": {
+    "route_explanation":"路线说明", "deictic_reference":"指代与澄清",
+    "time_comparison":"时间与距离比较", "listener_retell_check":"回述确认与纠错"
+  }
+}

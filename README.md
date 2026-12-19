@@ -1,108 +1,161 @@
-## Mac 上体验 Unit 3 写作课
+# 悟空伴学 · 具身英语学习智能体
 
-双击「启动悟空写作课.command」打开[平板模拟](http://127.0.0.1:5173/tablet.html)，支持横屏和竖屏。另有[普通窗口](http://127.0.0.1:5173/)和[原版 Unit 1](http://127.0.0.1:5173/prototype)。首次安装需要 Node、npm、uv，服务只监听本机。
+基于「**教材作知识库 + Agent 动态教学编排 + 悟空具身协同**」的大学英语学习全栈系统（React + TypeScript + Vite 前端 + FastAPI + SQLite 后端 + 优必选悟空真机 / 本地数字镜像双模式）。
 
-[案例组件架构图](docs/architecture.png) · [可编辑图源](docs/architecture.html) · [回答纠错](docs/correction.png) · [整理思路](docs/reasoning.png) · [四段成文](docs/essay.png)
-
-### 语音与耳机
-
-写作课顶部可以选择 Mac 蓝牙耳机或悟空外放，调节下一句音量并试听。新开页面默认使用 Mac 的蓝牙输出。音量初始值 25%，设为 0 保留动作。外放模式按比例衰减发送给悟空的 PCM 音频，不修改设备系统音量。蓝牙模式只向机器人发送动作，音频由 Mac 绑定到当前默认蓝牙输出。请确认页面显示的是你的耳机，Mac 如果选的是蓝牙音箱，声音也会去音箱。未检测到蓝牙输出时不回退到扬声器。
-
-启动脚本通过 swiftc 构建蓝牙播放工具。手工启动服务时请先执行 `swiftc backend/mac/*.swift -o backend/.venv/bin/wukong-audio`。独立的悟空 Agent 桌面应用使用相同播放代码，设置与网页分别保存。此设置不改变 Unit 1 浏览器教材、系统提示音或机器人固件音效。
-
-### 课堂体验
-
-1. 连接已授权的实体悟空，在机器人打开 SDK Demo 的 AgentBridgeActivity。Mac 上用本机悟空 Agent 已选择的序列号匹配 USB 设备并转发至 8765。无 USB 匹配时尝试已有写作应用的 HTTPS 配对记录。网页点「连接悟空」，连接本身不会触发动作。
-2. 先启用模型陪写，读题后用中英文填写主题、对象、讨论范围与篇幅。提交时模型逐项判断，错误项可修改后复查。全部通过后进入经历页，已连接且非静默的悟空会微笑并提示下一步。写一次自己的经历以及它对人际关系的影响，选择立场，检查中心句。旧版已完成中心句的草稿会从开头练习继续。
-3. 先写背景句，观察一段社团主题范例。找出解释原因的句子，对照反馈，再写第一段的论点与具体例证。
-4. 在「解释原因」输入 These posts，把 posts 改成 photos，再把 photos 改成 pictures，停笔 6 秒。继续输入、离开编辑框、切到后台或静默时取消等待。先观察，再判断是否需要询问。
-5. 可以选择自己写，也可以要短语或理思路。理思路时先解释例子带来的变化，再想象没有这次交流会怎样。只重复例子、跑题、明显矛盾等回答会保留在输入框中供修改。通过后自行写回英文，再检查是否与例证重复或和前面的判断冲突。规则可能误判，学生可以退出提示回到正文。
-6. 第二段独立写作，再给自己的句子标注观点、例证、解释，可选回扣。最后写建议与结尾。全文由实际输入拼成，保留四段原稿，修订稿可直接修改。导出在修订页即可使用，正式结束要求四段和 100–150 词。检查不代表语法或论证质量评分。
-
-### 教学衔接
-
-通过当前任务后，页面展示上一步的相关原句和下一步的学习目标。正文提交时，模型会结合当前稿和相关上文给出衔接语。开头完成后先分析棋社范例，再回到学生自己的中心句，按论点、例证、解释分步练习。第二段让学生独立运用，最后结合全文复盘。
-
-同一步修订会带上前一次的原文片段、反馈、问题和尝试次数。切换步骤或重新开始会清除本步修订上下文。默认播放本地晓伊录音。模型配置中可按标签页开启「晓伊在线朗读个性化反馈」，将短衔接语和纠错提示（可能含作答片段）发给微软语音服务，依赖 edge-tts 和 ffmpeg。网络异常时仍播放本地晓伊提示。
-
-### 正文检查
-
-启用模型陪写后，正文停笔约 4 秒会有初步反馈。点「继续」或「确认定稿」时，模型结合题目、当前任务和相关上文正式检查。若有跑题、缺项、逻辑或英文表达问题，按原文标注和追问修改后再提交。检查失败时保留原稿。
-
-### 动作与时机
-
-教师确认现场安全后，可点「恢复手势」让悟空执行一次官方 008 姿态调整。机身和网页服务会核对站姿及双臂位置。站姿符合要求时，悟空做完 OK 会自动执行 008 收手。未确认回位时会停止后续动作，保留表情和语音。中心句首次写对或改一次写对时，双臂做 OK、收手、露出机智表情，再点头。段落标签首次全对时，双臂做 OK 并咧嘴笑。独立写清分论点时伸手邀请举例，在提示下写清时再歪头等你讲故事。两次以上修改后把例子和原因连起来时，先做惊喜动作，再点头肯定。每组最多两个动作，第一项回位或回执异常就停止后续动作。新版课堂还有四组动作。
-
-- 在提示下讲清小故事后，悟空点头、露出思考表情，再歪头听你说观点。
-- 第一次就写清例子时，悟空点头、露出好奇表情，再伸手邀请你解释原因。
-- 独立一次写好第二段时，悟空点赞、露出酷表情，再点头肯定。
-- 全文检查通过后，悟空点头、咧嘴笑，再挥手告别。
-
-新动作需机身支持并通过站姿检查，旧版无线桥接仍使用原有反馈。每次新的教学反馈都安排动作、表情和语音。四空全对后点头，首次答对配微笑，改对后配机智表情，同时引出下一步的小故事。页面按回执分别显示三项结果。原右肩起始位置下，网页点「问问读者」时举手提问，首次答错时抬手提示，重试仍有困难时歪头眨眼，改对后点头微笑。草稿初评也配动作、表情和简短语音提示。需要提醒回到课堂时短挥右手，主动询问是否需要帮助时歪头。按机身胸键发起的第一问不动关节，避免碰到手。静默或姿态保护时不执行动作。开课与结束挥手，独立完成论证时点赞，多次修改后突破难点时抬臂鼓励。SDK 举手（017）和短挥右手（random_short4）须由在线设备上报为可用，缺少动作时仅在原右肩起始位置可改用抬手引导。官方复位站姿仅使用内置动作，挥手、引导、鼓励分别使用 random_short4、011 和 action_005。wide-v3 内置手势要测得至少 15° 的手臂变化，回位偏差不超过 4°，并取得完成回执。未收到动作回执时不补发。抬手前检查机器人报告的站姿及两次关节读数，抬手后核对手臂、腰、腿是否回到起始角度。未确认回位时不重发动作。跪姿、失稳或无法确认站姿时保留表情与语音。开课检测到坐姿、跪姿或蹲姿时，网页先询问是否起立。确认安全后只调用一次官方起立，站稳后再抬手问好。也可保持原姿势开课或取消。答错时提示修改，重听只播语音。
-
-### 无线课堂
-
-悟空与 Mac 连接同一局域网，打开已配对的悟空桥接页。无线传输使用配对令牌和固定的 TLS 证书指纹。已配置的 Mac 可拔掉 USB 使用机身摄像头、电量、表情、手势与播报。需要在插线时强制测试无线链路时，可在启动后端前设置 WUKONG_HOST 为已配对悟空的当前 Wi-Fi 地址。未设置时优先使用已授权的 USB 设备。课堂不会在动作超时后改走另一条链路重试。
-
-首次安装新版桥接或撤销配对后，需要先完成无线配对，在已授权 USB 连接下进入 backend 目录执行 `.venv/bin/python pair_wifi_camera.py`。这会为本机单独配置无线摄像头权限。请勿分享配对文件和密钥。无线摄像头只在观察事件中请求 JPEG，默认按帧在本地处理，停止请求后机身预览自动释放。用 `WUKONG_WIFI_TEST=1 node tests/visionTrigger.cjs` 在项目根目录测试真机取景（需安装 Playwright 和 Chrome，模型判断使用模拟回复）。
-
-选择静默陪写停止新的自动回应，不强制中断已经下发的播放。拒绝帮助后该步不再主动询问。设备不可用时可以继续写作。
-
-### 与 Project_1130 的集成
-
-- 共享 App、DynamicStage、KnowledgeProgressBar、requestNextStep、agent_engine.plan_next_step 与 kb_service。Unit 3 的 WritingAtomicCard 通过 EssayWorkshop 扩展到成文，WritingCoach 负责分支追问。主动干预引擎和机器人代理处理教学反馈。设备完成事件通过原有 /api/events 记录。
-- SQLite 按单元和浏览器学习者 ID 隔离记录；GET /api/memory/{studentId}?unitId=unit-3 获取进度。原文、修订稿与个人思路保存在本浏览器，检查时使用本机 FastAPI。默认规则检查。在写作页顶部打开「模型配置」，填写兼容 Chat Completions 和 JSON 输出的 Base URL、API Key 和模型名，点「测试连接」，勾选「本标签页启用模型陪写」并保存。浏览器密钥以明文保存在 localStorage，共用设备建议留空并用后端环境变量。
-- 模型陪写支持经历、立场、开头、论点、例证、解释、第二段及结尾。主动求助判断须先经过短时观察，详见下文。写作练习正文输入后停 4 秒，模型单独检查当前栏，给出具体肯定、纠正或追问。独立成段停笔 20 秒再判断是否需要帮助。继续输入、移动光标会重新计时，切出、失焦或静默取消。选「我想自己写」可暂停本步，之后仍可点「再次求助」。也可在经历页点「让悟空追问」，输入后按回车发送。每次提交会经本机后端发送相关草稿、立场、当前问题及最近 16 轮问答给所配置的服务。模型可继续追问、纠正、提示回到写作或按需给英文短语。引导通过时有语音与表情，失败保留输入并允许重试。中心句检查单独发送立场与中心句，失败回退规则。课程进度、观察触发、设备动作仍由本地程序控制。
-- 中文提示采用晓伊女声，课堂播放直接读取本地 WAV。重新合成时需要 ffmpeg 和网络，运行 `uv run --with edge-tts==7.4.2 backend/voice.py` 生成缺失音频，追加 `--replace start offer` 可仅更新指定条目。该离线音频制作脚本只使用 social.json 的固定提示词。
-- 在 backend 目录运行 `.venv/bin/python -m unittest test_social`。安装 Playwright 和 Google Chrome 后，从项目根目录运行 `node tests/workshop.cjs` 验证课堂。默认不接设备。设置 `WUKONG_USB_TEST=1` 会从解释原因环节连接真机，播放语音并执行课堂动作，覆盖 docs 内的测试截图。
+系统采用 **课型注册表（`MODULE_REGISTRY`）+ 共享底座** 架构，同一套工程同时支撑写作、情境口语、听说三类英语课堂，共享全局顶栏、统一模型配置、可折叠悟空数字镜像、公共感知事件流与按单元隔离的双层学习记忆。
 
 ---
 
-# 悟空伴学 · 具身学习智能体原型
+## 一、三大课型总览
 
-基于「教材作知识库 + Agent 结构化生成式学习界面」的英语听说伴学全栈原型（React + TypeScript + Vite 前端原子卡片渲染 + FastAPI + SQLite 后端知识库与动态编排），支持服务端判分防泄题、双层记忆、外部感知事件 SSE 实时推送与延迟遥测导出。
+| 单元 | 课型 | 主题与核心能力 | 访问入口 | 当前状态 |
+|---|---|---|---|---|
+| **Unit 3 · 写作课** | `writing` | **Social Media 悟空伴写**：13 步审题→经历→PEEL 段落→修订定稿；支持本地浏览器/蓝牙/悟空外放、站姿安全动作编排、机身摄像头按需感知 | `/`（默认）或 `/tablet.html` | 主线演示（已接真机闭环） |
+| **Unit 2 · 情境口语** | `speaking_dialogue` | **Giving Directions on Campus（迎新服务台）**：建筑平面导览图、A/B 情境分支、举手让轮与指代澄清、按需最小词块支架、听者回述核验、主动请求重听/降速/词义解释 | `/?unit=unit-speaking-welcome` | 初版完成（本地试课就绪，待真机适配） |
+| **Unit 1 · 听说教材** | `listening_speaking` | **Campus Morning & English Reading Club**：7 板块教材目录、500ms 三遍影子跟读、服务端判分防泄题、双层记忆与延迟遥测 | `/?unit=unit-1` 或 `/prototype` | 一期功能冻结保留 |
 
-## 目录结构
+---
 
-- `frontend/`：自适应 H5 前端（原子卡片动态舞台、虚拟悟空模拟层、遥测抽屉）
-- `backend/`：FastAPI 后端（Unit 1 知识点图谱知识库、Agent 动态编排、DeepSeek 代理、SQLite 持久化）
-- `start-dev.ps1`：Windows PowerShell 一键启动脚本
+## 二、快速启动
 
-## 快速启动（Windows PowerShell）
+### Windows（PowerShell）
 
-**1. 创建后端虚拟环境并安装依赖**（Python 3.11+）：
+前置依赖：Python 3.11+、Node.js 18+。
+
 ```powershell
+# 1. 创建后端虚拟环境并安装依赖
 python -m venv backend\.venv
 backend\.venv\Scripts\pip install -r backend\requirements.txt
-```
 
-**2. 安装前端依赖**（Node.js 18+）：
-```powershell
+# 2. 安装前端依赖
 Set-Location frontend; npm install; Set-Location ..
-```
 
-**3. 启动前后端**：
-- （可选）如需接入真实大模型，执行 `Copy-Item backend\.env.example backend\.env` 并填入 `DEEPSEEK_API_KEY`（留空则自动使用内置智能 Mock 引擎，也可在页面右上角「模型配置」中填写）。
-- 一键启动：
-```powershell
+# 3. 一键启动前后端（前端 5173，后端 8000）
 .\start-dev.ps1
 ```
 
-启动后访问前端 `http://127.0.0.1:5173`（后端 API 运行于 `http://127.0.0.1:8000`，SQLite 数据库自动生成于 `backend/data/wukong_agent.db`）。按 `Ctrl+C` 停止。
+### macOS（支持实体悟空与蓝牙耳机）
 
+前置依赖：Node、npm、uv（首次启动自动编译蓝牙播放工具）。
+- 双击根目录 **`启动悟空写作课.command`**，自动拉起服务并打开[平板模拟](http://127.0.0.1:5173/tablet.html)。
+- 手工启动时请先编译音频工具：`swiftc backend/mac/*.swift -o backend/.venv/bin/wukong-audio`。
 
-### 悟空机身摄像头
+### 模型配置（三单元全局统一）
 
-**DeepSeek 直接看图**　先确认入镜者同意拍摄和上传。在课堂模型配置勾选「让 DeepSeek 直接看悟空画面」，或打开专用入口 `/tablet.html?vision=deepseek`。此入口按标签页开启看图模式，保留明确关闭的陪写、取景和静默设置。每次事件从悟空获取三张图片，间隔约两秒，最长边 640 像素，发送到 DeepSeek 官方 deepseek-flash。三张收齐前继续输入会取消本次发送。已发送的请求无法撤回。当前课堂不保存图片。模型只描述可见的动作和场景，学习行为独立判断。关闭此选项可恢复下方流程。
+系统默认**无需 API Key 即可用内置本地规则完整运行与演示**。如需接入大模型，任选其一即可，三单元自动共享生效：
 
-**本地姿态模式**
+1. **网页全局配置**：点击页面最顶部右上角「**模型配置**」，填写任意兼容 OpenAI Chat Completions 与 JSON 输出的 Base URL、模型名与 API Key（支持本地免鉴权模型服务器，API Key 可留空），点击「测试连接」并启用；
+2. **后端环境变量（推荐共用设备 / 服务器部署）**：复制 `backend/.env.example` 为 `backend/.env`，配置 `DEEPSEEK_API_KEY`（及可选 `DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`）。
 
-通过 Wi-Fi 或 USB 连接悟空并启用模型陪写后默认待机。顶部模型配置里可关闭事件取景。点进空白或已有文字的作答框，立即显示 20 秒倒计时。没有操作就开始取景，继续输入会重新计时。在同一个框里，45 秒内删改两轮，再停 6 秒即可提前触发。选中替换也算，连续退格只算一轮。相邻短语明显重复时也会在停笔 6 秒后观察，例如“小雨和小安小雨和小安”。加载和取帧总计最多 18 秒。单次停顿不会循环重开。恢复输入、失焦、切后台、暂停、静默、换步或断连即停止。已填写的框重新获得焦点时重新计时。
+> 浏览器填写的密钥以明文保存在 `localStorage`，共用设备或服务器部署请留空并改用 `backend/.env`。官方 DeepSeek 默认映射到 `deepseek-flash`。
 
-点进空白或已有文字的作答框，立即显示 20 秒倒计时。没有操作就开始取景，继续输入会重新计时。在同一个框里，45 秒内删改两轮，再停 6 秒即可提前触发。选中替换也算，连续退格只算一轮。相邻短语明显重复时也会在停笔 6 秒后观察，例如“小雨和小安小雨和小安”。以上任一事件可启动短时观察。引导框无操作 20 秒，或连续两次需要纠正后停 15 秒，也会触发观察。正常回答按回车提交。
+---
 
-弹窗显示悟空画面和判断。自然坐好即可。首次用 7 帧建立个人基准，支持约 55° 以内能稳定识别的侧脸。同一节课内 10 分钟内可用 3 帧复核，不匹配时重新适应。只看到双肩、头部俯仰均不判走神。校准后稳定约 4 秒，模型先看姿态摘要，再按需分析删改、草稿和最近问答。有困难或观察结果不确定时语音询问，网页点击「需要」或「需要，帮我理思路」。正常思考无需响应。看到「已校准」就做一个动作，每轮只试一项。相对基准转头超过 30° 持续 8 秒、头侧倾超过 19° 持续 6 秒，或校准后离开画面 8 秒。模型确认后按场景提醒，持续转头可询问是否需要帮助。模型明确建议等待时不询问。每次观察最多 18 秒。无法判断时结束取景，悟空语音询问一次。点「需要帮助」进入本步引导，点「我想自己写」继续写作。摄像头弹窗仅展示本轮画面和结果，不提供重新取景按钮。恢复输入、失焦、切换窗口或开启静默会取消观察。 画面仅在本机处理。姿态模型不接收草稿。仅在判断可能作答且有学习事件时，第二次模型请求才提交相关草稿片段和最近问答。演示见 [一次走完 13 步的课堂脚本](frontend/public/demo-script.html)。
+## 三、架构与目录结构
 
-本地运行资源：frontend/public/vision/face_landmarker.task 来自 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task 。WASM 来自 @mediapipe/tasks-vision 的 wasm 目录，升级依赖后需同步。测试命令：node tests/writingVision.mjs 和 backend 目录下的 .venv/bin/python -m unittest test_social test_writing_vision。
+```text
+Project_1130/
+├── frontend/
+│   ├── public/speaking/        # Unit 2 情境口语预提取英文音频
+│   ├── public/social/          # Unit 3 写作课离线中文语音资源
+│   └── src/
+│       ├── App.tsx             # 全局顶栏（单元自动切换 + 唯一模型配置入口）
+│       ├── modules/
+│       │   ├── registry.ts     # 课型注册表（MODULE_REGISTRY）
+│       │   ├── writing/        # Unit 3 写作课模块（含 Writing.tsx）
+│       │   ├── speaking/       # Unit 2 情境口语模块（平面图、本地播音、状态机、调试工具）
+│       │   └── listening/      # Unit 1 听说教材模块
+│       └── components/
+│           ├── ApiSettingsModal.tsx   # 全站唯一模型配置弹窗（写作课自动附加专属开关）
+│           └── WukongMirrorDrawer.tsx # 右侧可折叠共享悟空数字镜像抽屉
+├── backend/
+│   ├── kb/                     # 本地教材知识库（自动扫描 unitId / code / moduleType）
+│   │   ├── social.json         # Unit 3 写作知识库
+│   │   ├── speaking_welcome.json # Unit 2 迎新情境口语知识库
+│   │   └── unit1_kb.json       # Unit 1 听说知识库
+│   └── app/
+│       ├── main.py             # FastAPI 入口、/api/events 感知流与 SSE 推送、单元记忆分派
+│       ├── speaking_*.py       # Unit 2 情境口语状态机、语义理解与会话 API
+│       ├── social.py           # Unit 3 写作课接口、真机动作编排与安全站姿校验
+│       ├── usb_robot.py / wifi_robot.py / wukong_transport.py # 悟空 USB / Wi-Fi 桥接驱动
+│       ├── writing_vision.py / writing_dialogue.py            # 写作按需视觉感知与分支引导
+│       ├── agent_engine.py / llm_service.py / db.py           # 编排引擎、LLM 代理与 SQLite 持久化
+├── tablet/                     # 安卓平板独立版 APK 工程（详见 tablet/README.md）
+├── tests/                      # Playwright / Node 端到端与场景回归测试
+├── docs/                       # 演示脚本与架构图（含 docs/悟空伴写-全流程演示脚本.md）
+├── 写作课堂介入规则.md          # 写作课停笔/删改触发取景与 7 级判断规则
+├── start-dev.ps1               # Windows 一键启动脚本
+└── 启动悟空写作课.command       # macOS 一键启动脚本
+```
 
-本地肩部识别使用 [MediaPipe Pose Landmarker Lite](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task)。本地姿态模式下，摄像头图片、肩部坐标和人脸关键点不发送给模型。官方 DeepSeek 默认使用 deepseek-flash，旧浏览器配置读取时迁移，手动重新保存后尊重所选模型。
+### 扩展方式
+- **新增课型**：在 `frontend/src/modules/<type>/` 实现课型模块并在 `frontend/src/modules/registry.ts` 注册 1 行；在 `backend/kb/` 放入声明了 `unitId`、`code`、`moduleType` 的 JSON，顶栏会自动渲染切换入口，并自动继承全局模型配置与右侧镜像抽屉。
+- **公共感知事件流**：统一使用 `POST /api/events`（兼容音视频事件流 `asr_final / asr_partial / speech_start / speech_end / gaze_change / behavior_start / behavior_end`）与 `GET /api/events/stream`（SSE 推送）。
+
+---
+
+## 四、Unit 2 · 情境口语（迎新服务台）说明
+
+学生扮演校园正门（Main Gate）迎新志愿者，与扮演新生的悟空围绕共享校园平面导览图完成“听懂需求 → 介绍比较三条路线 → 澄清指代与时间差 → 听者决策与回述确认”的完整交际任务。
+
+### 本地试课 vs 真机模式
+- **本地试课 · 电脑播音（默认）**：无实体悟空、无 API Key 即可体验。点击「开始练习」后电脑直接播放英文发言（精确匹配台词走本地 MP3，动态/降速/解释台词走浏览器英语 TTS），并依据真实音频播放完成事件自动推进；展开右侧「**悟空镜像**」抽屉可输入模拟学生英文转写、指向（`T / R / H`）、求助、让轮，或切换「手动回执模式」测试失败/中断恢复；点击右上角「**教师讲解**」可查看 `T/M/S` 框架节点、决策原因与 4 项学习证据。
+- **真机模式 · 悟空播音**：电脑自动静音，不启用电脑麦克风，等待设备侧收音与执行回执。
+
+### 核心教学与交互能力
+- **真实分支决策**：支持情境 A（希望少走 → 中线 Market Ramp）与情境 B（赶时间 → 右线 Glass Hall）；同一句 `"this one"` 按指向动态核实不同路线；一次说清自动跳过冗余追问；学生继续发言时自动撤销举手申请。
+- **听力理解修复**：支持完整重听（`Could you say that again?`）、0.78x 降速重述（`Could you speak more slowly?`）、局部核实（`Where did you say you wanted to go?` / `What do you need to avoid?`）与词义解释（`What do you mean by step-free?`），处理完毕后保留原任务进度返回。
+- **真机适配契约**：后端独立路由 `/api/speaking/*` 仅输出高层语义意图（含 `directiveId`、`intent`、`attentionTarget`、`allowSpeech`、`utteranceEn`、`speechRate`），接收 `sent → running → completed / failed / cancelled` 回执与乐观锁 `sessionVersion`，不耦合具体舵机角度与 SDK 实现。
+
+---
+
+## 五、Unit 3 · 写作课与悟空真机运行手册
+
+参考图示与演练脚本：[案例组件架构图](docs/architecture.png) · [可编辑图源](docs/architecture.html) · [13 步全流程演示脚本](docs/悟空伴写-全流程演示脚本.md) · [写作课堂介入规则](写作课堂介入规则.md) · [安卓平板独立版说明](tablet/README.md)。
+
+### 1. 音频输出（本机浏览器 / 蓝牙 / 悟空外放）
+- 写作课顶部支持切换 **本机浏览器（默认，兼容 Windows 无真机演示）**、**Mac/平板蓝牙耳机** 或 **悟空外放**，可调节下一句音量（初始 25%，设为 0 保留动作）并试听。
+- 悟空外放按比例衰减发送的 PCM 音频，不修改设备系统音量；蓝牙模式只向机器人发送动作，未检测到蓝牙输出时不回退到扬声器。
+- 中文提示默认播放本地晓伊预录 WAV；开启「晓伊在线朗读个性化反馈」后将动态衔接与纠错提示发给微软 `edge-tts`（依赖 `edge-tts` 与 `ffmpeg`），异常时自动回退本地 WAV。重新合成离线音频：
+  ```bash
+  uv run --with edge-tts==7.4.2 backend/voice.py
+  # 仅更新指定条目可追加：--replace start offer
+  ```
+
+### 2. 课堂 13 步体验与正文检查
+1. 连接已授权实体悟空并在机器人打开 SDK Demo 的 `AgentBridgeActivity`（优先匹配已授权 USB 转发 8765，无 USB 时尝试已配对 HTTPS 记录）。无机器人时可用本地规则或大模型 + 浏览器播音完成全部 13 步（右侧「悟空镜像」抽屉内置一键填答案与 1~13 步调试跳转）。
+2. 审题四空（主题、对象、范围、篇幅）→ 整理个人经历与影响 → 选立场并写中心句 → 开头练习与社团范例辨析 → 第一段分步写论点、例证、解释 → 第二段独立写作与 P/Ev/Ex 标签自检 → 结尾与四段全文修订导出（要求四段且 100–150 词）。
+3. 开启模型陪写后，正文停笔约 4 秒触发初步反馈，提交时结合原题、当前栏与相关上文正式检查；同一步修订保留前一次反馈与尝试上下文。
+
+### 3. 动作编排与站姿安全保护
+- 每轮新的教学反馈最多编排两个动作并附表情与语音，按真实回执分别报告三通道结果；重听只播语音不重复动作，按机身胸键发起的第一问不动关节。
+- 抬手前校验站姿与两次关节读数，动作后核对手臂、腰、腿是否回位（回位偏差不超过 4°）；未收到回执不补发、未确认回位停止后续动作并保留表情和语音。
+- 开课检测到坐姿/跪姿/蹲姿时先弹窗确认周围安全再调用一次官方起立；教师确认安全后可点击「恢复手势」执行官方 `008` 姿态调整。
+
+### 4. USB / Wi-Fi 无线课堂与机身摄像头
+- **无线配对**：首次安装新版桥接或撤销配对后，在已授权 USB 连接下于 `backend/` 执行 `.venv/bin/python pair_wifi_camera.py`（请勿分享配对文件与密钥）。插线时如需强制走无线，启动后端前设置环境变量 `WUKONG_HOST`。
+- **DeepSeek 直接看图**（需知情同意）：在模型配置勾选「让 DeepSeek 直接看悟空画面」或访问 `/tablet.html?vision=deepseek`，触发后取 3 张最长边 640px 照片发送至 `deepseek-flash`，当前课堂不保存图片。
+- **本地姿态模式（默认）**：基于本地 MediaPipe Face Landmarker 与 Pose Landmarker Lite 在本机处理画面（摄像头图片与关键点不发给模型）。点进输入框 20 秒无操作、45 秒内删改两轮停 6 秒、或明显重复短语停 6 秒触发短暂观察（详见[写作课堂介入规则](写作课堂介入规则.md)），恢复输入、失焦或静默立即取消。
+
+---
+
+## 六、自动化测试
+
+```powershell
+# 1. 后端全量单元测试（当前覆盖 150+ 项：写作、口语状态机与并发、听说、感知流）
+Set-Location backend
+.\.venv\Scripts\python.exe -m unittest discover -s . -p "test_*.py"
+Set-Location ..
+
+# 2. 前端类型检查与生产构建
+Set-Location frontend
+npm run typecheck
+npm run build
+Set-Location ..
+
+# 3. 浏览器端到端验收（需已安装 Playwright 与 Google Chrome）
+node tests/speakingWelcome.cjs      # Unit 2 情境口语全流程
+node tests/workshop.cjs             # Unit 3 写作课流程（设 WUKONG_USB_TEST=1 测真机）
+node tests/writingVision.mjs        # 写作视觉观察逻辑
+# 真机无线取景：WUKONG_WIFI_TEST=1 node tests/visionTrigger.cjs
+```

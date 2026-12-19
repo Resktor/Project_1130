@@ -28,6 +28,14 @@ def init_db() -> None:
     try:
         conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS speaking_sessions (
+                id TEXT PRIMARY KEY, student TEXT NOT NULL, unit TEXT NOT NULL,
+                source TEXT NOT NULL CHECK (source IN ('real','simulated')),
+                version INTEGER NOT NULL, state TEXT NOT NULL, completed_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS speaking_history
+                ON speaking_sessions(student, unit, source, completed_at);
+
             CREATE TABLE IF NOT EXISTS student_memory (
                 student_id TEXT PRIMARY KEY,
                 shared_context_json TEXT NOT NULL,

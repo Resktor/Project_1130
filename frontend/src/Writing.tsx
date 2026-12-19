@@ -19,7 +19,6 @@ import {
   positions,
   type Resource,
 } from "./components/dynamic/widgets/WritingAtomicCard";
-import { ApiSettingsModal } from "./components/ApiSettingsModal";
 import {
   postExternalEvent,
   requestNextStep,
@@ -28,7 +27,13 @@ import {
 import type { DynamicStep } from "./types/agentUi";
 import { proactiveEngine } from "./agent/proactiveEngine";
 import { virtualWukongProxy } from "./agent/robotProxy";
-import { buildLlmOverride, loadLlmConfig } from "./agent/llmClient";
+import {
+  buildLlmOverride,
+  isGlobalLlmEnabled,
+  loadLlmConfig,
+  openGlobalModelSettings,
+  subscribeLlmConfig,
+} from "./agent/llmClient";
 import {
   mergeMissingWritingDraft,
   WritingMirrorDrawer,
@@ -113,11 +118,15 @@ export default function Writing() {
   const [coachCue, showCoachCue] = useState("");
   const [sending, send] = useState(false);
   const [active, render] = useState<DynamicStep>();
-  const [ai, setAi] = useState(
-      () => sessionStorage.getItem("writing.model") === "on",
-    ),
-    [modal, setModal] = useState(false),
+  const [ai, setAi] = useState(() => isGlobalLlmEnabled()),
     [quiet, setQuiet] = useState(false);
+
+  useEffect(() => {
+    return subscribeLlmConfig(() => {
+      setAi(isGlobalLlmEnabled());
+      setConfigVersion((v) => v + 1);
+    });
+  }, []);
   const [d, set] = useState<typeof empty>(() => {
     try {
       const restored = JSON.parse(localStorage.getItem(key) || "null");
@@ -311,7 +320,7 @@ export default function Writing() {
       !quiet &&
       !document.hidden &&
       document.hasFocus() &&
-      !modal &&
+      !document.querySelector('[data-testid="global-model-settings-dialog"]') &&
       !restartDialog.current?.open
     );
   }
@@ -929,17 +938,6 @@ export default function Writing() {
   }
   return (
     <>
-      {" "}
-      <ApiSettingsModal
-        isOpen={modal}
-        onClose={() => setModal(false)}
-        writingEnabled={ai}
-        onConfigSaved={(_, enabled) => {
-          setConfigVersion((v) => v + 1);
-          setAi(!!enabled);
-          sessionStorage.setItem("writing.model", enabled ? "on" : "off");
-        }}
-      />
       <div className="writing">
         <dialog className="restartLesson" ref={standDialog} aria-labelledby="standTitle">
           <h2 id="standTitle">让悟空站起来问好吗？</h2>
@@ -998,9 +996,6 @@ export default function Writing() {
           >
             <RotateCcw size={16} />
             重新开始
-          </button>
-          <button onClick={() => setModal(true)} aria-label="模型配置">
-            模型配置 · {ai ? "已启用" : "规则"}
           </button>
           <ClassroomTransfer draft={d} student={studentId} busy={busy}/>
           <div className="soundOptions">
@@ -1129,7 +1124,7 @@ export default function Writing() {
               revision={d.submission && d.submission.kind !== "pass" ? d.submission : undefined}
               remind={talk}
               askIfUnsure={() => talk("offer")}
-              configure={() => setModal(true)}
+              configure={openGlobalModelSettings}
               allowed={() => canRespond()}
             />
             <div className="columns" key={d.attemptId}>
@@ -1153,7 +1148,7 @@ export default function Writing() {
                 busy={checking}
                 pendingRobot={sending}
                 error={error}
-                configure={() => setModal(true)}
+                configure={openGlobalModelSettings}
                 change={change}
                 review={() => run("writing_review")}
                 confirm={() => run("writing_confirm")}
@@ -1186,7 +1181,7 @@ export default function Writing() {
                         : lines[coachCue || cue]}
                   </p>}
                   {connected && !quiet && step < 12 && (
-                    <ReaderKey ask={askReader} disabled={busy || modal} />
+                    <ReaderKey ask={askReader} disabled={busy} />
                   )}
                   {!connected && !quiet && step < 12 && <button disabled={busy} onClick={() => askReader()}>预览读者提问</button>}
                   {d.submission?.kind === "pass" && !d.submission.report && (

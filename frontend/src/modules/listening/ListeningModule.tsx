@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildLlmOverride,
   loadLlmConfig,
+  subscribeLlmConfig,
   type LlmConfig,
 } from '../../agent/llmClient';
 import { memoryStore, type DualLayerMemorySnapshot } from '../../agent/memoryStore';
@@ -24,7 +25,6 @@ import {
   type PerceptionStreamEvent,
   type StepTrigger,
 } from '../../api/backendClient';
-import { ApiSettingsModal } from '../../components/ApiSettingsModal';
 import { DynamicStage } from '../../components/dynamic/DynamicStage';
 import {
   TextbookCatalog,
@@ -67,7 +67,6 @@ import type { CourseModuleProps } from '../registry';
 export default function ListeningModule({ unit }: CourseModuleProps) {
   const [viewMode, setViewMode] = useState<WorkspaceViewMode>('dynamic');
   const [hardwareConnected, setHardwareConnected] = useState(false);
-  const [isApiSettingsOpen, setIsApiSettingsOpen] = useState(false);
   const [isTelemetryOpen, setIsTelemetryOpen] = useState(false);
   const [dynamicBusy, setDynamicBusy] = useState(false);
 
@@ -97,6 +96,7 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
   } | null>(null);
 
   const [llmConfig, setLlmConfig] = useState<LlmConfig>(() => loadLlmConfig());
+  useEffect(() => subscribeLlmConfig(() => setLlmConfig(loadLlmConfig())), []);
   const [engineStatus, setEngineStatus] = useState<EngineStatus>(() =>
     proactiveEngine.getStatus(),
   );
@@ -1049,7 +1049,6 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
             distractedTimestampsRef.current = [];
             proactiveEngine.resetCooldownForDemo();
           }}
-          onOpenApiSettings={() => setIsApiSettingsOpen(true)}
           onClose={() => setIsTelemetryOpen(false)}
           onClearTelemetry={() => telemetryTracker.clear()}
           onResetIndividualMemory={() => {
@@ -1059,12 +1058,6 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
               .catch(() => {});
           }}
         />
-
-      <ApiSettingsModal
-        isOpen={isApiSettingsOpen}
-        onClose={() => setIsApiSettingsOpen(false)}
-        onConfigSaved={(cfg) => setLlmConfig(cfg)}
-      />
 
       <WukongMirrorDrawer hidden={hardwareConnected}>
         {viewMode === 'dynamic' && (

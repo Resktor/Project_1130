@@ -15,6 +15,16 @@ export interface LlmConfig {
 }
 
 const LLM_CONFIG_KEY = 'wukong_llm_config_v1';
+const GLOBAL_LLM_ENABLED_KEY = 'wukong.llmEnabled';
+const LEGACY_WRITING_MODEL_KEY = 'writing.model';
+export const LLM_CONFIG_CHANGED_EVENT = 'wukong:llm-config-changed';
+export const OPEN_MODEL_SETTINGS_EVENT = 'wukong:open-model-settings';
+
+export function openGlobalModelSettings(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(OPEN_MODEL_SETTINGS_EVENT));
+  }
+}
 
 export const DEFAULT_LLM_CONFIG: LlmConfig = {
   apiBaseUrl: 'https://api.deepseek.com/v1',
@@ -22,6 +32,39 @@ export const DEFAULT_LLM_CONFIG: LlmConfig = {
   model: 'deepseek-flash',
   enableWukongVoice: false,
 };
+
+export function isGlobalLlmEnabled(): boolean {
+  try {
+    const v = sessionStorage.getItem(GLOBAL_LLM_ENABLED_KEY);
+    if (v === 'on') return true;
+    if (v === 'off') return false;
+    return sessionStorage.getItem(LEGACY_WRITING_MODEL_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+export function setGlobalLlmEnabled(enabled: boolean): void {
+  const flag = enabled ? 'on' : 'off';
+  try {
+    sessionStorage.setItem(GLOBAL_LLM_ENABLED_KEY, flag);
+    sessionStorage.setItem(LEGACY_WRITING_MODEL_KEY, flag);
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+export function notifyLlmConfigChanged(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(LLM_CONFIG_CHANGED_EVENT));
+  }
+}
+
+export function subscribeLlmConfig(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener(LLM_CONFIG_CHANGED_EVENT, listener);
+  return () => window.removeEventListener(LLM_CONFIG_CHANGED_EVENT, listener);
+}
 
 export function loadLlmConfig(): LlmConfig {
   try {

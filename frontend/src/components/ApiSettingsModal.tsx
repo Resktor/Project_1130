@@ -9,28 +9,36 @@ import {
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   DEFAULT_LLM_CONFIG,
+  isGlobalLlmEnabled,
+  isLocalLlmBaseUrl,
   loadLlmConfig,
+  notifyLlmConfigChanged,
   saveLlmConfig,
+  setGlobalLlmEnabled,
   testLlmConnection,
   type LlmConfig,
 } from '../agent/llmClient';
+import type { ModuleType } from '../modules/registry';
 
 interface ApiSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  writingEnabled?: boolean;
-  onConfigSaved: (config: LlmConfig, enabled?:boolean) => void;
+  moduleType?: ModuleType;
+  onConfigSaved?: (config: LlmConfig, enabled: boolean) => void;
 }
 
 export function ApiSettingsModal({
   isOpen,
   onClose,
-  onConfigSaved, writingEnabled,
+  moduleType,
+  onConfigSaved,
 }: ApiSettingsModalProps) {
+  const isListening = moduleType === 'listening_speaking';
+
+  const [enabled, setEnabled] = useState<boolean>(() => isGlobalLlmEnabled());
   const [onlineVoice, setOnlineVoice] = useState(false);
   const [images, setImages] = useState(false);
   const [observe, setObserve] = useState(true);
-  const [enabled, enable] = useState(!!writingEnabled);
   const [form, setForm] = useState<LlmConfig>(() => loadLlmConfig());
   const [savedToast, setSavedToast] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -39,33 +47,34 @@ export function ApiSettingsModal({
     message: string;
   } | null>(null);
 
-  // Always sync latest config (including voice toggle changed in Wukong sidebar) when opening
   useEffect(() => {
     if (isOpen) {
-      enable(!!writingEnabled);
-      setImages(sessionStorage.getItem("writing.dsImages") === "1");
-      setOnlineVoice(sessionStorage.getItem("writing.onlineVoice") === "1");
-      if(writingEnabled!==undefined)setObserve(sessionStorage.getItem("writing.visionPaused")!=="1");
+      setEnabled(isGlobalLlmEnabled());
       setForm(loadLlmConfig());
+      setImages(sessionStorage.getItem('writing.dsImages') === '1');
+      setOnlineVoice(sessionStorage.getItem('writing.onlineVoice') === '1');
+      setObserve(sessionStorage.getItem('writing.visionPaused') !== '1');
       setTestResult(null);
       setSavedToast(false);
     }
-  }, [isOpen,writingEnabled]);
+  }, [isOpen, moduleType]);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     saveLlmConfig(form);
-    if (writingEnabled !== undefined) sessionStorage.setItem("writing.dsImages",images && enabled && observe ? "1" : "0");
-    if(writingEnabled!==undefined) sessionStorage.setItem("writing.visionPaused",observe?"0":"1");
-    if (writingEnabled !== undefined) sessionStorage.setItem("writing.onlineVoice", onlineVoice ? "1" : "0");
-    onConfigSaved(form, enabled);
+    setGlobalLlmEnabled(enabled);
+    sessionStorage.setItem('writing.dsImages', images && enabled && observe ? '1' : '0');
+    sessionStorage.setItem('writing.visionPaused', observe ? '0' : '1');
+    sessionStorage.setItem('writing.onlineVoice', onlineVoice ? '1' : '0');
+    notifyLlmConfigChanged();
+    onConfigSaved?.(form, enabled);
     setSavedToast(true);
     window.setTimeout(() => {
       setSavedToast(false);
       onClose();
-    }, 650);
+    }, 500);
   };
 
   const handleTestConnection = async () => {
@@ -76,32 +85,38 @@ export function ApiSettingsModal({
     setTesting(false);
   };
 
-  const handleResetToMock = () => {
-    const reset = {
+  const handleReset = () => {
+    const reset: LlmConfig = {
       ...DEFAULT_LLM_CONFIG,
       enableWukongVoice: form.enableWukongVoice,
     };
-    setImages(false);
     setForm(reset);
+    setEnabled(false);
+    setImages(false);
     setTestResult(null);
-    if(writingEnabled !== undefined){enable(false);return;}
     saveLlmConfig(reset);
-    onConfigSaved(reset);
+    setGlobalLlmEnabled(false);
+    sessionStorage.setItem('writing.dsImages', '0');
+    notifyLlmConfigChanged();
+    onConfigSaved?.(reset, false);
   };
+
+  const hasEndpoint = Boolean(form.apiKey.trim()) || isLocalLlmBaseUrl(form.apiBaseUrl);
 
   return (
     <div
+      data-testid="global-model-settings-dialog"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="api-settings-title"
     >
-      <div className="max-h-full overflow-y-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-[#e5e4dd] bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <div className="flex items-center gap-2">
-            <KeyRound className="h-5 w-5 text-indigo-600" />
-            <h2 id="api-settings-title" className="text-base font-semibold text-slate-900">
-              大模型与伴学引擎配置
+            <KeyRound className="h-5 w-5 text-[#116859]" />
+            <h2 id="api-settings-title" className="text-base font-semibold text-[#1b3741]">
+              全局模型配置
             </h2>
           </div>
           <button
@@ -114,28 +129,22 @@ export function ApiSettingsModal({
           </button>
         </div>
 
-        <form onChange={()=>setTestResult(null)} onSubmit={handleSubmit} className="space-y-3.5 p-5">
+        <form onChange={() => setTestResult(null)} onSubmit={handleSubmit} className="space-y-3.5 p-5">
           <div
             className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs ${
-              form.apiKey.trim()
-                ? 'border-indigo-200 bg-indigo-50/70 text-indigo-900'
-                : 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+              enabled && hasEndpoint
+                ? 'border-[#b9dbcc] bg-[#eef7f3] text-[#174a3f]'
+                : 'border-slate-200 bg-[#f8f7f2] text-[#425a60]'
             }`}
           >
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
+            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#116859]" />
             <div>
-              {writingEnabled !== undefined ? <span>支持 OpenAI 兼容的 Chat Completions 和 JSON 输出。密钥保存在本机浏览器，留空使用后端配置。请仅填写可信服务地址。</span> : form.apiKey.trim() ? (
-                <span>
-                  已配置前端透传 API Key：将通过后端统一代理调用 DeepSeek/兼容大模型（支持同时在后端 <code>.env</code> 配置）。
-                </span>
-              ) : (
-                <span>
-                  前端未填 Key：若后端 <code>.env</code> 已配 <code>DEEPSEEK_API_KEY</code> 则走后端 DeepSeek，否则自动启用<strong>智能 Mock 策略引擎</strong>。
-                </span>
-              )}
+              所有课程单元共用本配置，支持 OpenAI 兼容接口与本地免 Key 服务器。密钥仅保存在本机浏览器，留空将尝试使用后端{' '}
+              <code>.env</code> 配置；关闭总开关时自动使用本地规则引擎。
             </div>
           </div>
 
+          {/* Section 1: Universal LLM Configuration */}
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">
               OpenAI 兼容 API Base URL
@@ -144,63 +153,120 @@ export function ApiSettingsModal({
               type="text"
               value={form.apiBaseUrl}
               onChange={(e) => setForm({ ...form, apiBaseUrl: e.target.value })}
-              placeholder="https://api.deepseek.com/v1"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+              placeholder="https://api.deepseek.com/v1 或 http://127.0.0.1:11434/v1"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-[#116859] focus:ring-2 focus:ring-[#116859]/15"
             />
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">
-              API Key（可留空使用后端配置）
+              API Key（可留空适配本地免 Key 服务或后端配置）
             </label>
             <input
               type="password"
               value={form.apiKey}
               onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
               placeholder="sk-...（仅保存在本地浏览器 localStorage）"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-[#116859] focus:ring-2 focus:ring-[#116859]/15"
             />
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">
-              模型 ID（DeepSeek 最新 Flash · deepseek-flash）
+              模型 ID（如 deepseek-flash）
             </label>
             <input
               type="text"
               value={form.model}
               onChange={(e) => setForm({ ...form, model: e.target.value })}
               placeholder="deepseek-flash"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-[#116859] focus:ring-2 focus:ring-[#116859]/15"
             />
           </div>
 
-          {writingEnabled !== undefined ? <><label className="block rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
-            <input type="checkbox" checked={enabled} onChange={e=>enable(e.target.checked)} /> 本标签页启用模型陪写
-            <span className="mt-1 block">审题时发送题目和四项回答，提交求助时发送相关草稿、问答和立场，检查中心句时发送立场和中心句。停笔后检查当前栏。提交段落时发送原题、当前内容和相关上文，定稿时发送全文。</span>
-          </label>
-          <label className="block rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
-            <input type="checkbox" checked={observe} onChange={e=>setObserve(e.target.checked)}/> 允许悟空在写作停顿等事件发生时短暂取景
-            <span className="block mt-1">点进空白或已有文字的作答框，立即显示 20 秒倒计时。没有操作就开始取景，继续输入会重新计时。在同一框里，5 秒内连续退格 3 次或 45 秒内删改两轮，停 1.5 秒会直接询问是否需要帮助，不取景。选中替换也算删改。相邻短语明显重复时，停 6 秒也会触发。每轮最多 18 秒，继续输入即停止。只使用悟空摄像头，无需正对镜头。未勾选下方选项时只发送姿态摘要，照片在本机处理。关闭后仍可主动求助。</span>
-          </label>
-          <label className="block rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
-            <input type="checkbox" checked={images} disabled={!enabled || !observe} onChange={e=>setImages(e.target.checked)} /> 让 DeepSeek 直接看悟空画面
-            <span className="block mt-1">仅本标签页。每轮自动发送 3 张悟空摄像头照片到 DeepSeek 官方接口，可能包含面孔、书本和周围环境。需已获拍摄和上传许可。只支持 deepseek-flash。图片判断和草稿分析分开发送。</span>
-          </label>
-          <label className="block rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
-            {document.querySelector('meta[name="tablet-agent"]') ? <span>平板使用内置晓伊语音提示，个性化反馈显示在屏幕上。</span> : <><input type="checkbox" checked={onlineVoice} onChange={e=>setOnlineVoice(e.target.checked)} /> 晓伊在线朗读个性化反馈
-            <span className="block mt-1">本标签页开启后，会把要朗读的衔接语和纠错提示发给微软语音服务，可能含作答片段。关闭或网络异常时播放本地晓伊提示，具体反馈仍显示在网页上。</span></>}
-          </label></> : <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
-            <span>自习态 L2/L3 气泡自动朗读中文语音</span>
-            <input
-              type="checkbox"
-              checked={form.enableWukongVoice}
-              onChange={(e) =>
-                setForm({ ...form, enableWukongVoice: e.target.checked })
-              }
-              className="h-4 w-4 rounded accent-indigo-600"
-            />
-          </label>}
+          {/* Universal 4 Learning Support Switches (shared across all units) */}
+          <div className="space-y-2.5">
+            <label className="block cursor-pointer rounded-xl border border-[#cfe5da] bg-[#eef7f3] p-3 text-xs text-[#174a3f]">
+              <span className="flex items-center gap-2 font-semibold">
+                <input
+                  type="checkbox"
+                  checked={enabled}
+                  onChange={(e) => setEnabled(e.target.checked)}
+                  className="h-4 w-4 rounded accent-[#116859]"
+                />
+                本标签页启用大模型
+              </span>
+              <span className="mt-1 block text-[11px] leading-relaxed text-[#386058]">
+                所有课程单元通用。开启后自动复用上述模型接口；关闭时优先使用本地规则或后端默认配置。
+              </span>
+            </label>
+
+            <label className="block cursor-pointer rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
+              <span className="flex items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  checked={observe}
+                  onChange={(e) => setObserve(e.target.checked)}
+                  className="h-4 w-4 rounded accent-[#116859]"
+                />
+                允许悟空在停顿时短暂取景
+              </span>
+              <span className="mt-1 block text-[11px] leading-relaxed">
+                学习过程中出现较长停顿或反复删改时，允许悟空通过摄像头短暂观察学习状态并在必要时提供帮助；未开启下方识图开关时仅在本机处理姿态摘要。
+              </span>
+            </label>
+
+            <label className="block cursor-pointer rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
+              <span className="flex items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  checked={images}
+                  disabled={!enabled || !observe}
+                  onChange={(e) => setImages(e.target.checked)}
+                  className="h-4 w-4 rounded accent-[#116859]"
+                />
+                让大模型直接看悟空画面
+              </span>
+              <span className="mt-1 block text-[11px] leading-relaxed">
+                仅本标签页生效。触发取景时将悟空摄像头照片发送给已配置的大模型接口用于画面理解（需先启用大模型并允许短暂取景，且已获拍摄与上传许可）。
+              </span>
+            </label>
+
+            <label className="block cursor-pointer rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
+              {document.querySelector('meta[name="tablet-agent"]') ? (
+                <span>平板使用内置语音提示，个性化反馈显示在屏幕上。</span>
+              ) : (
+                <>
+                  <span className="flex items-center gap-2 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={onlineVoice}
+                      onChange={(e) => setOnlineVoice(e.target.checked)}
+                      className="h-4 w-4 rounded accent-[#116859]"
+                    />
+                    朗读个性化反馈
+                  </span>
+                  <span className="mt-1 block text-[11px] leading-relaxed">
+                    本标签页开启后，自动朗读衔接语与个性化纠错反馈；关闭或网络异常时退回本地提示，文字反馈仍完整显示在页面上。
+                  </span>
+                </>
+              )}
+            </label>
+          </div>
+
+          {isListening && (
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
+              <span>听说课自习态 L2/L3 气泡自动朗读中文语音</span>
+              <input
+                type="checkbox"
+                checked={form.enableWukongVoice}
+                onChange={(e) =>
+                  setForm({ ...form, enableWukongVoice: e.target.checked })
+                }
+                className="h-4 w-4 rounded accent-[#116859]"
+              />
+            </label>
+          )}
 
           {testResult && (
             <div
@@ -218,17 +284,17 @@ export function ApiSettingsModal({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={handleResetToMock}
+                onClick={handleReset}
                 className="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                {writingEnabled !== undefined ? "重置" : "用 Mock"}
+                重置为规则
               </button>
               <button
                 type="button"
                 disabled={testing}
                 onClick={() => void handleTestConnection()}
-                className="inline-flex h-9 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#b9dbcc] bg-[#eef7f3] px-2.5 text-xs font-medium text-[#116859] hover:bg-[#dfeee7] disabled:opacity-50"
               >
                 <Wifi className="h-3.5 w-3.5" />
                 {testing ? '测试中...' : '测试连接'}
@@ -245,7 +311,7 @@ export function ApiSettingsModal({
               </button>
               <button
                 type="submit"
-                className="inline-flex h-9 items-center gap-1 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700"
+                className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#116859] px-4 text-xs font-semibold text-white hover:bg-[#0d5448]"
               >
                 {savedToast ? (
                   <>

@@ -58,8 +58,7 @@ def list_units() -> list[dict[str, Any]]:
                 "isDefault": unit_id == DEFAULT_UNIT_ID,
             }
         )
-    # Keep default unit (writing) first, then stable sort by unitId
-    units.sort(key=lambda item: (0 if item["isDefault"] else 1, item["unitId"]))
+    units.sort(key=lambda item: (item["code"], item["unitId"]))
     return units
 
 

@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from .social import router as social_router
-from . import transfer
+from . import speaking_api, transfer
 from . import agent_engine, db, kb_service, llm_service, robot_gateway, speech_evaluator, wukong_transport
 from .schemas import (
     EventIngestRequest,
@@ -116,6 +116,7 @@ app = FastAPI(
 
 app.include_router(social_router)
 app.include_router(transfer.router)
+app.include_router(speaking_api.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -283,6 +284,7 @@ async def ingest_event(
             payload=event_payload,
             client_latency_ms=client_latency_ms,
         )
+        await speaking_api.perception(resolved_session_id, resolved_student_id, req)
         _publish_perception_event(
             {
                 "eventId": event_id,
@@ -373,6 +375,8 @@ async def stream_perception_events(
 
 @app.get("/api/memory/{student_id}")
 def get_memory(student_id: str, unitId: str = "unit-1"):
+    if unitId == speaking_api.policy.UNIT:
+        return {"unitId": unitId, "studentId": student_id, "history": speaking_api.history(student_id,"real")}
     if unitId == "unit-3":
         mem = agent_engine.writing_memory(student_id)
         return {**mem, "knowledgeProgress": agent_engine.build_knowledge_progress(mem["kpMastery"], unitId)}
@@ -389,7 +393,9 @@ def get_memory(student_id: str, unitId: str = "unit-1"):
 
 
 @app.put("/api/memory/{student_id}")
-def sync_memory(student_id: str, req: MemorySyncRequest):
+def sync_memory(student_id: str, req: MemorySyncRequest, unitId: str = "unit-1"):
+    if unitId == speaking_api.policy.UNIT or req.sharedContext.get("unitId") == speaking_api.policy.UNIT:
+        raise HTTPException(422,"口语记忆由会话结算")
     mem = db.get_or_init_student_memory(
         student_id, kb_service.get_shared_concepts(), kb_service.get_kp_ids()
     )
@@ -400,7 +406,9 @@ def sync_memory(student_id: str, req: MemorySyncRequest):
 
 
 @app.post("/api/memory/{student_id}/reset")
-def reset_memory(student_id: str):
+def reset_memory(student_id: str, unitId: str = "unit-1"):
+    if unitId == speaking_api.policy.UNIT:
+        raise HTTPException(422,"此接口只适用于教材")
     mem = db.reset_student_individual_memory(
         student_id, kb_service.get_shared_concepts(), kb_service.get_kp_ids()
     )
@@ -445,7 +453,9 @@ def telemetry_summary(studentId: str | None = None, sessionId: str | None = None
 
 
 @app.get("/api/telemetry/export")
-def telemetry_export(studentId: str = "stu_demo_01", sessionId: str | None = None):
+def telemetry_export(studentId: str = "stu_demo_01", sessionId: str | None = None, unitId: str = "unit-1"):
+    if unitId == speaking_api.policy.UNIT or (sessionId and sessionId.startswith("spk_")):
+        raise HTTPException(422,"请使用口语会话与历史接口")
     mem = db.get_or_init_student_memory(
         studentId, kb_service.get_shared_concepts(), kb_service.get_kp_ids()
     )

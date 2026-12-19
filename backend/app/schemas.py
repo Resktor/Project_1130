@@ -177,6 +177,7 @@ class NextStepResponse(BaseModel):
 
 
 class QuizGradeRequest(BaseModel):
+    unitId: Literal["unit-1"] = "unit-1"
     questionId: str
     studentId: str = "stu_demo_01"
     sessionId: str = "default"
@@ -195,6 +196,7 @@ class QuizGradeResponse(BaseModel):
 
 
 class QuizRevealRequest(BaseModel):
+    unitId: Literal["unit-1"] = "unit-1"
     questionId: str
     studentId: str = "stu_demo_01"
     sessionId: str = "default"
@@ -301,6 +303,7 @@ class LlmTestResponse(BaseModel):
 
 
 class MemorySyncRequest(BaseModel):
+    unitId: Literal["unit-1"] = "unit-1"
     sharedContext: dict[str, Any]
     individualNotes: dict[str, Any]
 
@@ -323,6 +326,7 @@ class SpeechWordEvidence(BaseModel):
 
 
 class SpeechAttemptRequest(BaseModel):
+    unitId: Literal["unit-1"] = "unit-1"
     studentId: str = "stu_demo_01"
     sessionId: str = "default"
     stepId: str | None = None

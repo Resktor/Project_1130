@@ -104,6 +104,7 @@ function formatRobotForMirrorDrawer(
 }
 
 export interface WukongMirrorDrawerProps {
+  preview?: RobotProxyState;
   hidden?: boolean;
   subtitle?: string;
   planPrefix?: string;
@@ -115,6 +116,7 @@ export interface WukongMirrorDrawerProps {
  * Collapsed by default with zero layout footprint; returns null when hidden.
  */
 export function WukongMirrorDrawer({
+  preview,
   hidden = false,
   subtitle = '本地演示 · 动作与表情映射',
   planPrefix,
@@ -131,7 +133,7 @@ export function WukongMirrorDrawer({
 
   if (hidden) return null;
 
-  const displayRobot = formatRobotForMirrorDrawer(robotState, planPrefix);
+  const displayRobot = preview ?? formatRobotForMirrorDrawer(robotState, planPrefix);
   const isAnimating = Boolean(
     (displayRobot.activePlan && displayRobot.activePlan.status === 'running') ||
       displayRobot.capabilities.head.active ||
