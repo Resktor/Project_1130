@@ -179,6 +179,16 @@ export function Campus({
           )}
         </g>
 
+        {s.workshop?.closed && (
+          <g transform={`translate(${coords[s.workshop.closed][0]} 306)`} pointerEvents="none">
+            <rect x="-54" y="-14" width="108" height="28" rx="6" fill="#993826" />
+            <text y="5" textAnchor="middle" fontWeight="700" fontSize="14" fill="white">临时封闭</text>
+          </g>
+        )}
+        {!chosen && routes.map(k => (
+          <path key={k} d={paths[k]} strokeWidth="28" stroke="transparent" fill="none"
+            style={{cursor:'pointer'}} onClick={() => onPoint(k)} aria-hidden="true"/>
+        ))}
         {/* Interactive Landmark Nodes & Labels */}
         {(['G', 'D', 'P', ...routes] as const).map((k) => {
           const [x, y] = coords[k];
@@ -211,15 +221,7 @@ export function Campus({
               }}
               style={{ cursor: pointing ? 'pointer' : 'default' }}
             >
-              {branch && (
-                <path
-                  d={paths[k]}
-                  transform={`translate(${-x} ${-y})`}
-                  fill="none"
-                  stroke="transparent"
-                  strokeWidth="28"
-                />
-              )}
+              {branch && <rect x="-78" y="-61" width="156" height="94" rx="12" fill="transparent" />}
               {active && (
                 <circle
                   r="25"

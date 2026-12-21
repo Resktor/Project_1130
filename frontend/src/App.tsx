@@ -166,7 +166,7 @@ export function App() {
           }`}
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
-          <span>模型配置 · {llmEnabled ? '模型已启用' : '本地规则'}</span>
+          <span>{activeUnit.moduleType === 'speaking_dialogue' ? '外部模型配置' : '模型配置 · ' + (llmEnabled ? '模型已启用' : '本地规则')}</span>
         </button>
       </div>
 

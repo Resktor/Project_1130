@@ -56,3 +56,7 @@ __pycache__/
 old/
 in/
 output/
+
+# Reproducible classroom speech assets
+backend/data/ava/
+frontend/public/speaking/ava/

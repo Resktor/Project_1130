@@ -2,6 +2,7 @@
 
 from uuid import uuid4
 
+from . import speaking_cues
 from .kb_service import load_kb
 from .speaking_language import understand
 
@@ -118,6 +119,8 @@ def new_session(student, scenario, history, source="simulated"):
 
 
 def gaps(s):
+    if "workshop" in s:
+        return []
     facts = s["expressedFacts"]
     missing = []
     if s["unresolved"]:
@@ -181,6 +184,9 @@ def emit(s, intent, step, reason, line=None, focus=None, wait=None, *, target=No
             "confirmed": s["confirmedRoute"],
         },
     }
+    d["clarification"] = s["pendingClarification"]
+    d["gesture"] = speaking_cues.gesture(d)
+    d["expression"] = speaking_cues.expression(d)
     s["trace"].append(d)
     s.update(currentDirective=d, floorOwner="robot" if line else "student", robotBusySpeaking=False)
 
@@ -323,8 +329,16 @@ def completed(s):
     intent = d["intent"]
     if not d["allowSpeech"]:
         return
+    if intent == "workshop_offer":
+        s["floorOwner"] = "student"
+        return
     s["dialogue"].append({"role": "robot", "text": d["utteranceEn"], "id": d["directiveId"]})
     s["floorOwner"] = "student"
+    if intent == "workshop_finish":
+        s.update(phase="done", completed=True, floorOwner="none",confirmedRoute=s["chosenRoute"])
+        s["nextPractice"] = "下次不看例句，独立复述改道方案" if s["scaffoldUsage"] else "换一个出行偏好，尝试给出两种建议"
+        d["expectedNext"] = ["restart"]
+        return
     if intent == "greet_and_state_need":
         s["needsShown"] += 1
         if s["needsShown"] == 1:
@@ -442,7 +456,7 @@ def handle_listening_request(s, m):
             line = TERM_EXPLANATIONS[target]
             reason = f"学生请求解释词义（{target}），简明解释后返回原教学任务"
         else:
-            line = f"By {target}, I mean {base_line}" if target else f"In simple words: {base_line}"
+            line = f"In simple words: {base_line}"  # Never send a learner-provided term to TTS.
             reason = "学生请求解释表达含义，用更简单英文说明后返回原教学任务"
         return emit(
             s,
@@ -541,6 +555,13 @@ def receipt(s, event):
             target=d["attentionTarget"],
             speech_rate=d.get("speechRate", 1.0),
         )
+        if s.get("workshop"):
+            replacement = s["currentDirective"]
+            replacement.update(gesture="rest", expression=d["expression"])
+            if "agent" in d:
+                replacement["agent"] = d["agent"]
+            if "feedback" in d:
+                replacement["feedback"] = d["feedback"]
         return True
     allowed = {"generated": ["sent"], "sent": ["running"], "running": ["completed"]}
     if d["status"] not in allowed:
@@ -585,6 +606,10 @@ async def student_turn(s, event):
     s["dialogue"].append({"role": "student", "text": text, "id": event.speechId})
     if m.listeningRequest:
         return handle_listening_request(s, m)
+    if m.uncertainComparison:
+        if event.continuing:
+            return emit(s, "listen_and_react", "T07", "比较关系尚不确定，等学生继续说明")
+        return clarify(s, "repeat", True)
     claims = record(s, m, text, event.speechId)
     if s["pendingClarification"] == "repeat" and m.yieldTurn:
         return clarify(s, "repeat", True)
@@ -637,5 +662,5 @@ async def student_turn(s, event):
         return clarify(s, missing[0], bool(s["asked"]))
     s["phase"] = "explain"
     if claims.get("T.stairs"):
-        return emit(s, "listen_and_react", "T07", "左线信息正确，新生因台阶顾虑而摇头", focus="T")
+        return emit(s, "listen_and_react", "T07", "左线信息正确，新生因台阶顾虑而侧头倾听", focus="T")
     emit(s, "listen_and_react", "T07", "倾听路线说明", focus=point or (m.named[-1] if m.named else None))

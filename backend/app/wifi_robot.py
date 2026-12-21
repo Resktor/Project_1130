@@ -1,4 +1,5 @@
 """Authenticated classroom transport. Never retry a sent movement over another link."""
+from contextlib import contextmanager
 import http.client
 import os
 import re
@@ -65,7 +66,8 @@ def pairing():
     return str(ipaddress.IPv4Address(os.getenv("WUKONG_HOST") or url.hostname)), pin.lower(), token
 
 
-def exchange(path, body=None):
+@contextmanager
+def paired_connection(path,timeout):
     host, pin, token = pairing()
     # The device uses a self-signed certificate. Check the exact paired DER
     # fingerprint on this socket before sending even the authorization header.
@@ -79,12 +81,19 @@ def exchange(path, body=None):
         cert = conn.sock.getpeercert(binary_form=True)
         if not hmac.compare_digest(hashlib.sha256(cert).hexdigest(), pin):
             raise HTTPException(502, "证书与配对记录不符")
-        conn.sock.settimeout(45 if body else 4)
+        conn.sock.settimeout(timeout)
         headers = {"Authorization": "Bearer " + token}
-        if path in {"/frame", "/operator-stand", "/operator-recover", "/help-answer"}:
+        if path in {"/frame", "/operator-stand", "/operator-recover", "/help-answer", "/lesson-mic"}:
             headers["X-Writing-Camera"] = camera_key(pin)
             if path == "/frame":
                 conn.sock.settimeout(6)
+        yield conn, headers
+    finally:
+        conn.close()
+
+
+def exchange(path, body=None):
+    with paired_connection(path,45 if body else 4) as (conn,headers):
         if isinstance(body, dict):
             body = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
@@ -107,5 +116,3 @@ def exchange(path, body=None):
         if not isinstance(data, dict):
             raise ValueError()
         return data
-    finally:
-        conn.close()

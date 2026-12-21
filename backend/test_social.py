@@ -76,7 +76,7 @@ class Writing(unittest.TestCase):
             if path == "/play-audio" or (path == "/command" and body.get("expressionId")):
                 (voice if path == "/play-audio" else face).set()
                 self.assertTrue(arm.wait(2))
-            if path == "/command" and body.get("gesture") == "both_cheer":
+            if path == "/command" and body.get("gesture") == "praise":
                 self.assertTrue(voice.wait(1) and face.wait(1))
                 arm.set()
             return original(path, body)
@@ -84,7 +84,7 @@ class Writing(unittest.TestCase):
             self.assertEqual(self.teach("pass_identify").json()["state"], "completed")
             self.assertTrue(arm.is_set())
 
-    def test_bilateral_feedback_requires_live_pose_and_three_receipts(self):
+    def test_single_arm_feedback_requires_live_pose_and_three_receipts(self):
         pose = dict(self.reset_pose(), boundedPraise=True, officialOkV6=True,
                     lessonFacesV1=True, lessonHeadV1=True, lessonArmsV2=True, cachedAngles=False)
         pose["angles"].update({"1":150,"2":120,"3":90,"4":119,"14":117})
@@ -95,8 +95,8 @@ class Writing(unittest.TestCase):
             for cue,event,gesture,face in [
                 ("pass_point","revised","left_invite","clever"),
                 ("pass_explain","first","left_invite","curious"),
-                ("pass_identify","first","both_cheer","cool"),
-                ("pass_solo","breakthrough","both_cheer","surprise"),
+                ("pass_identify","first","arm_praise","cool"),
+                ("pass_solo","breakthrough","arm_praise","surprise"),
                 ("pass_revise","first","left_invite","proofread"),
             ]:
                 self.sent.clear()
@@ -104,7 +104,7 @@ class Writing(unittest.TestCase):
                     headers={"X-Writing-Feedback":event}).json()
                 self.assertEqual(result["state"], "completed", result)
                 self.assertEqual(result["motions"], [gesture])
-                self.assertCountEqual(self.sent, [gesture, social.EXPRESSIONS[face], "audio"])
+                self.assertCountEqual(self.sent, [social.ACTIONS[gesture], social.EXPRESSIONS[face], "audio"])
             for flag in ("lessonArmsV2", "cachedAngles"):
                 with patch.dict(pose, {flag:not pose[flag]}):
                     self.assertFalse(social.accent_ready(pose))

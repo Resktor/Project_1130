@@ -29,6 +29,8 @@ const real = wifi || process.env.WUKONG_USB_TEST === "1";
       await page.route("**/api/social/robot/connect**", (r) =>
         r.fulfill({ json: { transport: "fixture" } }),
       );
+      await page.route("**/api/social/robot/teach-**", r =>
+        r.fulfill({json:{state:"completed",finished:["headphones"]}}));
       await page.route(frame, (r) => r.fulfill({ status: 503 }));
     }
     await page.route("**/api/social/guidance",r=>r.fulfill({json:{
@@ -53,6 +55,9 @@ const real = wifi || process.env.WUKONG_USB_TEST === "1";
     const waitForReview = async () => {
       await advance(4100);
       await page.locator(".draftAssessment").waitFor();
+      // The vision timer defers while feedback is playing. Let the real network
+      // response settle before advancing the fake clock past that boundary.
+      if (!real) await page.getByRole("button", {name:"断开悟空", disabled:false}).waitFor();
     };
     await waitForReview();
     await advance(15000);

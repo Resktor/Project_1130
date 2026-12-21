@@ -1,0 +1,64 @@
+--- a/sdk_demo/src/main/java/com/ubtrobot/mini/sdkdemo/StudyLanServer.kt
++++ b/sdk_demo/src/main/java/com/ubtrobot/mini/sdkdemo/StudyLanServer.kt
+@@ -169,3 +169,3 @@
+                 }
+-                if (request[1] in setOf("/frame", "/operator-stand", "/operator-recover", "/help-answer") && (camera.length != 64 ||
++                if (request[1] in setOf("/frame", "/operator-stand", "/operator-recover", "/help-answer", "/lesson-mic") && (camera.length != 64 ||
+                         !MessageDigest.isEqual(camera.toByteArray(), cameraKey.readText().toByteArray()))) {
+@@ -186,2 +186,7 @@
+     private fun dispatch(socket: SSLSocket, input: InputStream, method: String, path: String, length: Int) {
++        // A paired teacher explicitly opens one bounded, non-cacheable speech turn.
++        if (method == "POST" && path == "/lesson-mic" && length == 0) {
++            streamLessonMic(socket)
++            return
++        }
+         val contentType: String?
+@@ -234,3 +239,3 @@
+                     command.optString("action") == "classroom_arm" &&
+-                        command.optString("gesture") in setOf("hello", "invite", "praise", "ok_home", "left_invite", "both_cheer") ->
++                        command.optString("gesture") in setOf("hello", "invite", "praise", "ok_home", "left_invite") ->
+                         JSONObject().put("action","classroom_arm").put("gesture",command.optString("gesture"))
+@@ -301,2 +306,35 @@
+
++    private fun streamLessonMic(socket: SSLSocket) {
++        // No arbitrary proxying. The local recorder owns permission checks and microphoneLock.
++        val local = URL("http://127.0.0.1:8765/audio-stream").openConnection() as HttpURLConnection
++        local.instanceFollowRedirects = false
++        local.useCaches = false
++        local.connectTimeout = 2000
++        local.readTimeout = 3000
++        try {
++            if (local.responseCode != 200 || local.contentType != "application/octet-stream") {
++                respond(socket, 503, "{}".toByteArray())
++                return
++            }
++            val until = android.os.SystemClock.elapsedRealtime() + 35000L
++            val out = socket.outputStream
++            local.inputStream.use { pcm ->
++                out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
++                    "X-Audio-Format: pcm16le-16000-mono\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")
++                    .toByteArray(Charsets.US_ASCII))
++                val buffer = ByteArray(3200)
++                var remaining = 35 * 32000
++                while (enabled && !socket.isClosed && remaining > 0 && android.os.SystemClock.elapsedRealtime() < until) {
++                    val n = pcm.read(buffer, 0, minOf(buffer.size, remaining))
++                    if (n <= 0) break
++                    out.write(buffer, 0, n)
++                    out.flush()
++                    remaining -= n
++                }
++            }
++        } finally {
++            local.disconnect()
++        }
++    }
++
+     private fun readLine(input: InputStream): String? {
+--- a/sdk_demo/src/main/java/com/ubtrobot/mini/sdkdemo/ClassroomArm.kt
++++ b/sdk_demo/src/main/java/com/ubtrobot/mini/sdkdemo/ClassroomArm.kt
+@@ -337,3 +337,4 @@
+         if (name == "ok_home") return okAndReturn()
+-        if (name == "left_invite" || name == "both_cheer") return classroomAccent(name)
++        check(name != "both_cheer") { "gesture disabled after fall" }
++        if (name == "left_invite") return classroomAccent(name)
+         // Fixed profiles keep the travel and hold time bounded on the robot.
