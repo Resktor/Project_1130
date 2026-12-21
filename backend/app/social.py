@@ -143,7 +143,7 @@ def suggestion(d: Draft) -> str:
 
 
 # Only observable interaction events warrant a physical gesture.
-ACTIONS = {"left_invite":"left_invite", "both_cheer":"both_cheer", "ok_sign": "ok_home", "arm_hello": "hello", "arm_praise": "praise", "arm_invite": "invite"}
+ACTIONS = {"left_invite":"left_invite", "ok_sign": "ok_home", "arm_hello": "hello", "arm_praise": "praise", "arm_invite": "invite"}
 HEAD = {"nod": "011", "tilt": "038", "soft_nod":"speakingAct2", "listen_tilt":"speakingAct3", "shake":"037"}
 LESSON_GESTURES = {"invite_example": "action_014",
                    "wow": "action_004", "goodbye": "action_016"}
@@ -365,7 +365,7 @@ def lesson_response(prompt, event, pose, profile, transport):
             return ["nod", "grin"]
         if profile == "shoulder" and accent_ready(pose):
             if prompt == "pass_identify" or (prompt == "pass_solo" and event == "breakthrough"):
-                return ["both_cheer", "cool" if event == "first" else "surprise"]
+                return ["arm_praise", "cool" if event == "first" else "surprise"]
             if prompt == "pass_solo" and event == "revised":
                 return ["arm_praise", "energized"]
             if prompt == "pass_explain":
@@ -665,6 +665,9 @@ def verified_sdk_arm(transport, body, before):
 
 
 def execute(cue, transport, volume=100, speech=None, *, profile=None):
+    # Quarantined after a fall during the return phase. Includes stale clients.
+    if cue == "both_cheer":
+        raise HTTPException(409, "双臂庆祝已停用，未发送动作")
     if cue in LESSON_GESTURES and profile not in {"sdk", "shoulder"}:
         raise HTTPException(409, "新手势需要先检查站姿")
     if profile == "sdk":
@@ -674,7 +677,7 @@ def execute(cue, transport, volume=100, speech=None, *, profile=None):
         raise HTTPException(502, "未识别到悟空")
     if cue == "connect":
         return {"state": "connected"}
-    if cue in {"left_invite","both_cheer"} and (profile != "shoulder" or not accent_ready(transport("/classroom-pose"))):
+    if cue == "left_invite" and (profile != "shoulder" or not accent_ready(transport("/classroom-pose"))):
         raise HTTPException(409, "双臂起始位置尚未确认")
     if cue in ACTIONS:
         path = "/command"

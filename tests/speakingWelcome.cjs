@@ -5,7 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 
 const output = process.env.WELCOME_SCREENSHOTS;
-const url = 'http://127.0.0.1:5173/';
+const url = (process.env.LESSON_URL || 'http://127.0.0.1:5173') + '/';
 const unit = 'unit-speaking-welcome';
 
 async function run(browser) {
@@ -186,7 +186,9 @@ async function run(browser) {
     await click(branch === '不确定' ? branch : '指' + branch);
     await line("I'd take this one.");
     await p.getByText(/举手申请话轮/).first().waitFor();
+    await p.getByTestId('speaking-reaction').filter({hasText:'思考 · 抬手邀请'}).waitFor();
     await click('让轮');
+    await p.getByTestId('speaking-reaction').filter({hasText:'侧头倾听'}).waitFor();
     await p.locator('blockquote').filter({ hasText: name }).waitFor();
     console.log('POINTING BRANCH:', branch, '->', await p.locator('blockquote').innerText());
   }

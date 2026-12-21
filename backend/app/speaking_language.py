@@ -24,6 +24,7 @@ class Meaning(BaseModel):
     confirm: bool = False
     correct: bool = False
     deictic: bool = False
+    uncertainComparison: bool = False
     listeningRequest: ListeningRequest | None = None
     listeningTarget: str | None = None
     recommend: Route | None = None
@@ -116,7 +117,7 @@ def detect_listening_request(raw: str) -> tuple[ListeningRequest | None, str | N
     # Partial / targeted repeat of key listening details (checked before term_match
     # so "What is your destination?" maps to repeat_part/destination, not explain_term)
     if re.search(
-        r"\b(?:where did you say|where do you want to go|where are you going|where would you like to go|what(?:'s| is) your destination|which building|where to)\b",
+        r"\b(?:where (?:you(?:'re| are)|are you) (?:going|headed|heading)|where did you say|where do you want to go|where are you going|where would you like to go|what(?:'s| is) your destination|which building|where to)\b",
         text,
     ):
         return "repeat_part", "destination"
@@ -168,7 +169,7 @@ def detect_listening_request(raw: str) -> tuple[ListeningRequest | None, str | N
 
     # Slow-down request (e.g., "Could you speak more slowly?", "Slower, please.")
     if re.search(
-        r"\b(?:(?:speak|talk|say\s+(?:that|it)|read)\s+(?:a bit\s+|a little\s+)?(?:more\s+slowly|slowly|slower)|slow down|(?:you(?:'re| are)?|that(?:'s| is| was))\s+(?:speaking\s+)?too fast)\b|^(?:a bit\s+|a little\s+)?(?:more\s+slowly|slowly|slower)(?:,?\s*please)?[?.! ]*$",
+        r"\b(?:(?:speak|talk|say\s+(?:that|it)|read)\s+(?:a bit\s+|a little\s+)?(?:more\s+slowly|slowly|slower)|slow down|(?:you(?:'re| are)?|that(?:'s| is| was))\s+(?:(?:speaking|talking|reading)\s+)?too fast)\b|^(?:a bit\s+|a little\s+)?(?:more\s+slowly|slowly|slower)(?:,?\s*please)?[?.! ]*$",
         text,
     ):
         return "repeat_slow", None
@@ -259,6 +260,10 @@ def rules(raw, state):
         routes = mentions(suggestion[1])
         if routes:
             m.recommend = routes[0]
+    if not suggestion and re.search(r"\b(?:is|would be) my (?:pick|choice|recommendation)\b", text):
+        named = set(mentions(text))
+        if len(named) == 1:
+            m.recommend = named.pop()
     last = state.get("lastSubject")
     text = re.sub(
         r" and (?=(?:the )?(?:glass|market|library|left|right|middle)[^.,;]*\b(?:is|has|takes|goes)\b)",
@@ -291,8 +296,17 @@ def rules(raw, state):
                     part,
                 )
             )
+            if re.search(r"\b(?:not|isn't|aren't|wasn't|weren't) (?:step free|stair[- ]free|accessible)\b", part):
+                free = False
+            if re.search(r"\b(?:does not|do not|doesn't|don't) have (?:any )?(?:steps?|stairs?)\b", part):
+                free = True
             for route in keys if both else [k]:
                 m.stairs[route] = not free
+        # Negating a comparison can also mean a tie. Ask instead of guessing
+        # the opposite direction or awarding credit for the positive claim.
+        if re.search(r"\b(?:not|isn't|aren't|no) (?:any )?(?:faster|slower|quicker|shorter|longer|farther|further)\b", part):
+            m.uncertainComparison = True
+            continue
         clock = re.search(r"\b(\d+):(\d\d)|(\d+) min(?:ute)?s?(?: (?:and )?(\d+))?", part)
         if clock:
             a, b, c, d = clock.groups()
@@ -302,6 +316,9 @@ def rules(raw, state):
         other = {"R": "H", "H": "R"}.get(k)
         fast = re.search(r"\b(faster|quicker|saves?|sooner|less time|speedier)\b", part)
         slow = re.search(r"\b(slower|more time|longer to get)\b", part)
+        if secs and not clock:
+            fast = fast or re.search(r"\bseconds? less\b", part)
+            slow = slow or re.search(r"\bseconds? more\b", part)
         if fast or slow or (secs and not clock):
             if fast or slow:
                 m.faster = k if fast else other
@@ -311,6 +328,8 @@ def rules(raw, state):
             r"\b(longer(?! to get)|further|farther|more (?:walking|distance)|more$)\b", part
         )
         shorter = re.search(r"\b(shorter|closer|less walking|less$)\b", part)
+        if secs and not meters and re.search(r"seconds? (?:more|less|longer)$", part):
+            longer = shorter = None
         if longer or shorter:
             m.farther = k if longer else other
         if meters:

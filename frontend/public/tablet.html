@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-  <meta charset="utf-8" /><title>悟空伴写 · 平板模拟</title>
+  <meta charset="utf-8" /><title>悟空英语课堂 · 平板模拟</title>
   <style>
     * {
       box-sizing: border-box;
@@ -59,10 +59,15 @@
       history.replaceState(null, "", entry);
     }
   </script>
-  <main><iframe title="英语写作课" src="/"></iframe></main>
+  <main><iframe allow="microphone 'self'" title="悟空英语课堂"></iframe></main>
   <script>
     const frame = document.querySelector("iframe"),
       button = document.querySelector("button");
+    const normal = document.querySelector("a");
+    const speaking = entry.searchParams.get("unit") === "unit-speaking-welcome";
+    normal.href = speaking ? "/?unit=unit-speaking-welcome&output=robot" : "/";
+    frame.src = normal.href;
+    normal.onclick = () => { normal.href = frame.contentWindow.location.href; };
     let landscape = true;
     function resize() {
       const w = landscape ? 1024 : 768,

@@ -62,6 +62,68 @@ class WelcomeTests(unittest.TestCase):
     def say(self, text, **kw):
         self.send("asr_final", text=text, speechId=kw.pop("speechId", uuid4().hex), **kw)
 
+    def dispatch(self):
+        return self.client.post(
+            self.path.replace("/input", "/robot"),
+            headers={"Origin": "http://127.0.0.1:5173", "X-Classroom": "speaking"},
+            json=dict(studentId=self.student, version=self.s["sessionVersion"], directiveId=self.d["directiveId"]),
+        )
+
+    def test_negated_routes_are_not_positive_evidence(self):
+        self.ready()
+        self.say("Glass Hall isn't step-free.")
+        self.assertTrue(self.s["expressedFacts"]["H.stairs"]["value"])
+        self.assertFalse(self.s["expressedFacts"]["H.stairs"]["correct"])
+        self.assertEqual(self.s["pendingClarification"], "verify")
+        self.start()
+        self.ready()
+        self.say("Market Ramp isn't any shorter than Glass Hall.")
+        self.assertNotIn("farther", self.s["expressedFacts"])
+        self.assertEqual(self.d["intent"], "ask_clarification")
+        self.assertIsNone(self.s["chosenRoute"])
+
+    def test_device_claim_and_duplicate(self):
+        self.send("ready")
+        def play(d):
+            state = self.client.get(self.path[:-6], params={"studentId":self.student}).json()
+            self.assertEqual(state["currentDirective"]["status"], "running")
+            self.assertEqual(self.client.post(self.path, json=dict(
+                studentId=self.student, version=state["sessionVersion"], type="receipt",
+                directiveId=d["directiveId"], status="completed")).status_code, 409)
+            return {"voice":"completed", "directiveId": d["directiveId"]}
+        with patch("app.speaking_robot.perform", side_effect=play) as perform:
+            result = self.dispatch()
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(self.dispatch().status_code, 409)
+            perform.assert_called_once()
+        self.assertEqual(result.json()["needsShown"], 1)
+        self.assertEqual(result.json()["dialogue"][0]["id"], self.d["directiveId"])
+
+    def test_device_failure_keeps_turn(self):
+        self.send("ready")
+        old = self.d["directiveId"]
+        with patch("app.speaking_robot.perform", return_value={"error": "unconfirmed"}):
+            self.s = self.dispatch().json()
+        self.assertEqual(self.s["needsShown"], 0)
+        self.assertFalse(self.s["dialogue"])
+        self.assertEqual(self.d["status"], "failed")
+        self.ack("retry")
+        self.assertNotEqual(self.d["directiveId"], old)
+
+    def test_device_silent_request_never_moves(self):
+        self.ready()
+        self.say("I'd take this one.")
+        calls = []
+        def bridge(path, body=None):
+            calls.append((path, body))
+            return {"service":"wukong-agent", "ok":True, "actionPlaying":False, "result":"completed"}
+        with patch("app.usb_robot.selected", return_value=None), patch("app.wifi_robot.exchange", side_effect=bridge):
+            self.s = self.dispatch().json()
+        self.assertEqual(self.d["device"]["voice"], "silent")
+        self.assertEqual([x[0] for x in calls], ["/health", "/status", "/command"])
+        self.assertEqual(calls[-1][1]["action"], "none")
+        self.assertEqual(self.s["floorOwner"], "student")
+
     def test_full_and_independent_choice(self):
         for scenario, route in [("A", "R"), ("B", "H")]:
             self.start(scenario)

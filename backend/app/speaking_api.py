@@ -1,14 +1,15 @@
 """Single writer for simulated inputs and matching public perception events."""
 
+import asyncio
 import json
 from contextlib import closing
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from . import db
+from . import db, speaking_mic, speaking_robot, speaking_workshop, speaking_agent
 from . import speaking_dialogue as policy
 from .schemas import LlmOverride
 from .speaking_language import Route
@@ -20,6 +21,9 @@ class Create(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     studentId: str = Field(min_length=1, max_length=100)
     scenarioId: str | None = None
+    agent: Literal["deepseek"] | None = "deepseek"
+    demo: bool = False
+    lesson: Literal["quick","workshop"] = "quick"
 
 
 class Input(BaseModel):
@@ -28,6 +32,7 @@ class Input(BaseModel):
     version: int = Field(ge=0)
     type: Literal[
         "ready",
+        "offer_help", "accept_help", "dismiss_help",
         "point",
         "pause",
         "speech_start",
@@ -39,6 +44,7 @@ class Input(BaseModel):
         "behavior_start",
         "behavior_end",
     ]
+    trigger: Literal["idle", "edits", "map", "retry", "hands"] | None = None
     text: str = Field(default="", max_length=2000)
     speechId: str | int | None = None
     confidence: float = Field(default=1, ge=0, le=1)
@@ -50,6 +56,9 @@ class Input(BaseModel):
 
     @model_validator(mode="after")
     def validate_event(self):
+        if self.type in ("offer_help", "dismiss_help", "accept_help"):
+            if self.text or self.continuing or (self.type == "offer_help") != bool(self.trigger):
+                raise ValueError("Only a trigger name is expected with a help offer")
         if self.type == "receipt" and not (self.directiveId and self.status):
             raise ValueError("Missing directive or receipt status")
         if self.type == "asr_final" and (self.speechId in (None, "") or not self.text):
@@ -108,13 +117,26 @@ def simulated_history(studentId: str):
 def create(req: Create):
     if req.scenarioId is not None and req.scenarioId not in policy.KB["scenarios"]:
         raise HTTPException(422, "未知情境")
-    s = policy.new_session(req.studentId, req.scenarioId, history(req.studentId, "simulated"))
+    prior = history(req.studentId, "simulated")
+    s = policy.new_session(req.studentId, req.scenarioId, prior)
+    if req.lesson == "workshop":
+        if req.agent and prior:
+            s["previousPractice"] = {key: value["performance"] for key,value in prior[0]["learningEvidence"].items()}
+        s["workshop"] = dict(answers=[], repairs=0, attempted=False, attempts=0, memory=[],
+                             extensions=[], practice=[], agent=req.agent, demo=req.demo)
+        s["plan"] = ["约十分钟，五个情境，每段四次回应", "根据偏好选择路线，交换角色后独立改道"]
     with closing(db.get_connection()) as conn, conn:
         conn.execute(
             "INSERT INTO speaking_sessions VALUES(?,?,?,?,?,?,NULL)",
             (s["sessionId"], req.studentId, policy.UNIT, s["source"], 0, json.dumps(s)),
         )
     return s
+
+
+@router.post("/agent/check")
+async def check_agent(request: Request, config: LlmOverride):
+    check_origin(request)
+    return await speaking_agent.check(config)
 
 
 @router.get("/map")
@@ -135,6 +157,9 @@ async def reduce(s, e):
     if s["phase"] == "align":
         if e.type != "ready":
             return False
+        if "workshop" in s:
+            speaking_workshop.prompt(s, policy.emit)
+            return True
         s["phase"] = "role_open"
         destination = policy.NAMES[policy.KB["destination"]]
         policy.emit(
@@ -147,8 +172,24 @@ async def reduce(s, e):
         return True
     if e.type == "ready":
         return False
+    w = s.get("workshop")
+    if e.type in ("offer_help", "accept_help", "dismiss_help"):
+        if (not w or not w.get("agent") or s["floorOwner"] != "student" or s.get("speaking")
+                or s["currentDirective"]["status"] != "completed"):
+            raise HTTPException(409, "请先等当前话轮完成。")
+        if e.type == "offer_help":
+            return speaking_workshop.offer_help(s, e.trigger, policy.emit)
+        if not w.get("offer"):
+            raise HTTPException(409, "已处理本次提醒。")
+        if e.type == "accept_help":
+            await speaking_agent.respond(s, e)
+        w.pop("offer", None)
+        return True
+    if w and e.type in ("point", "asr_final", "speech_start"):
+        w.pop("offer", None)
     if e.type == "point":
         s["activePointing"] = e.pointing if e.confidence >= 0.75 else None
+        speaking_workshop.map_feedback(s)
         return True
     if e.type in ("gaze_change", "behavior_start", "behavior_end"):
         s["observation"] = e.type + " " + e.text
@@ -179,7 +220,12 @@ async def reduce(s, e):
             else:
                 policy.clarify(s, "repeat")
         else:
-            await policy.student_turn(s, e)
+            if s.get("workshop",{}).get("agent"):
+                await speaking_agent.respond(s, e)
+            elif "workshop" in s:
+                speaking_workshop.respond(s, e, policy.emit, policy.sample)
+            else:
+                await policy.student_turn(s, e)
     return True
 
 
@@ -215,11 +261,97 @@ async def apply(s, event):
 
 
 @router.post("/sessions/{sid}/input")
-async def simulate(sid: str, event: Input):
+async def simulate(sid: str, event: Input, request: Request):
     s = lookup(sid, event.studentId)
+    if event.type in ("offer_help", "dismiss_help", "accept_help") or (event.type == "asr_final" and s.get("workshop",{}).get("agent")):
+        check_origin(request)
     if s["source"] != "simulated":
         raise HTTPException(403, "不能向正式会话注入模拟输入")
+    d = s["currentDirective"]
+    if event.type == "receipt" and d.get("device") and d["status"] in ("sent", "running"):
+        raise HTTPException(409, "正在等待悟空回执")
     return await apply(s, event)
+
+
+class Dispatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    studentId: str
+    version: int = Field(ge=0)
+    directiveId: str
+    motionConfirmed: bool = False
+    onlineVoice: bool = True
+
+
+def check_origin(request):
+    origins = {f"http://{host}:{port}" for host in ("127.0.0.1", "localhost") for port in (5173, 8000)}
+    if request.headers.get("origin") not in origins or request.headers.get("x-classroom") != "speaking":
+        raise HTTPException(403, "请从本机口语课堂发起")
+
+
+class Listen(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    studentId: str
+    version: int = Field(ge=0)
+
+
+@router.post("/sessions/{sid}/microphone")
+def listen(sid: str, req: Listen, request: Request):
+    check_origin(request)
+
+    def current():
+        s = lookup(sid, req.studentId)
+        lesson = s.get("workshop") or {}
+        return (s["sessionVersion"] == req.version and lesson.get("agent") == "deepseek"
+                and s["phase"] not in ("done","align") and not s.get("completed")
+                and s["floorOwner"] == "student" and s["currentDirective"]["status"] == "completed"
+                and (not lesson.get("pointRequired") or s.get("activePointing") or lesson.get("offer")))
+
+    return speaking_mic.microphone(current)
+
+
+@router.post("/sessions/{sid}/robot")
+async def execute(sid: str, req: Dispatch, request: Request):
+    check_origin(request)
+    s = lookup(sid, req.studentId)
+    d = s["currentDirective"]
+    if (s["sessionVersion"] != req.version or d["directiveId"] != req.directiveId
+            or d["status"] != "generated" or s["phase"] in ("align", "done")):
+        raise HTTPException(409, "仅执行当前未发送的指令")
+
+    if d["allowSpeech"] and not req.onlineVoice:
+        raise HTTPException(409, "悟空外放已改为 Ava 在线合成，请刷新课堂后重试。")
+
+    async def acknowledge(state, status):
+        return await apply(state, Input(studentId=req.studentId, version=state["sessionVersion"],
+                                        type="receipt", directiveId=req.directiveId, status=status))
+
+    # The versioned write claims this ID before any I/O. Only the server owns terminal receipts.
+    if d["allowSpeech"]:
+        d["speechRate"] = min(0.90, d["speechRate"])
+    d["motionConfirmed"] = req.motionConfirmed and not any(
+        item.get("device", {}).get("motion") == "paused" for item in s["trace"]
+    ) and not d["reason"].startswith("重新尝试")
+    d["device"] = {"directiveId": req.directiveId}
+    await acknowledge(s, "sent")
+    await acknowledge(s, "running")
+    if d["allowSpeech"] and s.get("workshop", {}).get("agent") == "deepseek" and d["intent"] != "workshop_finish":
+        # Never attach speculative text to the transcript or authorize an action.
+        d = {**d, "upcomingLine": speaking_workshop.upcoming_line(s)}
+    result = await asyncio.to_thread(speaking_robot.perform, d)
+    # Perception can update the session while the speaker is active. Reconcile only
+    # the receipt, never resend audio or overwrite a newer student turn.
+    for _ in range(3):
+        current = lookup(sid, req.studentId)
+        active = current["currentDirective"]
+        if active["directiveId"] != req.directiveId or active["status"] != "running":
+            return current
+        active["device"] = result
+        try:
+            return await acknowledge(current, "failed" if result.get("error") else "completed")
+        except HTTPException as exc:
+            if exc.status_code != 409:
+                raise
+    raise HTTPException(409, "请刷新核对回执，未重复播报")
 
 
 async def perception(sid, student, req):
@@ -241,6 +373,9 @@ async def perception(sid, student, req):
         "behavior_start",
         "behavior_end",
     ):
+        return
+    # Public perception has no user-supplied model configuration or browser consent.
+    if s.get("workshop",{}).get("agent") and req.type == "asr_final":
         return
     data = req.data
     if data.get("speaker", "student") != "student":

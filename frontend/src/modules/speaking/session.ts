@@ -33,6 +33,12 @@ export interface Directive {
   reason: string;
   expectedNext: string[];
   status: Receipt;
+  expression: string;
+  feedback?: {kind: string; note: string};
+  agent?: {model?: string; action: string; ms?: number; goal?: string};
+  gesture: 'arm_hello' | 'nod' | 'tilt' | 'arm_invite' | 'arm_praise' | 'left_invite' | 'both_cheer' | 'shake' | 'rest';
+  device?: { voiceSource?: string; synthesisMs?: number; preparedOnline?: boolean; synthesisWaitMs?: number; voiceStartMs?: number; faceStartMs?: number; motionStartMs?: number;
+    bodyMaxDelta?: number; shoulders?: Record<string, {home:number;peak:number;returned:number}>; shoulderDegrees?: {home:number; peak:number; returned:number}; motion?: string; motionIssue?: string; directiveId: string; transport?: string; voice?: string; face?: string; expression?: string; error?: string };
   missing: string[];
   phase: string;
 }
@@ -54,6 +60,15 @@ export interface RecordSummary {
 }
 
 export interface Session extends RecordSummary {
+  speaking?: boolean;
+  workshop?: {
+    offer?: {note:string; trigger:string}; offeredFor?: string; attempts?: number;
+    demo?: boolean; example?: string; agent?: 'deepseek'; bonus?: string; memory?: string[];
+    practice?: {task:string; text:string; note:string}[];
+    title: string; index: number; total: number; scene: number; minutes: number; goal: string;
+    line: string; key: string; mapNote?: {match: boolean; note:string}; pointRequired: boolean; closed?: Route;
+    repairs: number; assistance?: string; answers: {goal: string; text: string; assisted: boolean; revised?: boolean; note?: string}[];
+  };
   studentId: string;
   sessionVersion: number;
   phase: string;
@@ -80,7 +95,8 @@ export interface Session extends RecordSummary {
 }
 
 type EventInput = {
-  type: 'ready' | 'point' | 'speech_start' | 'pause' | 'asr_final' | 'receipt';
+  trigger?: import('./observation').Trigger;
+  type: 'offer_help' | 'accept_help' | 'dismiss_help' | 'ready' | 'point' | 'speech_start' | 'pause' | 'asr_final' | 'receipt';
   pointing?: Route | null;
   status?: Receipt | 'retry';
   directiveId?: string;
@@ -149,9 +165,13 @@ async function api<T>(path: string, signal: AbortSignal, body?: unknown): Promis
   const response = await fetch('/api/speaking/' + path, {
     signal,
     ...(body
-      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Classroom': 'speaking' }, body: JSON.stringify(body) }
       : {}),
   });
+  if (!response.ok && [400,401,402,429,503].includes(response.status)) {
+    const detail = (await response.json().catch(()=>({}))).detail;
+    if (typeof detail==='string' && detail.includes('DeepSeek')) throw new ApiError(response.status,detail);
+  }
   if (!response.ok)
     throw new ApiError(
       response.status,
@@ -167,6 +187,24 @@ function learner() {
   return id;
 }
 
+// Per tab only. Never persist credentials, student replies, audio or permission to move.
+const bookmark = 'speaking.activeWorkshop';
+type Bookmark = { id: string; awaitingVersion?: number };
+
+function remember(value?: Bookmark) {
+  try {
+    if (value) sessionStorage.setItem(bookmark, JSON.stringify(value));
+    else sessionStorage.removeItem(bookmark);
+  } catch { /* Private browsing may disable session storage. */ }
+}
+
+function readBookmark(): Bookmark | undefined {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(bookmark) || 'null');
+    if (typeof value?.id === 'string' && /^spk_[a-zA-Z0-9_-]+$/.test(value.id)) return value;
+  } catch { /* No usable bookmark. */ }
+}
+
 export function useWelcome() {
   const [studentId] = useState(learner);
   const [s, setSession] = useState<Session>();
@@ -178,6 +216,10 @@ export function useWelcome() {
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [audioMode, setAudioModeState] = useState<AudioMode>(() => {
     try {
+      if (new URLSearchParams(location.search).get('output') === 'robot') {
+        sessionStorage.setItem('speaking.audioMode', 'robot');
+        return 'robot';
+      }
       return sessionStorage.getItem('speaking.audioMode') === 'robot' ? 'robot' : 'local';
     } catch {
       return 'local';
@@ -190,6 +232,35 @@ export function useWelcome() {
       return true;
     }
   });
+  const [showScript, setShowScript] = useState(false);
+  const [longLesson, setLongLesson] = useState(() => new URLSearchParams(location.search).get('output') === 'robot');
+  const lessonKey = useRef('');
+  const lessonModel = useRef('deepseek-flash');
+  const [connection,setConnection] = useState('');
+  const [checking,setChecking] = useState(false);
+  const connected = useRef(false);
+  const deepseek = (apiKey:string) => ({apiKey,apiBaseUrl:'https://api.deepseek.com/v1',model:lessonModel.current});
+  async function connect(key='') {
+    setChecking(true);
+    setConnection('');
+    try {
+      const info=await api<{model:string}>('agent/check',controller.current.signal,deepseek(key.trim()));
+      lessonKey.current=key.trim();
+      setConnection('已验证 · '+info.model);
+      lessonModel.current=info.model;
+      connected.current=true;
+      return true;
+    } catch (e) {
+      setConnection((e as Error).message);
+      connected.current=false;
+      return false;
+    } finally {
+      setChecking(false);
+    }
+  }
+  const [restore, setRestore] = useState(() => audioMode === 'robot' ? readBookmark() : undefined);
+  const [unplayed, setUnplayed] = useState('');
+  const [motion, setMotion] = useState(false);
   const [queue, setQueue] = useState<EventInput[] | null>(null);
   const [scenario, select] = useState('');
 
@@ -212,10 +283,18 @@ export function useWelcome() {
   }
 
   function setAudioMode(mode: AudioMode) {
-    if (mode === audioMode) return;
-    cancelActivePlayback();
-    handledDirectiveRef.current = null;
+    if (mode === audioMode || (audioMode === 'robot' && locked.current)) return;
+    const current = latestSessionRef.current;
+    // Finish a line already playing on the computer. The new output starts on the next ID.
+    if (!activePlaybackRef.current) {
+      if (mode === 'robot' && current && ['sent', 'running'].includes(current.currentDirective.status)) {
+        send(receipt(current, 'cancelled'));
+      }
+      cancelActivePlayback();
+      handledDirectiveRef.current = null;
+    }
     setAudioError('');
+    setMotion(false);
     setAudioModeState(mode);
     try {
       sessionStorage.setItem('speaking.audioMode', mode);
@@ -236,6 +315,10 @@ export function useWelcome() {
   }
 
   function reset() {
+    remember();
+    setRestore(undefined);
+    setUnplayed('');
+    setMotion(false);
     cancelActivePlayback();
     controller.current.abort();
     controller.current = new AbortController();
@@ -264,6 +347,49 @@ export function useWelcome() {
       controller.current.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (!restore) return;
+    const c = new AbortController();
+    let timer: number;
+    const started = Date.now();
+    async function recover(saved: Bookmark) {
+      try {
+        const current = await api<Session>('sessions/' + saved.id + query, c.signal);
+        if (c.signal.aborted) return;
+        if (!current.workshop?.agent || current.studentId !== studentId || current.phase === 'align') {
+          remember();
+          setRestore(undefined);
+          return;
+        }
+        const d = current.currentDirective;
+        // Switching windows can abort fetch while the server is still deciding or playing.
+        // Read the original receipt only. Never POST a second answer or robot command.
+        const waiting = d.status === 'running' || d.status === 'sent';
+        if (waiting || (current.sessionVersion === saved.awaitingVersion && Date.now()-started < 22000)) {
+          if (Date.now()-started > 65000) throw new Error('悟空尚未确认完成，请核对设备状态后刷新。');
+          timer = window.setTimeout(() => void recover(saved), 500);
+          return;
+        }
+        if (d.status === 'generated') setUnplayed(d.directiveId);
+        setSession(current);
+        setRestore(undefined);
+      } catch (err) {
+        if (c.signal.aborted) return;
+        if (err instanceof ApiError && err.status === 404) remember();
+        else fail(err as Error);
+        setRestore(undefined);
+      }
+    }
+    void recover(restore);
+    return () => { c.abort(); window.clearTimeout(timer); };
+  }, [restore, query, studentId]);
+
+  useEffect(() => {
+    if (!s?.workshop?.agent || s.phase === 'align') return;
+    if (done || audioMode !== 'robot') remember();
+    else remember({id:s.sessionId});
+  }, [sid, done, audioMode, s?.phase, s?.workshop?.agent]);
 
   useEffect(() => {
     const c = new AbortController();
@@ -297,7 +423,9 @@ export function useWelcome() {
   }, [sid, query, done]);
 
   function withLlmOverride(event: EventInput): EventInput {
-    if (event.type !== 'asr_final' || event.llmOverride !== undefined) return event;
+    if ((event.type !== 'asr_final' && event.type !== 'accept_help') || event.llmOverride !== undefined) return event;
+    const lesson = latestSessionRef.current?.workshop;
+    if (lesson?.agent) return {...event,llmOverride:deepseek(lessonKey.current)};
     if (!isGlobalLlmEnabled()) return event;
     const override = buildLlmOverride(loadLlmConfig());
     return override ? { ...event, llmOverride: override } : event;
@@ -366,8 +494,11 @@ export function useWelcome() {
       if (!signal.aborted && options?.demo !== undefined) {
         setQueue(examples(options.demo, next.scenarioId === 'B'));
       }
+      return true;
     } catch (e) {
+      if (e instanceof ApiError && e.status===401) connected.current=false;
       fail(e as Error);
+      return false;
     } finally {
       if (!signal.aborted) {
         locked.current = false;
@@ -376,9 +507,11 @@ export function useWelcome() {
     }
   }
 
-  function start(config = scenario, demo?: boolean, autoReady = true) {
+  async function start(config = scenario, demo?: boolean, autoReady = true, gestures = false, guided = longLesson, script = showScript) {
+    if (guided && demo === undefined && !connected.current && (checking || !(await connect()))) return;
     reset();
-    void run('sessions', { studentId, scenarioId: config || null }, { demo, autoReady });
+    setMotion(gestures && audioMode === 'robot' && demo === undefined);
+    void run('sessions', { studentId, scenarioId: config || null, demo: guided && demo === undefined && script, agent: guided && demo === undefined ? 'deepseek' : undefined, lesson: guided && demo === undefined ? 'workshop' : 'quick' }, { demo, autoReady });
   }
 
   function send(event: EventInput) {
@@ -389,18 +522,34 @@ export function useWelcome() {
       handledDirectiveRef.current = null;
     }
     const enriched = withLlmOverride(event);
-    void run('sessions/' + cur.sessionId + '/input', {
+    const grading = (event.type === 'asr_final' || event.type === 'accept_help') && cur.workshop?.agent && audioMode === 'robot';
+    if (grading) remember({id:cur.sessionId, awaitingVersion:cur.sessionVersion});
+    const signal = controller.current.signal;
+    return run('sessions/' + cur.sessionId + '/input', {
       studentId,
       version: cur.sessionVersion,
       ...enriched,
+    }).finally(() => {
+      if (grading && !signal.aborted) remember({id:cur.sessionId});
     });
   }
+
+  // One versioned request per device directive. Even silent turns wait for the face response.
+  useEffect(() => {
+    if (!s || done || busy || audioMode !== 'robot' || s.phase === 'align') return;
+    const d = s.currentDirective;
+    if (d.status !== 'generated' || d.directiveId === unplayed || handledDirectiveRef.current === d.directiveId) return;
+    handledDirectiveRef.current = d.directiveId;
+    void run('sessions/' + s.sessionId + '/robot', {
+      studentId, version: s.sessionVersion, directiveId: d.directiveId, motionConfirmed: motion, onlineVoice: true,
+    });
+  }, [s, done, busy, audioMode, motion, unplayed]);
 
   // Real audio-driven receipt pipeline for local trial mode (no fake 1600ms speech timer).
   // Supports resuming an unfinished sent/running directive after mode switching and handles 409 conflicts.
   useEffect(() => {
     if (!s || done || busy) return;
-    if (audioMode !== 'local' || !autoReceipt) return;
+    if (audioMode !== 'local' || !autoReceipt || s.currentDirective.device) return;
     const d = s.currentDirective;
     if (!d.allowSpeech || !d.utteranceEn) return;
     if (!['generated', 'sent', 'running'].includes(d.status)) return;
@@ -498,7 +647,7 @@ export function useWelcome() {
   // Replay current spoken line (or retry failed/stalled directive) in local trial mode.
   function replayAudio() {
     const cur = latestSessionRef.current;
-    if (!cur || audioMode !== 'local') return;
+    if (!cur || busy) return;
     const d = cur.currentDirective;
     if (d.status === 'failed' || d.status === 'cancelled') {
       handledDirectiveRef.current = null;
@@ -506,6 +655,7 @@ export function useWelcome() {
       send(receipt(cur, 'retry'));
       return;
     }
+    if (audioMode === 'robot') return;
     if (autoReceipt && d.allowSpeech && ['generated', 'sent', 'running'].includes(d.status) && !audioPlaying) {
       cancelActivePlayback();
       handledDirectiveRef.current = null;
@@ -540,7 +690,7 @@ export function useWelcome() {
     }
 
     // In local + autoReceipt mode, real audio playback handles all speech directives.
-    if (audioMode === 'local' && autoReceipt && d.allowSpeech && d.status !== 'completed') {
+    if ((audioMode === 'robot' || (autoReceipt && d.allowSpeech)) && d.status !== 'completed') {
       return;
     }
 
@@ -575,8 +725,8 @@ export function useWelcome() {
     history,
     busy,
     error,
-    audioError,
-    audioPlaying,
+    audioError: audioError || s?.currentDirective.device?.error || '',
+    audioPlaying: audioPlaying || (audioMode === 'robot' && busy && !!s?.currentDirective.allowSpeech),
     audioMode,
     setAudioMode,
     autoReceipt,
@@ -587,6 +737,12 @@ export function useWelcome() {
     start,
     send,
     reset,
+    longLesson, setLongLesson, showScript, setShowScript, motion, checking, connect, connection,
+    restoring: !!restore,
+    unplayed: audioMode === 'robot' && s?.currentDirective.status === 'generated' && unplayed === s.currentDirective.directiveId,
+    continueSpeech: () => setUnplayed(''),
+    pauseMotion: () => setMotion(false),
+    motionIssue: s?.trace.find(d => d.device?.motionIssue)?.device?.motionIssue,
     playing: !!queue,
     stop: () => {
       cancelActivePlayback();

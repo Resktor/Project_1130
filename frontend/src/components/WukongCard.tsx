@@ -63,10 +63,14 @@ const MODE_OPTIONS: Array<{
   },
 ];
 
-function WukongDigitalMirrorSvg({
+export function WukongDigitalMirrorSvg({
+  face,
+  gesture,
   expression,
   capabilities,
 }: {
+  face?: string;
+  gesture?: string;
   expression: RobotExpression;
   capabilities: RobotCapabilitiesState;
 }) {
@@ -115,7 +119,13 @@ function WukongDigitalMirrorSvg({
       )}
 
       {/* Right Arm Indicator (raised hand inviting student to speak) */}
-      {invitingSpeak && (
+      {(gesture === 'both_cheer' || gesture === 'left_invite') && (
+        <g className="lesson-left-arm">
+          <path d="M23 56 L8 29" stroke="#10b981" strokeWidth="7" strokeLinecap="round" />
+          <circle cx="8" cy="27" r="5" fill="#34d399" />
+        </g>
+      )}
+      {invitingSpeak && gesture !== 'left_invite' && (
         <g>
           <path
             d="M162 56 L176 34"
@@ -157,7 +167,22 @@ function WukongDigitalMirrorSvg({
           fill={capabilities.camera.active ? '#f59e0b' : '#334155'}
         />
 
-        {isSilent ? (
+        {face === 'heart' ? (
+          <g fill="#ff879d">{[66,118].map(x => <path key={x} transform={`translate(${x},46)`}
+            d="M0 13 C-28 -6 -8 -20 0 -8 C8 -20 28 -6 0 13Z"/>)}</g>
+        ) : face === 'surprise' ? (
+          <g fill="none" stroke="#ffbf65" strokeWidth="5"><circle cx="66" cy="46" r="12"/><circle cx="118" cy="46" r="12"/></g>
+        ) : face === 'cool' ? (
+          <path fill="#58d9ff" d="M46 37 H138 L131 54 Q113 66 100 49 L96 43 H88 L84 49 Q70 66 53 54Z"/>
+        ) : face === 'energized' ? (
+          <g fill="#ffd466">{[66,118].map(x => <path key={x} transform={`translate(${x},46)`}
+            d="M0 -16 L5 -5 L16 0 L5 5 L0 16 L-5 5 L-16 0 L-5 -5Z"/>)}</g>
+        ) : face === 'proofread' || face === 'reader_glasses' ? (
+          <g stroke="#78dfff" strokeWidth="3.5" fill="none">
+            <rect x="47" y="33" width="36" height="26" rx="9"/><rect x="101" y="33" width="36" height="26" rx="9"/>
+            <path d="M83 42 Q92 36 101 42"/><path d={face === 'proofread' ? 'M55 46 H74 M108 46 H128' : 'M66 42 V50 M118 42 V50'} strokeLinecap="round" strokeWidth="5"/>
+          </g>
+        ) : isSilent ? (
           <>
             <line
               x1="56"

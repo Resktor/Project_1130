@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { WukongDigitalMirrorSvg } from '../../components/WukongCard';
 import { X } from 'lucide-react';
 import { VirtualWukongProxy } from '../../agent/robotProxy';
 import { WukongMirrorDrawer } from '../../components/WukongMirrorDrawer';
@@ -24,6 +25,7 @@ const phases: Record<string, string> = {
   done: '完成记录',
 };
 const intents: Record<string, string> = {
+  workshop_offer:'主动询问', workshop_prompt:'课堂对话', workshop_repair:'回应提示', workshop_finish:'完成改道',
   standby_ack: '准备接待',
   greet_and_state_need: '问候并说明需求',
   accept_shared_map: '接受看图邀请',
@@ -72,6 +74,28 @@ const labels: Record<string, string> = {
 const waitFor = (d: Session['currentDirective']) =>
   ['failed', 'cancelled'].includes(d.status) ? '重试' : d.expectedNext.map((k) => waits[k]).join(' / ');
 
+const gestures = {arm_hello:'抬手问候', left_invite:'左臂示意', both_cheer:'双臂庆祝', shake:'摇头', nod:'点头', tilt:'侧头倾听', arm_invite:'抬手邀请', arm_praise:'抬手鼓励', rest:'静候'};
+const faces: Record<string, string> = {
+  cool:'自信', energized:'振奋', smile:'微笑', expectant:'期待', grin:'开心', heart:'感谢', clever:'鼓励', curious:'好奇',
+  listening_blink:'倾听', proofread:'核对', reader_glasses:'专注', determined:'坚定', reflect:'回想',
+  thinking:'思考', blink:'眨眼', surprise:'惊讶',
+};
+
+export function Reaction({s}: {s: Session}) {
+  const robot = preview(s);
+  const d = s.currentDirective;
+  const mode = d.device?.motion === 'completed' ? (d.device.shoulderDegrees || d.device.shoulders ? '手臂已回位' : '动作已应答') : d.device?.motion === 'paused' ? '动作暂停' : '镜像';
+  return (
+    <div className="welcome-reaction" data-testid="speaking-reaction" key={d.directiveId}>
+      <div className={'wukong-act-' + robot.action + ' lesson-' + d.gesture}>
+        <WukongDigitalMirrorSvg face={d.expression} gesture={d.gesture} expression={robot.expression} capabilities={robot.capabilities} />
+      </div>
+      <div><b>{robot.capabilities.eye.labelZh} · {gestures[d.gesture]}</b>
+        <small>{mode}{d.device?.face === 'completed' ? ' · 表情已完成' : d.device?.face === 'unconfirmed' ? ' · 表情未确认' : ''}</small></div>
+    </div>
+  );
+}
+
 function preview(s?: Session) {
   const robot = new VirtualWukongProxy().getState();
   if (!s) return robot;
@@ -79,22 +103,27 @@ function preview(s?: Session) {
   const pad = d.attentionTarget === 'pad',
     hand = d.intent === 'request_turn',
     busy = d.status === 'running';
-  const concern = d.intent === 'listen_and_react' && d.mapFocus === 'T';
-  robot.actionLabel = concern ? '听到有台阶，摇头表示顾虑' : intents[d.intent] || d.intent;
-  robot.expression = hand ? 'curious' : s.phase === 'done' ? 'happy' : 'thinking';
-  robot.action = hand ? 'raise_hand' : pad ? 'tilt_head' : s.phase === 'done' ? 'wave' : 'idle';
+  const happy = ['smile', 'grin', 'heart', 'clever', 'energized'].includes(d.expression);
+  const head = ['nod','tilt','shake'].includes(d.gesture);
+  const arm = ['arm_hello','arm_invite','arm_praise','left_invite','both_cheer'].includes(d.gesture);
+  robot.actionLabel = intents[d.intent] || d.intent;
+  robot.expression = happy ? 'happy' : d.expression === 'curious' ? 'curious' : 'thinking';
+  robot.action = d.gesture === 'nod' ? 'nod' : d.gesture === 'tilt' ? 'tilt_head'
+    : ['arm_praise','both_cheer'].includes(d.gesture) ? 'cheer' : arm ? 'raise_hand' : 'idle';
   const caps = robot.capabilities;
   caps.head = {
     state: pad ? 'look_at_pad' : 'look_at_student',
-    labelZh: concern ? '看向台阶并摇头' : pad ? '看向地图' : '面向学生',
-    active: busy,
+    labelZh: head ? gestures[d.gesture] : pad ? '看向地图' : '面向学生',
+    active: head,
   };
   caps.arm = {
-    state: hand ? 'raise_hand' : pad ? 'point_to_pad' : 'rest',
-    labelZh: hand ? '举手申请' : pad ? '示意地图' : '自然垂放',
-    active: hand || busy,
+    state: arm ? 'invite_speak' : 'rest',
+    labelZh: hand ? '举手申请' : arm ? gestures[d.gesture] : '自然垂放',
+    active: arm,
   };
-  caps.eye = { state: robot.expression, labelZh: s.phase === 'done' ? '微笑' : '专注', active: busy };
+  const eyes = d.expression === 'listening_blink' ? 'listen'
+    : ['reader_glasses','proofread','determined'].includes(d.expression) ? 'focus' : robot.expression;
+  caps.eye = {state: eyes, labelZh: faces[d.expression] || '倾听', active: true};
   const rateTag = d.speechRate && d.speechRate < 0.95 ? `（${d.speechRate}x 慢速）` : '';
   caps.speaker = {
     state: s.floorOwner === 'robot' && busy ? 'speaking' : 'idle',
@@ -123,6 +152,18 @@ function Evidence({ w, item }: { w: Welcome; item: RecordSummary }) {
   );
 }
 
+function OutputTiming({ device }: {device: Session['currentDirective']['device']}) {
+  if (!device || device.voiceStartMs == null || device.faceStartMs == null) return null;
+  const source = device.voiceSource === 'Ava' ? 'Ava 预制语音'
+    : device.voiceSource === 'Ava-online' ? 'Ava 在线合成' : 'Mac 系统语音';
+  return <p>
+    {source}{device.preparedOnline && ' · 已提前合成'}{device.synthesisMs != null && ` · 合成耗时 ${device.synthesisMs} ms`}
+    {device.synthesisWaitMs != null && ` · 本轮等待合成 ${device.synthesisWaitMs} ms`} · 表情与语音指令间隔 {Math.abs(device.voiceStartMs - device.faceStartMs)} ms
+    {device.motionStartMs != null && <> · 动作指令于 {device.motionStartMs} ms 发出</>}
+    {device.bodyMaxDelta != null && <> · 回位最大偏差 {device.bodyMaxDelta}°</>}
+  </p>;
+}
+
 export function Teacher({ w, close }: { w: Welcome; close: () => void }) {
   const { s, map } = w,
     d = s?.currentDirective;
@@ -136,6 +177,7 @@ export function Teacher({ w, close }: { w: Welcome; close: () => void }) {
         <p>开始对话后，可在这里查看任务依据、角色决策与学习证据。</p>
       ) : (
         <>
+          {s.workshop && <p>一对一 · {s.workshop.title} · 已完成 {s.workshop.answers.length} 项回应，重试 {s.workshop.repairs} 次</p>}
           <h3>
             情境 {s.scenarioId} · {phases[s.phase]}
           </h3>
@@ -150,6 +192,12 @@ export function Teacher({ w, close }: { w: Welcome; close: () => void }) {
             {d.speechRate && d.speechRate !== 1 ? ` · ${d.speechRate}x` : ''}
           </h3>
           <p>{d.reason}</p>
+          {d.agent?.model && <p>{d.agent.model} · 推理 {d.agent.ms} ms</p>}
+          <OutputTiming device={d.device}/>
+          {!!s.workshop?.memory?.length && <details>
+            <summary>最近的学习记录</summary>
+            {s.workshop.memory.map((note,i)=><p key={i}>{note}</p>)}
+          </details>}
           {d.utteranceEn && <blockquote>{d.utteranceEn}</blockquote>}
           <p>
             {s.phase === 'done' ? 'T10 · S1 / S5' : [d.stepCode, ...d.mechanisms, ...d.services].join(' / ')}
@@ -157,6 +205,7 @@ export function Teacher({ w, close }: { w: Welcome; close: () => void }) {
           <p>
             等待{waitFor(d)} · {engines[s.engine]}
           </p>
+          {s.workshop ? <p>{s.phase === 'done' ? '已完成主课' : '本轮目标 · '+s.workshop.goal}</p> : <>
           <p>仍需补充 · {s.issues.join('，') || '无'}</p>
           <p>
             学生建议 {s.recommendedRoute || '—'}　新生选择 {s.chosenRoute || '—'}
@@ -176,10 +225,11 @@ export function Teacher({ w, close }: { w: Welcome; close: () => void }) {
               {f.quote}
             </details>
           ))}
+          </>}
           <h3>对话记录 · {s.rounds} 轮往返</h3>
           {s.dialogue.map((m, i) => (
             <p key={i}>
-              <b>{m.role === 'robot' ? '新生' : '学生'}　</b>
+              <b>{m.role === 'robot' ? '悟空' : '学生'}　</b>
               {m.text}
             </p>
           ))}
@@ -230,7 +280,7 @@ export function Mirror({ w }: { w: Welcome }) {
   return (
     <WukongMirrorDrawer
       preview={preview(s)}
-      subtitle={audioMode === 'robot' ? '真机模式 · 等待设备回执' : '本地试课 · 动作与语音同步'}
+      subtitle={audioMode === 'robot' ? '悟空播音和表情 · 动作以回执为准' : '本地试课 · 动作与语音同步'}
     >
       <div className="welcome-tools">
         {s && d && (
@@ -239,6 +289,12 @@ export function Mirror({ w }: { w: Welcome }) {
               {phases[s.phase]} · {intents[d.intent] || d.intent} · {status[d.status]}
               {d.speechRate && d.speechRate !== 1 ? ` (${d.speechRate}x)` : ''}
             </b>
+            {d.device?.transport && (
+              <p>{d.device.transport} · 语音{d.device.voice === 'completed' ? '完成' : d.allowSpeech ? '未确认' : '静默'}
+                {' · '}表情{d.device.face === 'completed' ? '完成' : '未确认'} · {d.device.motion === 'completed' ? (d.device.shoulderDegrees
+                  ? `肩部 ${d.device.shoulderDegrees.home}° → ${d.device.shoulderDegrees.peak}° → ${d.device.shoulderDegrees.returned}°`
+                  : '动作已应答，身体姿态已复核') : '关节未执行或未确认'}</p>
+            )}
             {d.utteranceEn && <blockquote>{d.utteranceEn}</blockquote>}
             <p>
               等待{waitFor(d)} · {s.observation || engines[s.engine]}
@@ -261,7 +317,7 @@ export function Mirror({ w }: { w: Welcome }) {
                     </option>
                   ))}
               </select>
-              <button onClick={() => start(scenario)}>
+              <button onClick={() => start(scenario, undefined, true, false, false)}>
                 {s ? '按配置重开' : '开始练习'}
               </button>
               <button onClick={() => start(scenario, true, true)}>演示 · 求助完成</button>
@@ -281,7 +337,7 @@ export function Mirror({ w }: { w: Welcome }) {
 
             {s && d && s.phase !== 'done' && (
               <>
-                <fieldset disabled={busy}>
+                {audioMode === 'local' && <fieldset disabled={busy}>
                   <h3>模拟执行回执</h3>
                   {d.status !== 'completed' && (
                     <button
@@ -308,7 +364,7 @@ export function Mirror({ w }: { w: Welcome }) {
                   )}
                   {s.phase === 'align' && <button onClick={() => send({ type: 'ready' })}>我准备好了</button>}
                   {d.status === 'completed' && <span>已完成</span>}
-                </fieldset>
+                </fieldset>}
 
                 <fieldset disabled={busy || !canSpeak}>
                   <h3>模拟学生转写</h3>
