@@ -8,12 +8,13 @@ from collections import deque
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from .social import router as social_router
 from . import speaking_api, transfer
+from .runtime.profile import build_student_profile
 from . import agent_engine, db, kb_service, llm_service, robot_gateway, speech_evaluator, wukong_transport
 from .schemas import (
     EventIngestRequest,
@@ -63,7 +64,11 @@ def _close_sse_subscribers() -> None:
 
 def _map_perception_signal(req: PerceptionEventRequest) -> str | None:
     behavior = req.data.get("behavior")
+    if req.type == "map_point":
+        return "map_point"
     if req.type == "behavior_start":
+        if behavior in ("hand_raise", "hands_up"):
+            return "hand_raise"
         if behavior == "look_away":
             return "distracted"
         if behavior == "face_robot":
@@ -284,7 +289,7 @@ async def ingest_event(
             payload=event_payload,
             client_latency_ms=client_latency_ms,
         )
-        await speaking_api.perception(resolved_session_id, resolved_student_id, req)
+        await speaking_api.perception(resolved_session_id, resolved_student_id, req, mapped_signal)
         _publish_perception_event(
             {
                 "eventId": event_id,
@@ -371,6 +376,14 @@ async def stream_perception_events(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@app.get("/api/runtime/profile/{student_id}")
+def runtime_profile(student_id: str, response: Response):
+    if not student_id.strip() or len(student_id) > 100 or student_id.startswith("unit-3:"):
+        raise HTTPException(422, "请使用未加课型前缀的学生 ID")
+    response.headers["Cache-Control"] = "no-store"
+    return build_student_profile(student_id)
 
 
 @app.get("/api/memory/{student_id}")

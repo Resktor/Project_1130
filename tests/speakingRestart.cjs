@@ -57,12 +57,15 @@ const assert = require('node:assert/strict');
     assert.equal(await frame.getByLabel('收音设备').inputValue(),'local');
     await button('暂停后续动作').click();
     await restart.click();
+    const restarted = page.waitForResponse(r=>r.url().endsWith('/robot') && r.ok());
     await button('确认重开').click();
+    await (await restarted).finished();
     await frame.locator('.volunteer-answer input:enabled').waitFor();
     assert.equal(await input.inputValue(),'');
     assert.ok(requests.every(r=>r.demo===true));
     assert.deepEqual(sent,[true,true,false]);
     assert.deepEqual(requests.map(x=>[x.scenarioId,x.lesson]),Array(3).fill(['A','workshop']));
+    await page.unrouteAll({behavior:'wait'});
     console.log('PASS restart, cancel, mic source, motion pause, busy guard');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

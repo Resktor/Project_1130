@@ -25,7 +25,7 @@ const phases: Record<string, string> = {
   done: '完成记录',
 };
 const intents: Record<string, string> = {
-  workshop_offer:'主动询问', workshop_prompt:'课堂对话', workshop_repair:'回应提示', workshop_finish:'完成改道',
+  workshop_offer:'主动询问', workshop_prompt:'课堂对话', workshop_repair:'回应提示', workshop_finish:'完成练习',
   standby_ack: '准备接待',
   greet_and_state_need: '问候并说明需求',
   accept_shared_map: '接受看图邀请',
@@ -140,7 +140,8 @@ function Evidence({ w, item }: { w: Welcome; item: RecordSummary }) {
       {Object.entries(item.learningEvidence).map(([key, e]) => (
         <p key={key}>
           {map?.evidence[key]} ·{' '}
-          {{ independent: '独立', assisted: '受助', unsampled: '未采样' }[e.performance]}
+          {e.revised && e.performance === 'independent' ? '修正后完成' :
+            { independent: '独立', assisted: '受助', unsampled: '未采样' }[e.performance]}
         </p>
       ))}
       <p>

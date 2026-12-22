@@ -42,19 +42,21 @@ async function observeHands(signal: AbortSignal) {
 export function useObservation(w: Welcome, teaching: boolean) {
   const session=w.s, lesson=session?.workshop;
   const sid=session?.sessionId, task=lesson?.bonus || lesson?.key;
-  const [mode, setMode] = useState<ObservationMode>('activity');
+  const [cameraEnabled, setCameraEnabled] = useState(false);
+  const mode: ObservationMode = lesson?.quiet ? 'off' : cameraEnabled ? 'camera' : 'activity';
   const [notice, notify] = useState('');
   const lastOffer = useRef(0);
   const send = useRef(w.send);
   send.current = w.send;
   useEffect(()=>{
     lastOffer.current=0;
-    setMode(sid && sessionStorage.getItem('speaking.quiet')===sid ? 'off':'activity');
+    setCameraEnabled(false);
   },[sid]);
   function changeMode(value:ObservationMode) {
-    setMode(value);
-    if (value==='off' && sid) sessionStorage.setItem('speaking.quiet',sid);
-    else sessionStorage.removeItem('speaking.quiet');
+    setCameraEnabled(value==='camera');
+    if ((value==='off') !== !!lesson?.quiet) {
+      void send.current({type: value==='off' ? 'quiet_on' : 'quiet_off'});
+    }
   }
 
   const eligible = !!lesson?.agent && mode!=='off' && !teaching && !w.busy && !w.playing &&

@@ -46,7 +46,7 @@ EXTRAS = {
 
 
 def options(w):
-    if w.get("bonus") or len(w["extensions"]) >= 2:
+    if w.get("bonus") or w.get("total") == 4 or len(w["extensions"]) >= 2:
         return []
     return {"access":["polite"], "options":["rain"], "distance":["deadline","trade"],
             "choice":["deadline","trade","rain"], "brief":["message"]}.get(w["key"], [])
@@ -102,9 +102,9 @@ def can_voice_reply(s, text):
 def next_cue(s, card):
     w = s["workshop"]
     index = len(w["answers"]) + int(not w.get("bonus"))
-    cards = lesson.cards(s["scenarioId"])
+    cards = lesson.steps_for(s)
     if index >= len(cards):
-        return lesson.FINISH, ["heart", "nod"]
+        return lesson.finish_line(s), ["heart", "nod"]
     next_card = cards[index]
     return next_card.line, [next_card.face, "arm_hello" if card.key=="meet" else next_card.gesture]
 
@@ -270,6 +270,8 @@ def intervene(s, card, plan):
             s["scaffoldExposure"] += 1
         w["assistance"] = card.example
     if plan.action == "probe":
+        if not w.get("bonus"):
+            w.setdefault("firstRetry", {"turn": len(s["dialogue"]) - 1, "kind": "probe"})
         w["revised"] = True
         w["repairs"] += 1
     w["attempted"] = True
@@ -285,7 +287,7 @@ async def respond(s, e):
     if lesson.control(s,e,policy.emit):
         return
     bonus = w.get("bonus")
-    card = card_for(s,bonus) if bonus else lesson.cards(s["scenarioId"])[w["index"]]
+    card = card_for(s,bonus) if bonus else lesson.steps_for(s)[w["index"]]
     if bonus and e.text == "Back to the main lesson.":
         return resume(s,"","已回到主课，保留之前的进度。")
     try:

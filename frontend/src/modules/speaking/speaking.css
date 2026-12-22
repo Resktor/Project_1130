@@ -1152,3 +1152,16 @@
 .lesson-script { display:flex; gap:10px; align-items:center; padding:8px 12px; margin:6px 0; background:#edf4fa; color:#153756; font-size:16px; line-height:1.35; border-radius:10px; }
 .lesson-script[data-listening=true] { color:#065239; background:#e3f6ed; }
 .lesson-script button { flex:none; border:1px solid currentColor; border-radius:8px; color:inherit; background:white; padding:6px; font-size:13px; }
+
+.speaking-reflection { margin: 16px 0 20px; line-height: 1.55; }
+.speaking-reflection h3 { margin: 18px 0 8px; font-size: 16px; }
+.reflection-pair { padding: 14px 16px; background: #f4f7f5; border-radius: 12px; margin: 8px 0; }
+.reflection-pair div { display: grid; grid-template-columns: 4.5em 1fr; gap: 10px; align-items: baseline; }
+.reflection-pair div + div { margin-top: 6px; color: var(--green); }
+.reflection-quote { border-left: 3px solid #80bba7; padding-left: 14px; margin: 10px 0; }
+.reflection-quote p, .reflection-pair p { font-size: 14px; margin: 5px 0 0; color: #4b6468; }
+.reflection-check, .practice-check { padding: 8px 12px; border-radius: 10px; background: #e6f4ee; color: #125948; font-size: 14px; }
+.practice-check { margin-top: 6px; }
+.practice-check b { margin-right: 6px; }
+.practice-target { border-top: 1px solid #ffffff38; padding-top: 10px; margin-top: 14px; }
+.practice-target strong { display: block; margin-top: 4px; }

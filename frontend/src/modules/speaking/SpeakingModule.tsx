@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { Campus, ink } from './Campus';
 import { Mirror, Reaction, Teacher } from './Tools';
-import { say, point, routes, useWelcome, type Materials, type Session } from './session';
+import { evidenceLabel, say, point, routes, useWelcome, type Materials, type Session } from './session';
 import { useObservation, type ObservationMode } from './observation';
 import {answerEvent, useVoiceAnswer, useVoiceMode, voiceAvailable, voiceNotice, type VoiceMode} from './voice';
 import './speaking.css';
@@ -49,6 +49,7 @@ const feedbackLabels: Record<string,string> = {
 };
 
 function TutorStatus({s}: {s: Session}) {
+  if (s.preview) return <small className="tutor-status">本地试练 · 规则判断</small>;
   const agent = s.currentDirective.agent;
   const name = 'DeepSeek';
   const labels: Record<string,string> = {advance:'推进', probe:'追问', coach:'提示', answer:'答疑',
@@ -56,6 +57,25 @@ function TutorStatus({s}: {s: Session}) {
   return <small className="tutor-status" data-testid="tutor-status">
     {s.workshop?.offer ? '悟空 · 主动询问' : agent ? name+' · '+labels[agent.action] : s.engine === 'pending' ? name+' · 等待回答' : '课堂控制'}
   </small>;
+}
+
+function Reflection({review}: {review: NonNullable<Session['reflection']>}) {
+  return <section className="speaking-reflection" aria-label="本轮复盘">
+    {review.verificationZh && <p className="reflection-check" role="status">{review.verificationZh}</p>}
+    {review.optimizations.length > 0 && <h3>这句话可以这样说</h3>}
+    {review.optimizations.map((item, i) => <div className="reflection-pair" key={i}>
+      <div><small>你的原话</small><span lang="en">{item.originalEn}</span></div>
+      <div><small>参考表达</small><strong lang="en">{item.improvedEn}</strong></div>
+      <p>{item.reasonZh}</p>
+    </div>)}
+    {review.highlights.length > 0 && <h3>你独立说清楚的地方</h3>}
+    {review.highlights.map((item, i) => <div key={i} className="reflection-quote">
+      <span lang="en">{item.quoteEn}</span>
+      <p>{item.reasonZh}</p>
+    </div>)}
+    {!review.highlights.length && !review.optimizations.length &&
+      <p>本轮有提示或修正记录。展开回应可以查看每一步的反馈。</p>}
+  </section>;
 }
 
 function TurnFeedback({s}: {s:Session}) {
@@ -308,6 +328,7 @@ export default function SpeakingModule(_props: CourseModuleProps) {
   </main>;
 
   const lesson = s?.workshop;
+  const nextPlan = s?.reflection?.nextSessionPlan;
   const guided = s ? !!lesson : w.longLesson;
   const stageIdx = guided ? (lesson?.scene ?? 0) : currentStageIndex(s);
   const finished = Boolean(s?.phase === 'done' && s.confirmedRoute);
@@ -324,6 +345,10 @@ export default function SpeakingModule(_props: CourseModuleProps) {
     w.select(s.scenarioId);
     w.setLongLesson(guided);
     w.setShowScript(!!lesson?.demo);
+    if (s.practicePlan) {
+      void w.practice(s.previousSessionId, restartMotion);
+      return;
+    }
     void start(s.scenarioId, undefined, true, restartMotion, guided, !!lesson?.demo);
   }
 
@@ -373,6 +398,7 @@ export default function SpeakingModule(_props: CourseModuleProps) {
             <button
               type="button"
               aria-pressed={audioMode === 'robot'}
+              disabled={s?.preview || busy}
               onClick={() => setAudioMode('robot')}
             >
               <VolumeX size={15} />
@@ -403,11 +429,15 @@ export default function SpeakingModule(_props: CourseModuleProps) {
           <div>
             <small className="welcome-kicker">LISTENING &amp; SPEAKING　/　CAMPUS ORIENTATION</small>
             <h1>Giving Directions on Campus</h1>
-            <p className="welcome-subtitle">{guided ? '你与悟空 · 一对一口语课' : '校园问路与指引'}</p>
+            <p className="welcome-subtitle">{s?.practicePlan
+              ? (s.preview ? '本地试练' : '专项练习') + ' · ' + s.scenario.label
+              : guided ? '你与悟空 · 一对一口语课' : '校园问路与指引'}</p>
           </div>
 
           <ol className="welcome-stages" aria-label="当前教学进度">
-            {(guided ? workshopStages : PROGRESS_STAGES).map((st, idx) => (
+            {s?.practicePlan ? <li className="active" aria-current="step">
+              {finished ? '本轮复盘' : s.practicePlan.title} · {lesson?.answers.length} / 4
+            </li> : (guided ? workshopStages : PROGRESS_STAGES).map((st, idx) => (
               <li
                 key={st.code}
                 className={idx === stageIdx ? 'active' : idx < stageIdx ? 'passed' : ''}
@@ -498,6 +528,10 @@ export default function SpeakingModule(_props: CourseModuleProps) {
                   <button type="button" className="welcome-stand" disabled={busy || w.checking}
                     onClick={()=>startStanding(false)}>站姿互动</button>
                 )}
+                {audioMode === 'local' && <button type="button" className="welcome-secondary"
+                  disabled={busy || w.checking} onClick={() => {voice.toggle(false);void w.practice()}}>
+                  体验复盘 · 4 次回应免密钥
+                </button>}
                 <span className="welcome-mode-note">
                   {audioMode === 'local'
                     ? '本地试课模式：点击后将由电脑直接播报新生英文发言；右侧抽屉可模拟学生转写。'
@@ -628,6 +662,9 @@ export default function SpeakingModule(_props: CourseModuleProps) {
                 <span>{lesson.scene === 3 ? '你是新生' : '你是志愿者'} · 已完成 {lesson.answers.length} / {lesson.total}</span>
               </div>
               <progress value={lesson.answers.length} max={lesson.total}/>
+              {s.practicePlan && s.practicePlan.focusKey === lesson.key && <div className="practice-check">
+                <b>{s.previousSessionId ? '本轮复练' : '本轮重点'}</b> {s.practicePlan.reasonZh}
+              </div>}
               <TurnFeedback s={s}/>
               <div className="lesson-instruction">
                 <p className="lesson-goal">{lesson.goal}</p>
@@ -637,7 +674,7 @@ export default function SpeakingModule(_props: CourseModuleProps) {
                 if (!busy && s.floorOwner === 'student') w.send(point(k));
               }}/>
               {lesson.pointRequired && <small className="lesson-point">{s.activePointing ? map.nodes[s.activePointing] + ' · ' + (lesson.mapNote?.note ?? '已选中') : '请先在地图上点选一条路线'}</small>}
-              <VolunteerAnswer key={lesson.bonus || lesson.key} w={w} teaching={teaching || restarting} mode={audioMode==='robot' && lesson.agent ? voice : undefined}/>
+              <VolunteerAnswer key={s.sessionId + (lesson.bonus || lesson.key)} w={w} teaching={teaching || restarting} mode={audioMode==='robot' && lesson.agent ? voice : undefined}/>
             </article>
             <aside className="welcome-sidebar">
               <section className="welcome-companion">
@@ -666,16 +703,15 @@ export default function SpeakingModule(_props: CourseModuleProps) {
                     <div>{[['重听','Could you say that again?'],['慢一点','Could you speak more slowly?'],['给点提示','Can you help me?']].map(([label,line])=>
                       <button key={label} disabled={busy || s.floorOwner !== 'student'} onClick={()=>w.send(say(line))}>{label}</button>)}</div>
                   </div>}
-                {lesson.agent && <div className="lesson-observe">
+                {(lesson.agent || s.preview) && <div className="lesson-observe">
                   <label>主动观察
-                    <select value={observation.mode} onChange={e=>{
+                    <select disabled={busy} value={observation.mode} onChange={e=>{
                       const value=e.target.value as ObservationMode;
                       if (value==='camera' && !window.confirm('停顿时，悟空摄像头会短暂取景，最长 8 秒。仅在本机识别举手，不保存画面，不发送给模型。继续输入或切换页面就会停止。本次课堂开启举手观察？')) return;
                       observation.changeMode(value);
-                      if(value==='off' && lesson.offer && !busy && s.floorOwner==='student') w.send({type:'dismiss_help'});
                     }}>
-                      <option value="activity">操作提醒 · 不取景</option>
-                      <option value="camera">停顿时观察举手</option>
+                      <option value="activity">{s.preview ? '接收举手事件 · 不取景' : '操作提醒 · 不取景'}</option>
+                      {lesson.agent && <option value="camera">停顿时观察举手</option>}
                       <option value="off">本课静默</option>
                     </select>
                   </label>
@@ -747,13 +783,13 @@ export default function SpeakingModule(_props: CourseModuleProps) {
                   <Check size={22} />
                 </span>
                 <div>
-                  <small className="welcome-card-step">TASK 4　/　LEARNING FEEDBACK</small>
-                  <h2>Route Confirmed · 路线已确认</h2>
+                  <small className="welcome-card-step">{s.reflection ? 'SESSION REVIEW' : 'TASK 4　/　LEARNING FEEDBACK'}</small>
+                  <h2>{s.reflection ? '本轮复盘' : 'Route Confirmed · 路线已确认'}</h2>
                 </div>
               </div>
 
-              <Reaction s={s} />
-              {lesson && <TurnFeedback s={s}/>}
+              {s.reflection ? <Reflection review={s.reflection}/> : <Reaction s={s} />}
+              {lesson && !s.practicePlan && <TurnFeedback s={s}/>}
               {lesson && <details className="lesson-review"><summary>查看我的 {lesson.answers.length} 次回应 · {lesson.repairs} 次再尝试</summary>
                 {lesson.answers.map((a,i)=><p key={i}><small>{i+1}. {a.goal} {a.revised && ' · 改对'} {a.assisted && '· 借助提示'}</small><br/>{a.text}<small className="review-note">{a.note}</small></p>)}</details>}
               {!!lesson?.practice?.length && <details className="lesson-review"><summary>加练记录</summary>
@@ -769,24 +805,38 @@ export default function SpeakingModule(_props: CourseModuleProps) {
 
             <aside className="welcome-sidebar">
               <section className="welcome-companion">
-                <small className="welcome-side-kicker">ROUND SUMMARY</small>
+                <small className="welcome-side-kicker">{nextPlan ? 'NEXT PRACTICE' : 'ROUND SUMMARY'}</small>
+                {nextPlan ? <>
+                  <b>下一轮 · {nextPlan.title}</b>
+                  <p className="welcome-side-desc">{nextPlan.reasonZh}</p>
+                  <div className="practice-target">
+                    <small>情境 {nextPlan.scenarioId} · {map.scenarios[nextPlan.scenarioId].label}</small>
+                    <strong>{nextPlan.checkZh}</strong>
+                    <small>{nextPlan.supportZh}</small>
+                  </div>
+                </> : <>
                 <b>本轮完成 · {lesson ? lesson.answers.length : s.rounds} 次回应</b>
                 <p className="welcome-side-desc">
                   情境 {s.scenarioId}（{s.scenario.label}）· 最终确认路线：{map.nodes[s.confirmedRoute]}。
                 </p>
+                </>}
                 <div className="welcome-done-actions">
-                  <button
+                  {nextPlan && <button type="button" className="welcome-primary" disabled={busy || w.checking}
+                    onClick={() => {voice.toggle(false);void w.practice(s.sessionId)}}>
+                    开始专项练习 · 4 次回应 <ArrowRight size={16}/>
+                  </button>}
+                  {!s.preview && <button
                     type="button"
-                    className="welcome-primary"
+                    className={nextPlan ? 'welcome-secondary' : 'welcome-primary'}
                     disabled={busy}
                     onClick={() => {
                       w.select('');
-                      start('');
+                      void start('', undefined, true, false, guided);
                     }}
                   >
                     <RotateCcw size={16} />
                     再来一轮
-                  </button>
+                  </button>}
                   <button type="button" className="welcome-secondary" onClick={()=>{voice.toggle(false);reset()}}>
                     返回入口
                   </button>
@@ -802,17 +852,15 @@ export default function SpeakingModule(_props: CourseModuleProps) {
                       <CheckCircle2 size={15} />
                       <span>{map.evidence[key]}</span>
                       <em data-perf={ev.performance}>
-                        {{ independent: '独立完成', assisted: '支架辅助', unsampled: '本轮未触发' }[
-                          ev.performance
-                        ]}
+                        {evidenceLabel(ev)}
                       </em>
                     </li>
                   ))}
                 </ul>
-                <p className="welcome-next-tip">
+                {!nextPlan && <p className="welcome-next-tip">
                   <strong>下次练习建议：</strong>
                   {s.nextPractice}
-                </p>
+                </p>}
               </section>
             </aside>
           </div>
