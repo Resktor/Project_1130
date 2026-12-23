@@ -34,7 +34,7 @@ def serve(env):
             "error",
         ],
         env=env,
-        cwd=Path(__file__).parent,
+        cwd=Path(__file__).resolve().parent.parent,
     ) as process:
         try:
             with httpx.Client(

@@ -39,7 +39,7 @@ Set-Location frontend; npm install; Set-Location ..
 ### macOS（支持实体悟空与蓝牙耳机）
 
 前置依赖：Node、npm、uv（首次启动自动编译蓝牙播放工具）。
-- 双击根目录 **`启动悟空写作课.command`**，自动拉起服务并打开[平板模拟](http://127.0.0.1:5173/tablet.html)。
+- 双击根目录 **`启动悟空写作课.command`** 或 **`启动悟空口语课.command`**，自动拉起服务并打开[平板模拟](http://127.0.0.1:5173/tablet.html)。
 - 手工启动时请先编译音频工具：`swiftc backend/mac/*.swift -o backend/.venv/bin/wukong-audio`。
 
 ### 模型配置（三单元全局统一）
@@ -64,7 +64,7 @@ Project_1130/
 │       ├── App.tsx             # 全局顶栏（单元自动切换 + 唯一模型配置入口）
 │       ├── modules/
 │       │   ├── registry.ts     # 课型注册表（MODULE_REGISTRY）
-│       │   ├── writing/        # Unit 3 写作课模块（含 Writing.tsx）
+│       │   ├── writing/        # Unit 3 写作课模块（WritingModule.tsx / Writing.tsx / writing.css）
 │       │   ├── speaking/       # Unit 2 情境口语模块（平面图、本地播音、状态机、调试工具）
 │       │   └── listening/      # Unit 1 听说教材模块
 │       └── components/
@@ -75,19 +75,24 @@ Project_1130/
 │   │   ├── social.json         # Unit 3 写作知识库
 │   │   ├── speaking_welcome.json # Unit 2 迎新情境口语知识库
 │   │   └── unit1_kb.json       # Unit 1 听说知识库
-│   └── app/
-│       ├── main.py             # FastAPI 入口、/api/events 感知流与 SSE 推送、单元记忆分派
-│       ├── speaking_*.py       # Unit 2 情境口语状态机、语义理解与会话 API
-│       ├── social.py           # Unit 3 写作课接口、真机动作编排与安全站姿校验
-│       ├── usb_robot.py / wifi_robot.py / wukong_transport.py # 悟空 USB / Wi-Fi 桥接驱动
-│       ├── writing_vision.py / writing_dialogue.py            # 写作按需视觉感知与分支引导
-│       ├── agent_engine.py / llm_service.py / db.py           # 编排引擎、LLM 代理与 SQLite 持久化
+│   ├── app/
+│   │   ├── agent/              # Agent Runtime v1、技能编排与个性化长期记忆
+│   │   ├── main.py             # FastAPI 入口、/api/events 感知流与 SSE 推送、单元记忆分派
+│   │   ├── speaking_*.py       # Unit 2 情境口语状态机、语义理解、收音与会话 API
+│   │   ├── social.py           # Unit 3 写作课接口、真机动作编排与安全站姿校验
+│   │   ├── usb_robot.py / wifi_robot.py / wukong_transport.py # 悟空 USB / Wi-Fi 桥接驱动
+│   │   ├── writing_vision.py / writing_dialogue.py            # 写作按需视觉感知与分支引导
+│   │   └── agent_engine.py / llm_service.py / db.py           # 编排引擎、LLM 代理与 SQLite 持久化
+│   └── tests/                  # 后端全量单元测试（17 个模块 / 253 项）
+├── check.py                    # 跨平台一键回归脚本（后端单测 + 前端类型检查与构建，不碰真机）
 ├── tablet/                     # 安卓平板独立版 APK 工程（详见 tablet/README.md）
-├── tests/                      # Playwright / Node 端到端与场景回归测试
-├── docs/                       # 演示脚本与架构图（含 docs/悟空伴写-全流程演示脚本.md）
+├── tests/                      # Playwright / Node 端到端与场景回归测试（分类详见 tests/README.md）
+├── docs/                       # Runtime 架构、验收与演示文档
+├── CONTRIBUTING.md             # 协作、任务认领与 PR 规范
 ├── 写作课堂介入规则.md          # 写作课停笔/删改触发取景与 7 级判断规则
 ├── start-dev.ps1               # Windows 一键启动脚本
-└── 启动悟空写作课.command       # macOS 一键启动脚本
+├── 启动悟空写作课.command       # macOS 写作课一键启动脚本
+└── 启动悟空口语课.command       # macOS 口语课一键启动脚本
 ```
 
 ### 扩展方式
@@ -178,10 +183,19 @@ Project_1130/
 
 ## 六、自动化测试
 
+### 一键回归（提 PR 前推荐，不碰真机）
+
 ```powershell
-# 1. 后端全量单元测试（当前覆盖 150+ 项：写作、口语状态机与并发、听说、感知流）
+# 跨平台顺序执行：后端 253 项单测（临时隔离库）+ 前端类型检查 + Vite 生产构建
+python check.py
+```
+
+### 分项与端到端测试
+
+```powershell
+# 1. 后端单元测试（在 backend/ 目录也可直接运行 python -m unittest discover）
 Set-Location backend
-.\.venv\Scripts\python.exe -m unittest discover -s . -p "test_*.py"
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
 Set-Location ..
 
 # 2. 前端类型检查与生产构建
@@ -190,11 +204,10 @@ npm run typecheck
 npm run build
 Set-Location ..
 
-# 3. 浏览器端到端验收（需已安装 Playwright 与 Google Chrome）
+# 3. 浏览器与场景测试（需 Playwright + Chrome，完整分类与真机开关见 tests/README.md）
+node tests/writingVision.mjs        # 纯 Node：写作视觉观察逻辑
 node tests/speakingWelcome.cjs      # Unit 2 情境口语全流程
 node tests/speakingMotion.cjs       # 平板交互，拦截全部口语设备请求
 node tests/courseSwitch.cjs         # 跨单元切换与写作草稿保留
 node tests/workshop.cjs             # Unit 3 写作课流程（设 WUKONG_USB_TEST=1 测真机）
-node tests/writingVision.mjs        # 写作视觉观察逻辑
-# 真机无线取景：WUKONG_WIFI_TEST=1 node tests/visionTrigger.cjs
 ```

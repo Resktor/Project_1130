@@ -1,44 +1,44 @@
-import {ClassroomTransfer} from "./components/ClassroomTransfer";
+import {ClassroomTransfer} from "../../components/ClassroomTransfer";
 import {
   ObservationContext,
   type ObservationChannel,
-} from "./agent/learningSupport";
-import RobotBattery from "./components/RobotBattery";
-import {ReaderKey} from "./components/ReaderKey";
-import {readerQuestion, offerLine} from "./agent/reader";
-import WritingVision from "./components/WritingVision";
-import type { Reaction } from "./agent/writingReaction";
+} from "../../agent/learningSupport";
+import RobotBattery from "../../components/RobotBattery";
+import {ReaderKey} from "../../components/ReaderKey";
+import {readerQuestion, offerLine} from "../../agent/reader";
+import WritingVision from "../../components/WritingVision";
+import type { Reaction } from "../../agent/writingReaction";
 import { useState, useEffect, useRef } from "react";
 import { Feather, RotateCcw, Volume2, Wifi, NotebookPen } from "lucide-react";
 import "./writing.css";
 
-import { DynamicStage } from "./components/dynamic/DynamicStage";
-import { KnowledgeProgressBar } from "./components/dynamic/KnowledgeProgressBar";
+import { DynamicStage } from "../../components/dynamic/DynamicStage";
+import { KnowledgeProgressBar } from "../../components/dynamic/KnowledgeProgressBar";
 import {
   empty,
   positions,
   type Resource,
-} from "./components/dynamic/widgets/WritingAtomicCard";
+} from "../../components/dynamic/widgets/WritingAtomicCard";
 import {
   postExternalEvent,
   requestNextStep,
   type NextStepPayload,
-} from "./api/backendClient";
-import type { DynamicStep } from "./types/agentUi";
-import { proactiveEngine } from "./agent/proactiveEngine";
-import { virtualWukongProxy } from "./agent/robotProxy";
+} from "../../api/backendClient";
+import type { DynamicStep } from "../../types/agentUi";
+import { proactiveEngine } from "../../agent/proactiveEngine";
+import { virtualWukongProxy } from "../../agent/robotProxy";
 import {
   buildLlmOverride,
   isGlobalLlmEnabled,
   loadLlmConfig,
   openGlobalModelSettings,
   subscribeLlmConfig,
-} from "./agent/llmClient";
+} from "../../agent/llmClient";
 import {
   mergeMissingWritingDraft,
   WritingMirrorDrawer,
-} from "./components/WritingMirrorDrawer";
-import type { RobotAtomicOp, RobotPlan } from "./types/agentUi";
+} from "../../components/WritingMirrorDrawer";
+import type { RobotAtomicOp, RobotPlan } from "../../types/agentUi";
 const studentId = (() => {
   const fresh = crypto.randomUUID();
   try {
@@ -53,7 +53,7 @@ import {
   compose,
   headings,
   cues,
-} from "./components/dynamic/widgets/EssayWorkshop";
+} from "../../components/dynamic/widgets/EssayWorkshop";
 const key = "writing.social.v1";
 const phases = ["read", "story", "draft"] as const;
 function payload(

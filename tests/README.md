@@ -1,0 +1,83 @@
+# 端到端与场景测试说明（`tests/`）
+
+本目录共 38 个 Node / Playwright 脚本，按运行依赖分为五类。提交 PR 前请先运行根目录一键检查 `python check.py`（仅跑后端单测 + 前端构建，不触碰真机）。
+
+运行浏览器类测试需提前安装 `playwright` 与 Google Chrome，并按各脚本要求启动本地前后端服务（通常为 `.\start-dev.ps1` 或 `LESSON_URL=http://127.0.0.1:8000`）。**不要将真实学生数据放入测试夹具，不要在无人看护时开启真机开关。**
+
+---
+
+## 一、纯 Node 算法测试（无需浏览器与后端，2 个）
+
+直接 `node tests/<文件名>` 即可运行，无网络和硬件依赖：
+
+- `writingReaction.mjs`：写作反馈动作映射规则
+- `writingVision.mjs`：写作姿态/视线观察判定逻辑
+
+---
+
+## 二、纯软件浏览器回归（无需真机、麦克风或线上密钥，26 个）
+
+全部在本地模拟设备与语音回执，可放心在无机器人环境下运行：
+
+### 跨课与 Agent Runtime（2 个）
+- `courseSwitch.cjs`：三单元切换与写作草稿保留
+- `runtimeDebug.cjs`：Runtime 调试台（需先起隔离服务并提供 `DEMO_TOKEN`、`LESSON_URL`）
+
+### Unit 2 · 情境口语（10 个）
+- `speakingWelcome.cjs`：迎新服务台快速练习全流程与顶栏统一模型配置
+- `speakingWorkshop.cjs`：完整课五段规则回归（拦截全部设备请求）
+- `speakingAgent.cjs`：口语 Agent 协议边界与回执契约
+- `speakingMotion.cjs`：平板动作 UI 契约与失败恢复（拦截全部设备 POST）
+- `speakingObservation.cjs`：主动观察计时与举手模拟（可选 `SIMULATE_HANDS=1`）
+- `speakingPerception.cjs`：`/api/events` 与 SSE 感知事件联调
+- `speakingRecovery.cjs`：刷新/切窗断点续课恢复
+- `speakingReflection.cjs`：结课复盘、专项再练与效果核验
+- `speakingRestart.cjs`：课中重开状态清理
+- `speakingVoice.cjs`：浏览器伪音频流收音与话轮控制（使用 Chrome 模拟流，不占物理麦克风）
+
+### Unit 3 · 写作课（14 个）
+- `directImages.cjs`：看图触发与取消分支
+- `editPause.cjs`：删改停顿触发询问
+- `essayReview.cjs`：全文审阅（本地 mock 模型）
+- `feedbackMotion.cjs`：新反馈动作编排（避免退化为纯重播）
+- `guideExit.cjs`：引导退出流程
+- `naturalVision.cjs`：多姿态场景视觉判断
+- `readerKey.cjs`：机身胸键触发当前段求助
+- `standOpening.cjs`：开课站姿确认流程
+- `storyPause.cjs`：经历阶段停顿观察开关
+- `submission.cjs`：提交路由与本地模型夹具
+- `uncertainHelp.cjs`：不确定回答求助分支
+- `visionContext.cjs`：视觉上下文拦截测试
+- `visualReminders.cjs`：走神/离座/歪头视觉提醒
+- `voiceHelp.cjs`：语音求助 `yes/no/unknown` 三分支
+
+---
+
+## 三、支持真机 Opt-in 的浏览器测试（默认纯软件模拟，7 个）
+
+**不设环境变量时全部走本地软件模拟**；仅在显式传入真机开关且已连接实体悟空时才会向真机发请求：
+
+| 脚本 | 触发真机环境变量 | 用途 |
+|---|---|---|
+| `allEmptyFields.cjs` | `WUKONG_WIFI_TEST=1` | 空字段停顿观察（无线真机可选） |
+| `feedbackRecovery.cjs` | `WUKONG_WIFI_TEST=1` | 反馈异常恢复（无线真机可选） |
+| `idleOffer.cjs` | `WUKONG_USB_TEST=1` | 停顿主动提供帮助（USB 真机可选） |
+| `observationResult.cjs` | `WUKONG_USB_TEST=1` | 观察结果流转（USB 真机可选） |
+| `supportLoop.cjs` | `WUKONG_USB_TEST=1` | 伴写支持闭环（USB 真机可选） |
+| `visionTrigger.cjs` | `WUKONG_USB_TEST=1` / `WUKONG_WIFI_TEST=1` | 写作停顿触发取景（USB/无线可选） |
+| `workshop.cjs` | `WUKONG_USB_TEST=1` / `WUKONG_WORKSHOP_WIFI=1` | 写作课 13 步全流程（USB/无线可选） |
+
+---
+
+## 四、纯真机专用测试（需实体悟空 + 显式开关，2 个）
+
+无实体悟空时不要运行（不设开关时自动跳过或报错退出）：
+
+- `posePopup.cjs`：需设 `WUKONG_USB_TEST=1`，测试真实 USB 机身摄像头姿态弹窗
+- `speakingSpeaker.cjs`：需设 `WUKONG_SPEAKER_TEST=1`，测试配对悟空英文外放与表情（不触发关节动作与拍照）
+
+---
+
+## 五、共享测试夹具（非独立运行脚本，1 个）
+
+- `poseFixture.cjs`：合成单人姿态与 MediaPipe 拦截夹具，供视觉相关 `.cjs` 测试导入复用
