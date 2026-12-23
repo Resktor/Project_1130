@@ -1,0 +1,45 @@
+name: 任务认领
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  assign:
+    if: >-
+      !github.event.issue.pull_request &&
+      github.event.issue.state == 'open' &&
+      contains(github.event.issue.labels.*.name, 'task') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+      (github.event.comment.body == '/claim' || github.event.comment.body == '/unclaim')
+    concurrency:
+      group: claim-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.issue.number }}
+      ACTOR: ${{ github.event.comment.user.login }}
+      COMMAND: ${{ github.event.comment.body }}
+    steps:
+      - name: 核对实时负责人并处理本人请求
+        shell: bash
+        run: |
+          set -euo pipefail
+          issue="repos/$REPO/issues/$NUMBER"
+          data=$(gh api "$issue")
+          jq -e '.state == "open" and (.pull_request == null) and any(.labels[]; .name == "task")' <<< "$data" >/dev/null || exit 0
+          case "$COMMAND" in
+            /claim)
+              jq -e '(.assignees | length) == 0 and all(.labels[]; .name != "blocked")' <<< "$data" >/dev/null || exit 0
+              gh api --method POST "$issue/assignees" -f "assignees[]=$ACTOR" --silent
+              ;;
+            /unclaim)
+              jq -e --arg who "$ACTOR" 'any(.assignees[]; .login == $who)' <<< "$data" >/dev/null || exit 0
+              gh api --method DELETE "$issue/assignees" -f "assignees[]=$ACTOR" --silent
+              ;;
+          esac
