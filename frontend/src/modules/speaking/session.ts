@@ -50,7 +50,7 @@ export interface RecordSummary {
   rounds: number;
   learningEvidence: Record<
     string,
-    { performance: 'independent' | 'assisted' | 'unsampled'; quotes: string[] }
+    { performance: 'independent' | 'assisted' | 'unsampled'; revised?: boolean; quotes: string[] }
   >;
   scaffoldExposure: number;
   scaffoldUsage: number;
@@ -59,9 +59,35 @@ export interface RecordSummary {
   completedAt?: string;
 }
 
+export function evidenceLabel(e: RecordSummary['learningEvidence'][string]) {
+  if (e.performance === 'independent' && e.revised) return '修正后完成';
+  return {independent: '独立完成', assisted: '支架辅助', unsampled: '本轮未触发'}[e.performance];
+}
+
+interface PracticePlan {
+  scenarioId: string;
+  scene: number;
+  title: string;
+  focusKey: string;
+  checkZh: string;
+  reasonZh: string;
+  supportZh: string;
+}
+
 export interface Session extends RecordSummary {
+  preview?: boolean;
+  previousSessionId?: string;
+  practicePlan?: PracticePlan;
+  reflection?: {
+    highlights: {quoteEn: string; reasonZh: string}[];
+    optimizations: {originalEn: string; improvedEn: string; reasonZh: string}[];
+    weaknesses: string[];
+    nextSessionPlan: PracticePlan;
+    verificationZh: string;
+  };
   speaking?: boolean;
   workshop?: {
+    quiet?: boolean;
     offer?: {note:string; trigger:string}; offeredFor?: string; attempts?: number;
     demo?: boolean; example?: string; agent?: 'deepseek'; bonus?: string; memory?: string[];
     practice?: {task:string; text:string; note:string}[];
@@ -96,7 +122,7 @@ export interface Session extends RecordSummary {
 
 type EventInput = {
   trigger?: import('./observation').Trigger;
-  type: 'offer_help' | 'accept_help' | 'dismiss_help' | 'ready' | 'point' | 'speech_start' | 'pause' | 'asr_final' | 'receipt';
+  type: 'offer_help' | 'accept_help' | 'dismiss_help' | 'quiet_on' | 'quiet_off' | 'ready' | 'point' | 'speech_start' | 'pause' | 'asr_final' | 'receipt';
   pointing?: Route | null;
   status?: Receipt | 'retry';
   directiveId?: string;
@@ -425,7 +451,7 @@ export function useWelcome() {
   function withLlmOverride(event: EventInput): EventInput {
     if ((event.type !== 'asr_final' && event.type !== 'accept_help') || event.llmOverride !== undefined) return event;
     const lesson = latestSessionRef.current?.workshop;
-    if (lesson?.agent) return {...event,llmOverride:deepseek(lessonKey.current)};
+    if (lesson) return lesson.agent ? {...event,llmOverride:deepseek(lessonKey.current)} : event;
     if (!isGlobalLlmEnabled()) return event;
     const override = buildLlmOverride(loadLlmConfig());
     return override ? { ...event, llmOverride: override } : event;
@@ -486,12 +512,14 @@ export function useWelcome() {
       if (!map) setMap(await api<Materials>('map', signal));
       let next = await api<Session>(path, signal, body);
       if (signal.aborted) return;
-      update(next);
-      latestSessionRef.current = next;
       if (options?.autoReady && next.phase === 'align') {
         next = await postEvent(next, { type: 'ready' }, signal);
+        if (signal.aborted) return;
       }
-      if (!signal.aborted && options?.demo !== undefined) {
+      if (path === 'sessions') setSession(next);
+      else update(next);
+      latestSessionRef.current = next;
+      if (options?.demo !== undefined) {
         setQueue(examples(options.demo, next.scenarioId === 'B'));
       }
       return true;
@@ -512,6 +540,21 @@ export function useWelcome() {
     reset();
     setMotion(gestures && audioMode === 'robot' && demo === undefined);
     void run('sessions', { studentId, scenarioId: config || null, demo: guided && demo === undefined && script, agent: guided && demo === undefined ? 'deepseek' : undefined, lesson: guided && demo === undefined ? 'workshop' : 'quick' }, { demo, autoReady });
+  }
+
+  async function practice(previousSessionId?: string, gestures = false) {
+    if (locked.current || checking) return;
+    if (previousSessionId && s?.workshop?.agent && !connected.current && !(await connect())) return;
+    // Keep the review available if creating the follow-up fails.
+    remember();
+    cancelActivePlayback();
+    setMotion(gestures && audioMode === 'robot');
+    setQueue(null);
+    setUnplayed('');
+    const request = previousSessionId
+      ? {lesson: 'followup', previousSessionId}
+      : {lesson: 'preview', scenarioId: s?.scenarioId || scenario || null};
+    await run('sessions', {studentId, ...request}, {autoReady: true});
   }
 
   function send(event: EventInput) {
@@ -735,6 +778,7 @@ export function useWelcome() {
     scenario,
     select,
     start,
+    practice,
     send,
     reset,
     longLesson, setLongLesson, showScript, setShowScript, motion, checking, connect, connection,
