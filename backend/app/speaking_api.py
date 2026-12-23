@@ -154,7 +154,7 @@ def read(sid: str, studentId: str):
     return lookup(sid, studentId)
 
 
-async def reduce(s, e, decide=None):
+async def reduce(s, e, decide=None, *, local_practice=False):
     if s["completed"]:
         return False
     if e.type == "receipt":
@@ -229,6 +229,8 @@ async def reduce(s, e, decide=None):
                 await speaking_agent.respond(s, e, decide)
             elif "workshop" in s:
                 speaking_workshop.respond(s, e, policy.emit, policy.sample)
+            elif local_practice:
+                await policy.student_turn(s, e, local_practice=True)
             else:
                 await policy.student_turn(s, e)
     return True

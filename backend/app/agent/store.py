@@ -1,4 +1,5 @@
 """Single-process writer. No transaction spans network or device I/O."""
+
 import json
 import time
 from contextlib import closing, contextmanager
@@ -42,35 +43,64 @@ class Store:
             UPDATE agent_session SET status='paused' WHERE status='running';
             UPDATE agent_job SET status='interrupted' WHERE status IN ('pending','running');
             """)
-            c.execute("DELETE FROM agent_memory WHERE expires<=?",(time.time(),))
+            c.execute("DELETE FROM agent_memory WHERE expires<=?", (time.time(),))
 
-    def session(self,sid,owner):
+    def session(self, sid, owner):
         with transaction() as c:
-            row=c.execute("SELECT * FROM agent_session WHERE id=? AND owner=?",(sid,owner)).fetchone()
-        if not row: raise LookupError("session")
-        return {**dict(row),"config":json.loads(row["config"]),"snapshot":json.loads(row["snapshot"])}
+            row = c.execute(
+                "SELECT * FROM agent_session WHERE id=? AND owner=?", (sid, owner)
+            ).fetchone()
+        if not row:
+            raise LookupError("session")
+        return {
+            **dict(row),
+            "config": json.loads(row["config"]),
+            "snapshot": json.loads(row["snapshot"]),
+        }
 
-    def job(self,jid,owner):
+    def job(self, jid, owner):
         with transaction() as c:
-            row=c.execute("""SELECT j.* FROM agent_job j JOIN agent_session s ON s.id=j.sid
-                            WHERE j.id=? AND s.owner=?""",(jid,owner)).fetchone()
-        if not row: raise LookupError("job")
-        return {**dict(row),"result":json.loads(row["result"] or "null")}
+            row = c.execute(
+                """SELECT j.* FROM agent_job j JOIN agent_session s ON s.id=j.sid
+                            WHERE j.id=? AND s.owner=?""",
+                (jid, owner),
+            ).fetchone()
+        if not row:
+            raise LookupError("job")
+        return {**dict(row), "result": json.loads(row["result"] or "null")}
 
-    def retrieve(self,owner,student):
+    def retrieve(self, owner, student):
         with transaction() as c:
-            c.execute("DELETE FROM agent_memory WHERE expires<=?",(time.time(),))
-            return {k:json.loads(v) for k,v in c.execute(
-                "SELECT key,value FROM agent_memory WHERE owner=? AND student=?",(owner,student))}
+            c.execute("DELETE FROM agent_memory WHERE expires<=?", (time.time(),))
+            return {
+                k: json.loads(v)
+                for k, v in c.execute(
+                    "SELECT key,value FROM agent_memory WHERE owner=? AND student=?",
+                    (owner, student),
+                )
+            }
 
-    def put(self,c,owner,student,key,value,ttl=90*86400):
-        c.execute("INSERT OR REPLACE INTO agent_memory VALUES(?,?,?,?,?)",
-                  (owner,student,key,dump(value),time.time()+ttl))
+    def put(self, c, owner, student, key, value, ttl=90 * 86400):
+        c.execute(
+            "INSERT OR REPLACE INTO agent_memory VALUES(?,?,?,?,?)",
+            (owner, student, key, dump(value), time.time() + ttl),
+        )
 
-    def history(self,sid,after=0,trace_id=None,event_id=None,tool_call_id=None):
+    def history(self, sid, after=0, trace_id=None, event_id=None, tool_call_id=None):
         with transaction() as c:
-            rows=c.execute("""SELECT * FROM agent_trace WHERE sid=? AND seq>?
+            rows = c.execute(
+                """SELECT * FROM agent_trace WHERE sid=? AND seq>?
             AND (? IS NULL OR trace_id=?) AND (? IS NULL OR event_id=?)
             AND (? IS NULL OR tool_call_id=?) ORDER BY seq LIMIT 200""",
-            (sid,after,trace_id,trace_id,event_id,event_id,tool_call_id,tool_call_id))
-            return [{**dict(r),"detail":json.loads(r["detail"])} for r in rows]
+                (
+                    sid,
+                    after,
+                    trace_id,
+                    trace_id,
+                    event_id,
+                    event_id,
+                    tool_call_id,
+                    tool_call_id,
+                ),
+            )
+            return [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]

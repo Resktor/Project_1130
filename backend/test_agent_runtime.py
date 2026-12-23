@@ -1,4 +1,5 @@
 """Offline only. No microphone, cloud request or robot transport."""
+
 import asyncio
 import json
 import os
@@ -8,153 +9,241 @@ import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
 from fastapi.testclient import TestClient
-from app import db,speaking_workshop as course
+
+from app import db
+from app import speaking_workshop as course
 from app.agent import create_runtime
-from app.agent.adapters import SimulatorAdapter,WukongRobotAdapter,RestBackend,ServiceRequest
-from app.agent.protocol import Settings,Event,Action
-from app.agent.tools import Tool,Gesture
+from app.agent.adapters import (
+    RestBackend,
+    ServiceRequest,
+    SimulatorAdapter,
+    WukongRobotAdapter,
+)
+from app.agent.protocol import Action, Event, Settings
 from app.agent.store import transaction
+from app.agent.tools import Gesture, Tool
 from app.main import app
 
 
 class Fixture:
-    name="offline-fixture"
-    def __init__(self,*steps):
-        self.steps=list(steps)
-        self.prompts=[]
-    def get_usage(self): return {"total_tokens":10}
-    async def structured_output(self,messages,schema):
+    name = "offline-fixture"
+
+    def __init__(self, *steps):
+        self.steps = list(steps)
+        self.prompts = []
+
+    def get_usage(self):
+        return {"total_tokens": 10}
+
+    async def structured_output(self, messages, schema):
         self.prompts.append(messages)
-        choice=self.steps.pop(0)
-        if choice=="slow": await asyncio.sleep(10)
-        if choice=="error": raise ConnectionError()
-        if choice=="format": return schema.model_validate({"code":"invalid"})
-        if choice=="tool":
-            return schema(goal="goal",decision="use_tool",actions=[dict(tool="lesson.get_progress")],
-                          reason_summary="progress",expected_result="data",next_state="replan")
-        intervention=dict(action=choice,face="smile",gesture="nod",feedback="问到了目的地",
-                          reply="Try asking where I'm going." if choice!="advance" else "",memory="目的地")
-        return schema(goal="goal",decision=choice,reason_summary="assessment",expected_result="student",
-                      next_state="waiting_for_student",intervention=intervention)
+        choice = self.steps.pop(0)
+        if choice == "slow":
+            await asyncio.sleep(10)
+        if choice == "error":
+            raise ConnectionError()
+        if choice == "format":
+            return schema.model_validate({"code": "invalid"})
+        if choice == "tool":
+            return schema(
+                goal="goal",
+                decision="use_tool",
+                actions=[{"tool": "lesson.get_progress"}],
+                reason_summary="progress",
+                expected_result="data",
+                next_state="replan",
+            )
+        intervention = {
+            "action": choice,
+            "face": "smile",
+            "gesture": "nod",
+            "feedback": "问到了目的地",
+            "reply": "Try asking where I'm going." if choice != "advance" else "",
+            "memory": "目的地",
+        }
+        return schema(
+            goal="goal",
+            decision=choice,
+            reason_summary="assessment",
+            expected_result="student",
+            next_state="waiting_for_student",
+            intervention=intervention,
+        )
 
 
 class Sandbox(unittest.TestCase):
     def setUp(self):
-        directory=self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.object(db,"DEFAULT_DB_PATH",Path(directory)/"test.db"))
-        self.enterContext(patch.dict(os.environ,DEEPSEEK_API_KEY="",WUKONG_SPEAKING_KEYCHAIN="0"))
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(
+            patch.object(db, "DEFAULT_DB_PATH", Path(directory) / "test.db")
+        )
+        self.enterContext(
+            patch.dict(os.environ, DEEPSEEK_API_KEY="", WUKONG_SPEAKING_KEYCHAIN="0")
+        )
 
 
-class Turns(Sandbox,unittest.IsolatedAsyncioTestCase):
+class Turns(Sandbox, unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.r=create_runtime()
+        self.r = create_runtime()
         self.r.initialize()
         self.addAsyncCleanup(self.r.shutdown)
         self.fixture()
-    def fixture(self,*steps):
-        self.model=Fixture(*steps)
-        self.r.model=lambda:self.model
-    async def wait(self,j,status="completed"):
-        if self.sid in self.r.bus.workers: await self.r.bus.workers[self.sid]
-        info=self.r.store.job(j["id"],"a")
-        self.assertEqual(info["status"],status,info)
+
+    def fixture(self, *steps):
+        self.model = Fixture(*steps)
+        self.r.model = lambda: self.model
+
+    async def wait(self, j, status="completed"):
+        if self.sid in self.r.bus.workers:
+            await self.r.bus.workers[self.sid]
+        info = self.r.store.job(j["id"], "a")
+        self.assertEqual(info["status"], status, info)
         return info
-    async def start(self,skill="speaking",mode="demo",**kw):
-        cfg=Settings(student="s",skill=skill,mode=mode,**kw)
-        self.sid=self.r.create_session("a",cfg)["id"]
-        await self.wait(self.r.start(self.sid,"a"))
-    def send(self,kind="text",text="",**kw):
-        return self.r.submit_event(self.sid,"a",Event(type=kind,text=text,**kw))
-    async def answer(self,text,status="completed"):
-        return await self.wait(self.send(text=text),status)
+
+    async def start(self, skill="speaking", mode="demo", **kw):
+        cfg = Settings(student="s", skill=skill, mode=mode, **kw)
+        self.sid = self.r.create_session("a", cfg)["id"]
+        await self.wait(self.r.start(self.sid, "a"))
+
+    def send(self, kind="text", text="", **kw):
+        return self.r.submit_event(self.sid, "a", Event(type=kind, text=text, **kw))
+
+    async def answer(self, text, status="completed"):
+        return await self.wait(self.send(text=text), status)
+
     def snap(self):
-        return self.r.get_state(self.sid,"a")["snapshot"]
+        return self.r.get_state(self.sid, "a")["snapshot"]
 
     async def test_lifecycle(self):
         await self.start()
-        r=self.r
-        r.pause(self.sid,"a")
-        self.assertEqual(r.resume(self.sid,"a")["status"],"running")
-        r.stop(self.sid,"a")
-        self.assertEqual(r.reset(self.sid,"a")["snapshot"],{})
+        r = self.r
+        r.pause(self.sid, "a")
+        self.assertEqual(r.resume(self.sid, "a")["status"], "running")
+        r.stop(self.sid, "a")
+        self.assertEqual(r.reset(self.sid, "a")["snapshot"], {})
 
     async def test_complete_speaking_and_cross_session(self):
         await self.start(scenario="A")
         for card in course.cards("A"):
-            s=self.snap()["lesson"]
-            if route:=course.target(s,card.key):
-                await self.wait(self.send("point",pointing=route))
+            s = self.snap()["lesson"]
+            if route := course.target(s, card.key):
+                await self.wait(self.send("point", pointing=route))
             await self.answer(card.example)
         self.assertTrue(self.snap()["completed"])
         await self.start()
-        self.assertIn("最近",self.snap()["lesson"]["plan"][0])
+        self.assertIn("最近", self.snap()["lesson"]["plan"][0])
 
     async def test_complete_writing(self):
         await self.start("writing")
-        essay="\n\n".join(["My friends talk to each other online every single day. "*3]*4)
-        for answer in ["We chat about lunch.","I think social media helps friends.",
-                "College students use social media to chat.","3","Social media helps communication.",
-                "Last week I sent a message in a group chat.","This helps us stay closer.",
-                "Social media can hurt friendships. For example, we text at dinner. As a result, we talk less.",
-                "P,Ev,Ex","We should talk more with friends.",essay]:
+        await self.answer("社交媒体|学生|考试成绩|100-150")
+        self.assertIn("scope", self.snap()["evidence"])
+        await self.answer("社交媒体|大学生|人际交往|100-150")
+        essay = "\n\n".join(
+            ["My friends talk to each other online every single day. " * 3] * 4
+        )
+        for answer in [
+            "We chat about lunch.",
+            "I think social media helps friends.",
+            "College students use social media to chat.",
+            "3",
+            "Social media helps communication.",
+            "Last week I sent a message in a group chat.",
+            "This helps us stay closer.",
+            "Social media can hurt friendships. For example, we text at dinner. As a result, we talk less.",
+            "P,Ev,Ex",
+            "We should talk more with friends.",
+            essay,
+        ]:
             await self.answer(answer)
-        self.assertTrue(self.snap()["completed"],self.snap()["task"])
+        self.assertTrue(self.snap()["completed"], self.snap()["task"])
 
     async def test_feedback_driven_replan_and_equivalent(self):
-        self.fixture("tool","advance")
+        self.fixture("tool", "advance")
         await self.start(mode="full")
         await self.answer("Hi! What's your destination?")
-        self.assertEqual(len(self.model.prompts),2)
-        self.assertIn("meet",json.loads(self.model.prompts[1][-1]["content"])["results"][0]["result"]["data"]["task"])
-        self.assertNotEqual(self.snap()["task"],"meet")
+        self.assertEqual(len(self.model.prompts), 2)
+        self.assertIn(
+            "meet",
+            json.loads(self.model.prompts[1][-1]["content"])["results"][0]["result"][
+                "data"
+            ]["task"],
+        )
+        self.assertNotEqual(self.snap()["task"], "meet")
 
     async def test_interruption_coaching_and_return(self):
-        self.fixture("answer","probe","probe","coach","advance")
+        self.fixture("answer", "probe", "probe", "coach", "advance")
         await self.start(mode="full")
-        for text in ["What does destination mean?","Hmm","Why?","Help"]:
+        for text in ["What does destination mean?", "Hmm", "Why?", "Help"]:
             await self.answer(text)
-            self.assertEqual(self.snap()["task"],"meet")
+            self.assertEqual(self.snap()["task"], "meet")
         self.assertTrue(self.snap()["lesson"]["workshop"]["assistance"])
         await self.answer("Where are you going?")
-        self.assertNotEqual(self.snap()["task"],"meet")
+        self.assertNotEqual(self.snap()["task"], "meet")
 
     async def test_model_failure_format_timeout_and_retry(self):
-        self.fixture("error","format","slow","advance")
+        self.fixture("error", "format", "slow", "advance")
         await self.start(mode="full")
-        old=self.snap()
-        for timeout in (2,2,.035):
-            self.r.timeout=timeout
-            await self.answer("Where are you going?","failed")
-            self.assertEqual(old,self.snap())
-        self.r.timeout=2
+        old = self.snap()
+        for timeout in (2, 2, 0.035):
+            self.r.timeout = timeout
+            await self.answer("Where are you going?", "failed")
+            self.assertEqual(old, self.snap())
+        self.r.timeout = 2
         await self.answer("Where are you going?")
-        self.assertNotEqual(old,self.snap())
+        self.assertNotEqual(old, self.snap())
+
+    async def test_cost_rejection_before_provider(self):
+        self.fixture("advance")
+        await self.start(mode="full")
+        with patch.dict(
+            os.environ,
+            WUKONG_TURN_COST_LIMIT="0.0001",
+            WUKONG_INPUT_PER_MILLION="1",
+            WUKONG_OUTPUT_PER_MILLION="2",
+        ):
+            await self.answer("Where are you going?", "failed")
+        self.assertEqual(self.model.prompts, [])
+
+    async def test_complete_with_fixture_provider(self):
+        self.fixture(*(["advance"] * 20))
+        await self.start(mode="full", scenario="B")
+        for card in course.cards("B"):
+            state = self.snap()["lesson"]
+            if route := course.target(state, card.key):
+                await self.wait(self.send("point", pointing=route))
+            await self.answer(card.example)
+        self.assertTrue(self.snap()["completed"])
+        self.assertEqual(len(self.model.prompts), 20)
 
     async def test_budget(self):
-        self.fixture(*(["tool"]*8))
+        self.fixture(*(["tool"] * 8))
         await self.start(mode="full")
-        await self.answer("Hello?","failed")
-        self.assertEqual(len(self.model.prompts),4)
+        await self.answer("Hello?", "failed")
+        self.assertEqual(len(self.model.prompts), 4)
 
     async def test_fifo_concurrency_dedup_and_conflict(self):
         await self.start()
-        ids=[self.send("point",pointing=r,event_id=r)["id"] for r in "THR"]
-        self.assertEqual(self.send("point",pointing="T",event_id="R")["id"],ids[-1])
+        ids = [self.send("point", pointing=r, event_id=r)["id"] for r in "THR"]
+        self.assertEqual(self.send("point", pointing="T", event_id="R")["id"], ids[-1])
         await self.r.bus.workers[self.sid]
-        traces=self.r.store.history(self.sid)
-        self.assertEqual([t["trace_id"] for t in traces if t["kind"]=="student.input.received"],ids)
-        self.assertEqual(self.snap()["lesson"]["activePointing"],"R")
-        await self.wait(self.send("point",pointing="H",version=0),"failed")
+        traces = self.r.store.history(self.sid)
+        self.assertEqual(
+            [t["trace_id"] for t in traces if t["kind"] == "student.input.received"],
+            ids,
+        )
+        self.assertEqual(self.snap()["lesson"]["activePointing"], "R")
+        await self.wait(self.send("point", pointing="H", version=0), "failed")
 
     async def test_cancel(self):
         self.fixture("slow")
         await self.start(mode="full")
-        j=self.send(text="hello")
-        await asyncio.sleep(.02)
-        self.r.cancel_task(j["id"],"a")
-        await self.wait(j,"cancelled")
-        self.assertEqual(self.snap()["task"],"meet")
+        j = self.send(text="hello")
+        await asyncio.sleep(0.02)
+        self.r.cancel_task(j["id"], "a")
+        await self.wait(j, "cancelled")
+        self.assertEqual(self.snap()["task"], "meet")
 
     async def test_silent_protection_and_dedup(self):
         await self.start(mode="full")
@@ -165,96 +254,196 @@ class Turns(Sandbox,unittest.IsolatedAsyncioTestCase):
         await self.wait(self.send("silence"))
         self.assertTrue(self.snap()["lesson"]["workshop"]["offer"])
         await self.wait(self.send("silence"))
-        self.assertEqual(len(self.model.prompts),0)
+        self.assertEqual(len(self.model.prompts), 0)
 
     async def test_robot_disconnect_and_failed_voice(self):
         await self.start()
-        old=self.snap()
-        self.r.device(self.sid).connected=False
-        await self.answer("Where are you going?","failed")
-        self.assertEqual(old,self.snap())
+        old = self.snap()
+        self.r.device(self.sid).connected = False
+        await self.answer("Where are you going?", "failed")
+        self.assertEqual(old, self.snap())
 
     async def test_adapter_motion_failure(self):
         class BrokenArm(SimulatorAdapter):
-            async def execute(self,name,params):
-                if name=="gesture": raise ConnectionError()
-                return await super().execute(name,params)
+            async def execute(self, name, params):
+                if name == "gesture":
+                    raise ConnectionError()
+                return await super().execute(name, params)
+
         await self.start(motion="preview")
-        self.r.devices[self.sid]=BrokenArm()
+        self.r.devices[self.sid] = BrokenArm()
         await self.answer(course.cards("A")[0].example)
-        self.assertIn("channel.degraded",[t["kind"] for t in self.r.store.history(self.sid)])
+        self.assertIn(
+            "channel.degraded", [t["kind"] for t in self.r.store.history(self.sid)]
+        )
 
     async def test_new_tool_validation_and_permissions(self):
         await self.start()
-        async def handle(p,ctx): return {"data":dict(name=p.name)}
-        t=Tool("demo.cue","cue",handle,Gesture,permissions=("teacher",))
+
+        async def handle(p, ctx):
+            return {"data": {"name": p.name}}
+
+        t = Tool("demo.cue", "cue", handle, Gesture, permissions=("teacher",))
         self.r.engine.registry.register(t)
-        with self.assertRaises(ValueError): self.r.engine.registry.register(t)
-        for role,args,status in [("student",{"name":"nod"},"failed"),("teacher",{"angle":90},"failed"),
-                                  ("teacher",{"name":"nod"},"completed")]:
-            await self.wait(self.r.submit_event(self.sid,"a",Event(type="external"),
-                Action(tool=t.name,arguments=args),role),status)
+        with self.assertRaises(ValueError):
+            self.r.engine.registry.register(t)
+        for role, args, status in [
+            ("student", {"name": "nod"}, "failed"),
+            ("teacher", {"angle": 90}, "failed"),
+            ("teacher", {"name": "nod"}, "completed"),
+        ]:
+            await self.wait(
+                self.r.submit_event(
+                    self.sid,
+                    "a",
+                    Event(type="external"),
+                    Action(tool=t.name, arguments=args),
+                    role,
+                ),
+                status,
+            )
 
     async def test_physical_lock(self):
         await self.start()
-        self.r.devices[self.sid]=WukongRobotAdapter()
+        self.r.devices[self.sid] = WukongRobotAdapter()
         with patch("app.speaking_robot.perform") as transport:
-            await self.wait(self.r.submit_event(self.sid,"a",Event(type="external"),
-                            Action(tool="robot.motion",arguments={"name":"step"}),"teacher"),"failed")
+            await self.wait(
+                self.r.submit_event(
+                    self.sid,
+                    "a",
+                    Event(type="external"),
+                    Action(tool="robot.motion", arguments={"name": "step"}),
+                    "teacher",
+                ),
+                "failed",
+            )
             transport.assert_not_called()
 
     async def test_memory_expiry_isolation(self):
-        with transaction() as c: self.r.store.put(c,"a","s","profile",{"level":"B1"},1)
-        self.assertEqual(self.r.store.retrieve("b","s"),{})
-        self.assertEqual(self.r.store.retrieve("a","other"),{})
-        with patch("app.agent.store.time.time",return_value=time.time()+2):
-            self.assertEqual(self.r.store.retrieve("a","s"),{})
+        with transaction() as c:
+            self.r.store.put(c, "a", "s", "profile", {"level": "B1"}, 1)
+        self.assertEqual(self.r.store.retrieve("b", "s"), {})
+        self.assertEqual(self.r.store.retrieve("a", "other"), {})
+        with patch("app.agent.store.time.time", return_value=time.time() + 2):
+            self.assertEqual(self.r.store.retrieve("a", "s"), {})
 
     async def test_restore_restart(self):
         await self.start()
-        old=self.snap()
-        self.assertEqual(self.r.restore_session(self.sid,"a")["status"],"paused")
-        self.r.resume(self.sid,"a")
+        old = self.snap()
+        self.assertEqual(self.r.restore_session(self.sid, "a")["status"], "paused")
+        self.r.resume(self.sid, "a")
+        self.assertGreaterEqual(self.snap()["deadline"], old["deadline"])
+        old = self.snap()
         await self.r.shutdown()
-        new=create_runtime()
+        new = create_runtime()
         new.initialize()
-        self.assertEqual(new.get_state(self.sid,"a")["snapshot"],old)
-        self.assertEqual(new.get_state(self.sid,"a")["status"],"paused")
+        self.assertEqual(new.get_state(self.sid, "a")["snapshot"], old)
+        self.assertEqual(new.get_state(self.sid, "a")["status"], "paused")
         self.assertFalse(new.timers)
         await new.shutdown()
 
+    async def test_new_skill(self):
+        from app.agent.skills import Writing
+
+        class Intro(Writing):
+            skill_id = "intro"
+
+            async def run(self, ctx):
+                ctx.snapshot.update(task="hello", feedback="Hello")
+                await ctx.call("tablet.show_content", {"text": "Hello"})
+                return ctx.progress()
+
+        self.r.skills.register(Intro())
+        await self.start("intro")
+        self.assertEqual(self.snap()["tablet"]["text"], "Hello")
+
+    async def test_memory_tools(self):
+        await self.start()
+        for name, value in [("store", "first"), ("update", "edited"), ("forget", None)]:
+            args = {"key": "grammar"}
+            if value:
+                args["note"] = value
+            action = Action(tool="memory." + name, arguments=args)
+            await self.wait(
+                self.r.submit_event(
+                    self.sid, "a", Event(type="external"), action, "teacher"
+                )
+            )
+            self.assertEqual(self.r.store.retrieve("a", "s").get("note_grammar"), value)
+
+    async def test_incomplete_voice_receipt(self):
+        class Missing(SimulatorAdapter):
+            async def execute(self, name, params):
+                if name == "speak":
+                    return {"status": "unconfirmed"}
+                return await super().execute(name, params)
+
+        await self.start()
+        self.r.devices[self.sid] = Missing()
+        old = self.snap()
+        await self.answer(course.cards("A")[0].example, "failed")
+        self.assertEqual(self.snap(), old)
+
+    async def test_timer_and_resume(self):
+        await self.start()
+        await self.wait(self.send("timer"))
+        self.assertEqual(self.r.get_state(self.sid, "a")["status"], "paused")
+        self.r.resume(self.sid, "a")
+        self.assertGreater(self.snap()["deadline"], time.time())
+
     async def test_no_backend(self):
-        result=await RestBackend({},None).call(ServiceRequest("StudentService","get",{}))
-        self.assertEqual(result["error"],"not_configured")
+        result = await RestBackend({}, None).call(
+            ServiceRequest("StudentService", "get", {})
+        )
+        self.assertEqual(result["error"], "not_configured")
 
 
 class Http(Sandbox):
     def setUp(self):
         super().setUp()
-        self.tokens=[secrets.token_hex(32) for _ in range(3)]
-        accounts=[dict(owner=o,role=r,student=s,token=k) for (o,r,s),k in zip(
-            [("a","teacher",None),("a","student","other"),("b","teacher",None)],self.tokens)]
-        self.enterContext(patch.dict(os.environ,WUKONG_ACCOUNTS=json.dumps(accounts)))
-        self.c=self.enterContext(TestClient(app,base_url="http://testserver/api/v1/"))
-    def auth(self,n=0): self.c.headers["Authorization"]="Bearer "+self.tokens[n]
+        self.tokens = [secrets.token_hex(32) for _ in range(3)]
+        accounts = [
+            {"owner": o, "role": r, "student": s, "token": k}
+            for (o, r, s), k in zip(
+                [
+                    ("a", "teacher", None),
+                    ("a", "student", "other"),
+                    ("b", "teacher", None),
+                ],
+                self.tokens,
+            )
+        ]
+        self.enterContext(patch.dict(os.environ, WUKONG_ACCOUNTS=json.dumps(accounts)))
+        self.c = self.enterContext(
+            TestClient(app, base_url="http://testserver/api/v1/")
+        )
+
+    def auth(self, n=0):
+        self.c.headers["Authorization"] = "Bearer " + self.tokens[n]
 
     def test_auth_scope_and_tools(self):
-        self.assertEqual(self.c.get("tools").status_code,401)
+        self.assertEqual(self.c.get("tools").status_code, 401)
         self.auth()
-        sid=self.c.post("sessions",json={"student":"s"}).json()["id"]
+        sid = self.c.post("sessions", json={"student": "s"}).json()["id"]
         self.c.post(f"agents/{sid}/start")
-        body=dict(session_id=sid,arguments={"angle":99})
-        for name,status in [("robot.motion",422),("lesson.start",403),("robot.listen",501)]:
-            self.assertEqual(self.c.post("tools/"+name+"/execute",json=body).status_code,status)
-        for n in (1,2):
+        body = {"session_id": sid, "arguments": {"angle": 99}}
+        for name, status in [
+            ("robot.motion", 422),
+            ("lesson.start", 403),
+            ("robot.listen", 501),
+        ]:
+            self.assertEqual(
+                self.c.post("tools/" + name + "/execute", json=body).status_code, status
+            )
+        for n in (1, 2):
             self.auth(n)
-            self.assertEqual(self.c.get("sessions/"+sid).status_code,404)
-            self.assertEqual(self.c.get("traces/"+sid).status_code,404)
-        self.assertEqual(self.c.get("devices").json(),[])
+            self.assertEqual(self.c.get("sessions/" + sid).status_code, 404)
+            self.assertEqual(self.c.get("traces/" + sid).status_code, 404)
+        self.assertEqual(self.c.get("devices").json(), [])
 
     def test_profile_and_delete(self):
         self.auth()
-        self.c.put("students/s/profile",json={"level":"A2"})
-        self.assertEqual(self.c.get("students/s/profile").json()["level"],"A2")
+        self.c.put("students/s/profile", json={"level": "A2"})
+        self.assertEqual(self.c.get("students/s/profile").json()["level"], "A2")
         self.c.delete("students/s/memory")
-        self.assertEqual(self.c.get("students/s/memory").json(),{})
+        self.assertEqual(self.c.get("students/s/memory").json(), {})

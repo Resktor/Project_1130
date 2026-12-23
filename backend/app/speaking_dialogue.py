@@ -596,9 +596,13 @@ def resolve_reference(s, m, text, pointing):
         s["recommendedRoute"] = explicit
 
 
-async def student_turn(s, event):
+async def student_turn(s, event, *, local_practice=False):
     text = event.text.strip()
-    m, s["engine"] = await understand(text, s, getattr(event, "llmOverride", None))
+    if local_practice:
+        from .speaking_language import rules
+        m, s["engine"] = rules(text, s), "rules"
+    else:
+        m, s["engine"] = await understand(text, s, getattr(event, "llmOverride", None))
     point = s["activePointing"]
     s.update(activePointing=None, hint=None, observation="")
     if s["dialogue"] and s["dialogue"][-1]["role"] == "robot":
