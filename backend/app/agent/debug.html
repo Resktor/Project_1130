@@ -16,7 +16,7 @@ main{display:grid;grid-template-columns:2fr 3fr;gap:16px;margin:20px 0}pre,code{
 <button type="button" id="create">新建演示课</button></form>
 <main><article><h2>会话和设备</h2><nav id="controls"></nav><pre id="state">输入令牌后连接课堂，或新建演示课。</pre>
 <form id="send"><input id="answer" placeholder="提交英文回答" required><button type="submit">提交</button></form>
-<nav id="routes"></nav><details><summary>可用工具</summary><pre id="tools"></pre></details></article>
+<section id="focus" aria-live="polite"></section><nav id="routes"></nav><details><summary>可用工具</summary><pre id="tools"></pre></details></article>
 <article><h2>事件时间线</h2><nav><input id="filter" placeholder="事件名或关联 ID"><button id="replay">只读回放</button><button id="live">实时</button></nav>
 <div id="timeline"></div></article></main>
 <script>
@@ -30,6 +30,15 @@ async function api(path,data,signal){
 function wrap(fn){return async e=>{e.preventDefault();$('msg').textContent='';try{await fn()}catch(err){if(err.name!='AbortError')$('msg').textContent=err.message}}}
 async function refresh(){
  const s=await api('sessions/'+id), d=await api('devices/'+id+'/state'), x=s.snapshot
+ const focus=x.lesson?.workshop?.focus
+ $('focus').replaceChildren()
+ if(focus && s.status==='running' && !x.speaking){
+  const card=focus.card
+  $('focus').textContent=[focus.feedback,card?.label,card?.prompt].filter(Boolean).join(' ')
+  if(card)for(const text of [...card.choices,'skip']){
+    add('focus',text,()=>submit({type:'focus_answer',text,version:s.version}))
+  }
+ }
  const calls=rows.filter(r=>r.kind==='model.called')
  $('state').textContent=pretty({状态:s.status,版本:s.version,目标:x.goal,任务:x.task,提示:x.tablet?.text,反馈:x.feedback,设备:d,模型:calls.at(-1)?.detail,调用:calls.length,Tokens:calls.reduce((n,r)=>n+(r.detail.usage.total_tokens||0),0)})
 }

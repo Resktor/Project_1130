@@ -4,8 +4,9 @@ import time
 
 from fastapi import HTTPException
 
+from .. import speaking_focus
 from .models import Planner
-from .store import dump
+from .store import dump, transaction
 
 
 class Context:
@@ -71,6 +72,18 @@ async def run_turn(runtime, state, event, jid, action, role):
     if event.type == "timer" or now >= snap["deadline"]:
         state["status"] = "paused"
         return {"reason": "duration"}, {}
+    lesson = snap.get("lesson", {})
+    if speaking_focus.persistent(lesson):
+        with transaction() as c:
+            changed = speaking_focus.restore(c, state["owner"], lesson)
+        if changed and event.type == "focus_answer":
+            # Commit the refreshed snapshot without grading a different card.
+            return {"practice": False, "reason": "focus_changed"}, {}
+    if event.type == "focus_answer":
+        if not lesson or snap.get("speaking"):
+            raise HTTPException(409, "Practice unavailable")
+        speaking_focus.respond(lesson, event.text)
+        return {"practice": True}, {}
     if event.type == "teacher":
         snap["goal"] = event.text[:160]
         state["config"]["goal"] = snap["goal"]
@@ -97,6 +110,7 @@ async def run_turn(runtime, state, event, jid, action, role):
     if event.type in ("silence", "camera", "asr_failure"):
         if (
             snap["speaking"]
+            or lesson.get("workshop", {}).get("focus", {}).get("card")
             or snap.get("offered")
             or now < snap.get("cool_until", 0)
             or event.type == "camera"
@@ -120,6 +134,9 @@ async def run_turn(runtime, state, event, jid, action, role):
     before = ctx.progress()
     result = (await ctx.call(tool))["data"]
     ctx.skill.state_schema.model_validate(snap)
+    if event.type == "ready" and snap.get("lesson"):
+        with transaction() as c:
+            speaking_focus.restore(c, state["owner"], snap["lesson"])
     if snap["completed"]:
         state["status"] = "completed"
     after = ctx.progress()

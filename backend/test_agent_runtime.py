@@ -116,6 +116,47 @@ class Turns(Sandbox, unittest.IsolatedAsyncioTestCase):
     def snap(self):
         return self.r.get_state(self.sid, "a")["snapshot"]
 
+    async def test_shadow_capture_and_no_model_only_grades(self):
+        from app.agent.personalization import repository as repo
+
+        scope = repo.Scope("a", "s", "simulated")
+        self.enterContext(patch.dict(os.environ, PERSONALIZATION_MODE="shadow"))
+        self.fixture("advance", "advance")
+        await self.start(mode="full")
+        await self.answer("Where are you going?")
+        await self.start(mode="full")
+        await self.answer("Hello!")
+        with transaction() as c:
+            rows = repo.evidence(c, scope, int(time.time()), 100, 10)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["concept"], "destination.ask")
+            self.assertNotIn("Where", json.dumps(rows))
+            self.assertEqual(
+                repo.concepts(c, scope._replace(source="real"), int(time.time())), []
+            )
+
+    async def test_focus_round_trip(self):
+        self.fixture("probe", "probe", "advance", "advance")
+        await self.start(mode="full")
+        for _ in range(2):
+            await self.answer("When do you want to go?")
+
+        def focus():
+            return self.snap()["lesson"]["workshop"]["focus"]
+
+        self.assertEqual(focus()["card"]["concept"], "destination")
+        for choice in ("Where", "When"):
+            version = self.r.get_state(self.sid, "a")["version"]
+            await self.wait(self.send("focus_answer", choice, version=version))
+            if choice == "Where":
+                await self.answer("Where are you going?")
+        self.assertEqual(focus()["items"]["destination"]["status"], "verify")
+        self.r.stop(self.sid, "a")
+        await self.start(mode="full")
+        await self.answer("Where are you going?")
+        self.assertEqual(focus()["items"]["destination"]["status"], "mastered")
+        self.assertNotIn("card", focus())
+
     async def test_lifecycle(self):
         await self.start()
         r = self.r
@@ -544,6 +585,43 @@ class Http(Sandbox):
             self.assertEqual(self.c.get("sessions/" + sid).status_code, 404)
             self.assertEqual(self.c.get("traces/" + sid).status_code, 404)
         self.assertEqual(self.c.get("devices").json(), [])
+
+    def test_learning_routes(self):
+        from app.agent.personalization import repository as repo
+
+        scope = repo.Scope("a", "s", "simulated")
+        with transaction() as c:
+            seq = repo.record(
+                c,
+                scope,
+                "sid",
+                "e",
+                "task",
+                "route.via",
+                repo.Assessment(
+                    item_id="A_echo", result="assisted_correct", revised=False
+                ),
+                int(time.time()),
+            )
+        path = "students/s/"
+        self.auth()
+        self.assertEqual(self.c.get(path + "concepts").json()["concepts"], [])
+        self.assertEqual(len(self.c.get(path + "evidence?source=simulated").json()), 1)
+        body = {"expected_revision": 0, "review_enabled": True}
+        self.assertEqual(
+            self.c.put(path + "preferences", json=body).json()["revision"], 1
+        )
+        self.assertEqual(self.c.put(path + "preferences", json=body).status_code, 409)
+        endpoint = path + f"evidence/{seq}/invalidate?source=simulated"
+        self.auth(1)
+        self.assertEqual(self.c.get(path + "concepts").status_code, 404)
+        self.assertEqual(self.c.post(endpoint).status_code, 403)
+        self.auth(2)
+        self.assertEqual(self.c.post(endpoint).status_code, 404)
+        self.auth()
+        self.assertTrue(self.c.post(endpoint).json()["invalidated"])
+        self.assertEqual(self.c.delete(path + "memory").status_code, 200)
+        self.assertEqual(self.c.get(path + "preferences").json()["revision"], 0)
 
     def test_profile_and_delete(self):
         self.auth()

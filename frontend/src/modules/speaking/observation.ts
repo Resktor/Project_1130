@@ -60,7 +60,7 @@ export function useObservation(w: Welcome, teaching: boolean) {
   }
 
   const eligible = !!lesson?.agent && mode!=='off' && !teaching && !w.busy && !w.playing &&
-    !w.error && !w.audioError && !session?.speaking && !lesson.offer && !lesson.assistance &&
+    !w.error && !w.audioError && !session?.speaking && !lesson.offer && !lesson.focus?.card && !lesson.assistance &&
     lesson.offeredFor!==task && session?.floorOwner==='student' && session.currentDirective.status==='completed';
   const wrongMap=lesson?.mapNote?.match===false;
   const retry=(lesson?.attempts || 0)>=2;

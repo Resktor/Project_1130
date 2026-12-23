@@ -37,6 +37,7 @@ class Event(Strict):
     type: Literal[
         "text",
         "voice",
+        "focus_answer",
         "speech_start",
         "speech_end",
         "click",
@@ -61,6 +62,8 @@ class Event(Strict):
 
     @model_validator(mode="after")
     def validate_payload(self):
+        if self.type == "focus_answer" and (not self.text or self.version is None):
+            raise ValueError("practice choice and version required")
         if self.type in ("text", "voice", "teacher") and not self.text:
             raise ValueError("missing text")
         if self.type == "point" and not self.pointing:

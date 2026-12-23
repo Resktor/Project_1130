@@ -10,6 +10,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from . import speaking_focus
 from . import db, speaking_mic, speaking_robot, speaking_workshop, speaking_agent
 from . import speaking_dialogue as policy
 from . import speaking_review as welcome
@@ -36,7 +37,7 @@ class Input(BaseModel):
     studentId: str
     version: int = Field(ge=0)
     type: Literal[
-        "ready",
+        "ready", "focus_answer",
         "offer_help", "accept_help", "dismiss_help", "quiet_on", "quiet_off",
         "point",
         "pause",
@@ -133,6 +134,7 @@ def create(req: Create):
         prior = history(req.studentId, "simulated")
     s = build_session(req, prior)
     with closing(db.get_connection()) as conn, conn:
+        speaking_focus.restore(conn,"",s)
         conn.execute(
             "INSERT INTO speaking_sessions VALUES(?,?,?,?,?,?,NULL)",
             (s["sessionId"], req.studentId, policy.UNIT, s["source"], 0, json.dumps(s)),
@@ -201,6 +203,28 @@ def receipt(s, event):
 
 
 async def reduce(s, e, decide=None, *, local_practice=False):
+    w = s.get("workshop")
+    if e.type == "focus_answer":
+        if s["completed"] or not w or s["phase"] == "align":
+            raise HTTPException(409, "Practice unavailable")
+        return speaking_focus.respond(s, e.text)
+    key = w.get("key") if w and not w.get("bonus") else None
+    if key:
+        previous, repairs = len(w["answers"]), w["repairs"]
+    if key and e.type == "asr_final":
+        w.get("focus", {}).pop("feedback", None)
+    result = await _reduce(s, e, decide, local_practice=local_practice)
+    if result and w:
+        if key and e.type == "asr_final":
+            if len(w["answers"]) > previous:
+                speaking_focus.verify(s, e, w["answers"][-1])
+            else:
+                speaking_focus.observe(s, e, key, repairs)
+        speaking_focus.refresh(s)
+    return result
+
+
+async def _reduce(s, e, decide=None, *, local_practice=False):
     if s["completed"]:
         return False
     if e.type == "receipt":
@@ -307,6 +331,9 @@ def save(s, version, observation):
         s["issues"] = [policy.LABELS[k] for k in policy.gaps(s)]
     at = datetime.now(UTC).isoformat() if s["completed"] else None
     with closing(db.get_connection()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if not observation:
+            speaking_focus.persist(conn,"",s)
         rows = conn.execute(
             """UPDATE speaking_sessions SET state=?,version=?,completed_at=?
             WHERE id=? AND version=? AND completed_at IS NULL""",
@@ -320,6 +347,12 @@ async def apply(s, event):
     version = s["sessionVersion"]
     if event.studentId != s["studentId"] or event.version != version:
         raise HTTPException(409, "会话已更新，请刷新后再操作")
+    if speaking_focus.persistent(s):
+        with closing(db.get_connection()) as conn:
+            old=s["workshop"].get("focus",{}).get("revision")
+            speaking_focus.restore(conn,"",s)
+            if event.type=="focus_answer" and old!=s["workshop"].get("focus",{}).get("revision"):
+                raise HTTPException(409,"Practice changed")
     outcome = await reduce(s, event)
     if outcome:
         observation = outcome == "observed"
@@ -332,7 +365,7 @@ async def apply(s, event):
 @router.post("/sessions/{sid}/input")
 async def simulate(sid: str, event: Input, request: Request):
     s = lookup(sid, event.studentId)
-    if event.type in ("offer_help", "dismiss_help", "accept_help", "quiet_on", "quiet_off") or (event.type == "asr_final" and s.get("workshop",{}).get("agent")):
+    if event.type in ("focus_answer", "offer_help", "dismiss_help", "accept_help", "quiet_on", "quiet_off") or (event.type == "asr_final" and s.get("workshop",{}).get("agent")):
         check_origin(request)
     if s["source"] != "simulated":
         raise HTTPException(403, "不能向正式会话注入模拟输入")

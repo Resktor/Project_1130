@@ -1165,3 +1165,13 @@
 .practice-check b { margin-right: 6px; }
 .practice-target { border-top: 1px solid #ffffff38; padding-top: 10px; margin-top: 14px; }
 .practice-target strong { display: block; margin-top: 4px; }
+
+.lesson-focus {background:#eef8f3;border:1px solid #bcdfd2;border-radius:14px;padding:14px;color:#194d43}
+.lesson-focus b,.lesson-focus small {display:block;font-size:14px;line-height:1.5}
+.lesson-focus small + b {margin-top:10px}
+.lesson-focus p {margin:8px 0 12px;font-size:17px}
+.lesson-focus div,.lesson-focus footer {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.lesson-focus div button {flex:1;padding:10px 4px;border-radius:9px;background:white;color:#105848;border:1px solid #80b5a4}
+.lesson-focus div button:hover {background:#116859;color:white}
+.lesson-focus footer {margin-top:9px;font-size:13px}
+.lesson-focus footer button {color:#405e56;text-decoration:underline;padding:6px}

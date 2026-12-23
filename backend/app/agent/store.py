@@ -5,7 +5,8 @@ import time
 from contextlib import closing, contextmanager
 from typing import Protocol
 
-from .. import db
+from .. import db, speaking_focus
+from .personalization import repository
 
 
 class MemoryRepository(Protocol):
@@ -43,6 +44,9 @@ class Store:
             UPDATE agent_session SET status='paused' WHERE status='running';
             UPDATE agent_job SET status='interrupted' WHERE status IN ('pending','running');
             """)
+            repository.migrate(c)
+            speaking_focus.initialize(c)
+            repository.cleanup(c, int(time.time()))
             c.execute("DELETE FROM agent_memory WHERE expires<=?", (time.time(),))
 
     def session(self, sid, owner):

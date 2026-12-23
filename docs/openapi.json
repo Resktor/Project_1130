@@ -1544,6 +1544,462 @@
         }
       }
     },
+    "/api/v1/students/{student}/concepts": {
+      "get": {
+        "tags": [
+          "Agent"
+        ],
+        "summary": "Learning Concepts",
+        "operationId": "learning_concepts_api_v1_students__student__concepts_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "student",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Student"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "real",
+                "simulated"
+              ],
+              "type": "string",
+              "default": "real",
+              "title": "Source"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Learning Concepts Api V1 Students  Student  Concepts Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token"
+          },
+          "403": {
+            "description": "Insufficient permission or consent"
+          },
+          "404": {
+            "description": "Resource outside this scope or unknown"
+          },
+          "409": {
+            "description": "Session state conflict"
+          },
+          "429": {
+            "description": "Session queue full"
+          },
+          "501": {
+            "description": "Unsupported or unconfigured capability"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/students/{student}/evidence": {
+      "get": {
+        "tags": [
+          "Agent"
+        ],
+        "summary": "Learning Evidence",
+        "operationId": "learning_evidence_api_v1_students__student__evidence_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "student",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Student"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "real",
+                "simulated"
+              ],
+              "type": "string",
+              "default": "real",
+              "title": "Source"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "default": 9223372036854775807,
+              "title": "Before"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Learning Evidence Api V1 Students  Student  Evidence Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token"
+          },
+          "403": {
+            "description": "Insufficient permission or consent"
+          },
+          "404": {
+            "description": "Resource outside this scope or unknown"
+          },
+          "409": {
+            "description": "Session state conflict"
+          },
+          "429": {
+            "description": "Session queue full"
+          },
+          "501": {
+            "description": "Unsupported or unconfigured capability"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/students/{student}/evidence/{seq}/invalidate": {
+      "post": {
+        "tags": [
+          "Agent"
+        ],
+        "summary": "Invalidate Evidence",
+        "operationId": "invalidate_evidence_api_v1_students__student__evidence__seq__invalidate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "student",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Student"
+            }
+          },
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Seq"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "real",
+                "simulated"
+              ],
+              "type": "string",
+              "default": "real",
+              "title": "Source"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Invalidate Evidence Api V1 Students  Student  Evidence  Seq  Invalidate Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token"
+          },
+          "403": {
+            "description": "Insufficient permission or consent"
+          },
+          "404": {
+            "description": "Resource outside this scope or unknown"
+          },
+          "409": {
+            "description": "Session state conflict"
+          },
+          "429": {
+            "description": "Session queue full"
+          },
+          "501": {
+            "description": "Unsupported or unconfigured capability"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/students/{student}/preferences": {
+      "get": {
+        "tags": [
+          "Agent"
+        ],
+        "summary": "Get Preferences",
+        "operationId": "get_preferences_api_v1_students__student__preferences_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "student",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Student"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "real",
+                "simulated"
+              ],
+              "type": "string",
+              "default": "real",
+              "title": "Source"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Preferences Api V1 Students  Student  Preferences Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token"
+          },
+          "403": {
+            "description": "Insufficient permission or consent"
+          },
+          "404": {
+            "description": "Resource outside this scope or unknown"
+          },
+          "409": {
+            "description": "Session state conflict"
+          },
+          "429": {
+            "description": "Session queue full"
+          },
+          "501": {
+            "description": "Unsupported or unconfigured capability"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Agent"
+        ],
+        "summary": "Update Preferences",
+        "operationId": "update_preferences_api_v1_students__student__preferences_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "student",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Student"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "real",
+                "simulated"
+              ],
+              "type": "string",
+              "default": "real",
+              "title": "Source"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferenceUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Preferences Api V1 Students  Student  Preferences Put"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token"
+          },
+          "403": {
+            "description": "Insufficient permission or consent"
+          },
+          "404": {
+            "description": "Resource outside this scope or unknown"
+          },
+          "409": {
+            "description": "Session state conflict"
+          },
+          "429": {
+            "description": "Session queue full"
+          },
+          "501": {
+            "description": "Unsupported or unconfigured capability"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/students/{student}/memory": {
       "get": {
         "tags": [
@@ -4192,6 +4648,7 @@
             "enum": [
               "text",
               "voice",
+              "focus_answer",
               "speech_start",
               "speech_end",
               "click",
@@ -4559,6 +5016,7 @@
             "type": "string",
             "enum": [
               "ready",
+              "focus_answer",
               "offer_help",
               "accept_help",
               "dismiss_help",
@@ -5640,6 +6098,40 @@
           "confidence"
         ],
         "title": "PerceptionEventRequest"
+      },
+      "PreferenceUpdate": {
+        "properties": {
+          "proactive": {
+            "type": "boolean",
+            "title": "Proactive",
+            "default": false
+          },
+          "preferred_format": {
+            "type": "string",
+            "enum": [
+              "text",
+              "voice"
+            ],
+            "title": "Preferred Format",
+            "default": "text"
+          },
+          "review_enabled": {
+            "type": "boolean",
+            "title": "Review Enabled",
+            "default": false
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_revision"
+        ],
+        "title": "PreferenceUpdate"
       },
       "Profile": {
         "properties": {

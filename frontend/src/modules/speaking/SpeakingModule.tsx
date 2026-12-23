@@ -720,6 +720,25 @@ export default function SpeakingModule(_props: CourseModuleProps) {
                 {lesson.bonus && <button className="tutor-resume" disabled={busy || s.floorOwner !== 'student'}
                   onClick={()=>w.send(say('Back to the main lesson.'))}>跳过加练，回到主课</button>}
               </section>
+              {!teaching && !busy && !lesson.quiet && !lesson.offer && !s.speaking &&
+                s.floorOwner === 'student' && s.currentDirective.status === 'completed' &&
+                (lesson.focus?.card || lesson.focus?.feedback || !!lesson.focus?.pendingVerification?.length) && (
+                <section className="lesson-focus" data-testid="focus-practice" aria-live="polite">
+                  {lesson.focus.feedback && <small>{lesson.focus.feedback}</small>}
+                  {!lesson.focus.feedback && !!lesson.focus.pendingVerification?.length &&
+                    <small>试着在主课中独立运用 · {lesson.focus.pendingVerification.join("、")}</small>}
+                  {lesson.focus.card && <>
+                    <b>重点复练 · {lesson.focus.card.label}</b>
+                    <p lang="en">{lesson.focus.card.prompt}</p>
+                    <div>{lesson.focus.card.choices.map(text =>
+                      <button key={text} lang="en" onClick={()=>w.send({type:'focus_answer',text})}>{text}</button>
+                    )}</div>
+                    <footer>连续答对 {lesson.focus.card.streak} / 2
+                      <button onClick={()=>w.send({type:'focus_answer',text:'skip'})}>这节课先跳过</button>
+                    </footer>
+                  </>}
+                </section>
+              )}
               {lesson.assistance ?
                <section className="welcome-goals" role="status"><strong>试着换成自己的说法</strong>
                  {lesson.assistance && <p lang="en">{lesson.assistance}</p>}</section> :

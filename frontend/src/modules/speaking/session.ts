@@ -87,6 +87,11 @@ export interface Session extends RecordSummary {
   };
   speaking?: boolean;
   workshop?: {
+    focus?: {
+      feedback?: string;
+      pendingVerification?: string[];
+      card?: {label:string; prompt:string; choices:string[]; streak:number; errors:number};
+    };
     quiet?: boolean;
     offer?: {note:string; trigger:string}; offeredFor?: string; attempts?: number;
     demo?: boolean; example?: string; agent?: 'deepseek'; bonus?: string; memory?: string[];
@@ -122,7 +127,7 @@ export interface Session extends RecordSummary {
 
 type EventInput = {
   trigger?: import('./observation').Trigger;
-  type: 'offer_help' | 'accept_help' | 'dismiss_help' | 'quiet_on' | 'quiet_off' | 'ready' | 'point' | 'speech_start' | 'pause' | 'asr_final' | 'receipt';
+  type: 'focus_answer' | 'offer_help' | 'accept_help' | 'dismiss_help' | 'quiet_on' | 'quiet_off' | 'ready' | 'point' | 'speech_start' | 'pause' | 'asr_final' | 'receipt';
   pointing?: Route | null;
   status?: Receipt | 'retry';
   directiveId?: string;

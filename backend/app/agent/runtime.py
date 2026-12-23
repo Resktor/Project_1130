@@ -4,6 +4,8 @@ from collections import defaultdict
 
 from fastapi import HTTPException
 
+from .. import speaking_focus
+from .personalization import extract
 from .protocol import Event, Settings, uid
 from .store import Store, dump, transaction
 
@@ -254,6 +256,8 @@ class AgentRuntime:
                 return
         state = self.get_state(sid, owner)
 
+        previous_answers = len(extract.answers(state))
+
         async def work():
             async with asyncio.timeout(self.timeout), self.slots:
                 if event.version is not None and state["version"] != event.version:
@@ -271,6 +275,10 @@ class AgentRuntime:
                     (dump(result), jid),
                 ).rowcount:
                     return
+                lesson = state["snapshot"].get("lesson")
+                if lesson:
+                    speaking_focus.persist(c, owner, lesson)
+                extract.capture(c, state, event, previous_answers, int(time.time()))
                 if not c.execute(
                     """UPDATE agent_session SET version=version+1,snapshot=?,status=?,config=?
                     WHERE id=? AND version=? AND status='running'""",

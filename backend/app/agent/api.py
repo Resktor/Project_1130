@@ -4,15 +4,19 @@ import asyncio
 import json
 import os
 import secrets
+import time
 from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import Field, SecretStr
 
+from .. import speaking_focus
 from ..speaking_agent import clean
+from .personalization import repository as learning
 from .protocol import Action, Event, Id, Settings, Strict, uid
 from .store import transaction
 
@@ -300,6 +304,89 @@ async def cancel(jid: Id, a: A) -> Execution:
     return a.r.cancel_task(jid, a.owner)
 
 
+Source = Literal["real", "simulated"]
+
+
+@router.get("/students/{student}/concepts")
+async def learning_concepts(student: Id, a: A, source: Source = "real") -> dict:
+    a.student(student)
+    scope = learning.Scope(a.owner, student, source)
+    with transaction() as c:
+        concepts = learning.concepts(c, scope, int(time.time()))
+        _, items = speaking_focus.load(c, *scope)
+    return {"source": source, "concepts": concepts, "focus": items}
+
+
+@router.get("/students/{student}/evidence")
+async def learning_evidence(
+    student: Id,
+    a: A,
+    source: Source = "real",
+    before: int = Query(default=2**63 - 1, ge=1, le=2**63 - 1),
+    limit: int = Query(default=30, ge=1, le=100),
+) -> list[dict]:
+    a.student(student)
+    with transaction() as c:
+        return learning.evidence(
+            c, learning.Scope(a.owner, student, source), int(time.time()), before, limit
+        )
+
+
+@router.post("/students/{student}/evidence/{seq}/invalidate")
+async def invalidate_evidence(
+    student: Id,
+    seq: Annotated[int, PathParam(ge=1, le=2**63 - 1)],
+    a: A,
+    source: Source = "real",
+) -> dict:
+    a.teacher()
+    with transaction() as c:
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            concept = learning.invalidate(
+                c, learning.Scope(a.owner, student, source), seq, int(time.time())
+            )
+        except LookupError:
+            raise HTTPException(404, "evidence") from None
+    return {"concept": concept, "invalidated": True}
+
+
+class PreferenceUpdate(learning.Preferences):
+    expected_revision: int = Field(ge=0)
+
+
+@router.get("/students/{student}/preferences")
+async def get_preferences(student: Id, a: A, source: Source = "real") -> dict:
+    a.student(student)
+    with transaction() as c:
+        return learning.preferences(
+            c, learning.Scope(a.owner, student, source), int(time.time())
+        )
+
+
+@router.put("/students/{student}/preferences")
+async def update_preferences(
+    student: Id, body: PreferenceUpdate, a: A, source: Source = "real"
+) -> dict:
+    a.student(student)
+    scope = learning.Scope(a.owner, student, source)
+    now = int(time.time())
+    with transaction() as c:
+        c.execute("BEGIN IMMEDIATE")
+        if learning.preferences(c, scope, now)["revision"] != body.expected_revision:
+            raise HTTPException(409, "stale preferences")
+        learning.save_state(
+            c,
+            scope,
+            "_settings",
+            "preference",
+            body.model_dump(exclude={"expected_revision"}),
+            now,
+            now + learning.TTL,
+        )
+        return learning.preferences(c, scope, now)
+
+
 @router.get("/students/{student}/memory")
 async def memory(student: Id, a: A) -> dict:
     a.student(student)
@@ -351,8 +438,20 @@ async def forget(student: Id, a: A) -> dict[str, int]:
             (a.owner, student),
         ).fetchone():
             raise HTTPException(409, "pause sessions first")
+        total = learning.forget(c, a.owner, student)
+        total += c.execute(
+            "DELETE FROM speaking_focus_memory WHERE owner=? AND student=?",
+            (a.owner, student),
+        ).rowcount
+        # A paused session must not restore or resubmit a forgotten focus card.
+        c.execute(
+            """UPDATE agent_session SET snapshot=json_remove(snapshot,'$.lesson.workshop.focus'),
+            version=version+1 WHERE owner=? AND student=? AND json_type(snapshot,'$.lesson.workshop.focus') IS NOT NULL""",
+            (a.owner, student),
+        )
         return {
-            "deleted": c.execute(
+            "deleted": total
+            + c.execute(
                 "DELETE FROM agent_memory WHERE owner=? AND student=?",
                 (a.owner, student),
             ).rowcount
