@@ -1,0 +1,76 @@
+"""Single-process writer. No transaction spans network or device I/O."""
+import json
+import time
+from contextlib import closing, contextmanager
+from typing import Protocol
+
+from .. import db
+
+
+class MemoryRepository(Protocol):
+    def retrieve(self, owner, student) -> dict: ...
+    def put(self, conn, owner, student, key, value, ttl): ...
+
+
+@contextmanager
+def transaction():
+    with closing(db.get_connection()) as conn, conn:
+        yield conn
+
+
+def dump(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+
+class Store:
+    def initialize(self):
+        with transaction() as c:
+            c.executescript("""
+            CREATE TABLE IF NOT EXISTS agent_session(
+                id TEXT PRIMARY KEY, owner TEXT, student TEXT, status TEXT,
+                version INTEGER, config TEXT, snapshot TEXT);
+            CREATE TABLE IF NOT EXISTS agent_job(
+                id TEXT PRIMARY KEY, sid TEXT, event TEXT, status TEXT, result TEXT,
+                UNIQUE(sid,event));
+            CREATE TABLE IF NOT EXISTS agent_trace(
+                seq INTEGER PRIMARY KEY, sid TEXT, kind TEXT, ts REAL,
+                trace_id TEXT, event_id TEXT, tool_call_id TEXT, detail TEXT);
+            CREATE INDEX IF NOT EXISTS agent_timeline ON agent_trace(sid,seq);
+            CREATE TABLE IF NOT EXISTS agent_memory(
+                owner TEXT, student TEXT, key TEXT, value TEXT, expires REAL,
+                PRIMARY KEY(owner,student,key));
+            UPDATE agent_session SET status='paused' WHERE status='running';
+            UPDATE agent_job SET status='interrupted' WHERE status IN ('pending','running');
+            """)
+            c.execute("DELETE FROM agent_memory WHERE expires<=?",(time.time(),))
+
+    def session(self,sid,owner):
+        with transaction() as c:
+            row=c.execute("SELECT * FROM agent_session WHERE id=? AND owner=?",(sid,owner)).fetchone()
+        if not row: raise LookupError("session")
+        return {**dict(row),"config":json.loads(row["config"]),"snapshot":json.loads(row["snapshot"])}
+
+    def job(self,jid,owner):
+        with transaction() as c:
+            row=c.execute("""SELECT j.* FROM agent_job j JOIN agent_session s ON s.id=j.sid
+                            WHERE j.id=? AND s.owner=?""",(jid,owner)).fetchone()
+        if not row: raise LookupError("job")
+        return {**dict(row),"result":json.loads(row["result"] or "null")}
+
+    def retrieve(self,owner,student):
+        with transaction() as c:
+            c.execute("DELETE FROM agent_memory WHERE expires<=?",(time.time(),))
+            return {k:json.loads(v) for k,v in c.execute(
+                "SELECT key,value FROM agent_memory WHERE owner=? AND student=?",(owner,student))}
+
+    def put(self,c,owner,student,key,value,ttl=90*86400):
+        c.execute("INSERT OR REPLACE INTO agent_memory VALUES(?,?,?,?,?)",
+                  (owner,student,key,dump(value),time.time()+ttl))
+
+    def history(self,sid,after=0,trace_id=None,event_id=None,tool_call_id=None):
+        with transaction() as c:
+            rows=c.execute("""SELECT * FROM agent_trace WHERE sid=? AND seq>?
+            AND (? IS NULL OR trace_id=?) AND (? IS NULL OR event_id=?)
+            AND (? IS NULL OR tool_call_id=?) ORDER BY seq LIMIT 200""",
+            (sid,after,trace_id,trace_id,event_id,event_id,tool_call_id,tool_call_id))
+            return [{**dict(r),"detail":json.loads(r["detail"])} for r in rows]
