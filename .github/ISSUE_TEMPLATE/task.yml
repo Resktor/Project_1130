@@ -1,0 +1,32 @@
+name: 开发任务
+description: 指派给指定成员，或留空供团队认领
+title: "模块｜任务目标"
+labels: ["task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请选择一个 P0 / P1 / P2 标签。指定任务请在右侧选择 Assignees，自由认领请留空。
+        如果依赖尚未合入，添加 blocked。请勿填写真实学生数据、令牌或配对信息。
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目标与范围
+      description: 谁遇到什么问题？本次要改什么，哪些行为必须保留？
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收清单
+      placeholder: |
+        - [ ] 正常流程可完成
+        - [ ] 失败后不重复推进课堂
+        - [ ] 提供可复现的测试结果
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 代码入口、测试方式与依赖
+      description: 列出相关路径和依赖的 Issue 或 PR 编号。涉及真机时请单独说明授权条件。
