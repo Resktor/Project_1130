@@ -98,11 +98,16 @@ def _map_perception_signal(req: PerceptionEventRequest) -> str | None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init_db()
+    if not transfer.tablet:
+        _app.state.runtime = create_runtime()
+        _app.state.runtime.initialize()
     transfer.start()
     kb_service.load_kb()
     try:
         yield
     finally:
+        if not transfer.tablet:
+            await _app.state.runtime.shutdown()
         _close_sse_subscribers()
         transfer.stop()
         await llm_service.close_http_client()
@@ -114,6 +119,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+if not transfer.tablet:
+    from .agent import create_runtime
+    from .agent.api import router as agent_router
+    app.include_router(agent_router)
 app.include_router(social_router)
 app.include_router(transfer.router)
 app.include_router(speaking_api.router)

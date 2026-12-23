@@ -311,6 +311,9 @@ def listen(sid: str, req: Listen, request: Request):
                 and s["floorOwner"] == "student" and s["currentDirective"]["status"] == "completed"
                 and (not lesson.get("pointRequired") or s.get("activePointing") or lesson.get("offer")))
 
+    from . import transfer
+    if transfer.tablet:
+        return speaking_mic.microphone(current)
     from .agent.adapters import WukongRobotAdapter
     return WukongRobotAdapter.listen(current)
 
@@ -343,8 +346,12 @@ async def execute(sid: str, req: Dispatch, request: Request):
     if d["allowSpeech"] and s.get("workshop", {}).get("agent") == "deepseek" and d["intent"] != "workshop_finish":
         # Never attach speculative text to the transcript or authorize an action.
         d = {**d, "upcomingLine": speaking_workshop.upcoming_line(s)}
-    from .agent.adapters import WukongRobotAdapter
-    result = await WukongRobotAdapter.perform_claimed(d)
+    from . import transfer
+    if transfer.tablet:
+        result = await asyncio.to_thread(speaking_robot.perform, d)
+    else:
+        from .agent.adapters import WukongRobotAdapter
+        result = await WukongRobotAdapter.perform_claimed(d)
     # Perception can update the session while the speaker is active. Reconcile only
     # the receipt, never resend audio or overwrite a newer student turn.
     for _ in range(3):
