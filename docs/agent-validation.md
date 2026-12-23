@@ -7,18 +7,18 @@
 | 验证 | 观测结果 | 范围 |
 |---|---|---|
 | 原后端基线 | 200 通过 | 修改前，Python 3.12 |
-| 后端全量 | 227 通过，9.857 秒 | 原 200 项与新增 27 项，含进程终止后恢复 |
+| 后端全量 | 243 通过，10.392 秒 | 原 200 项与新增 43 项，含进程终止后恢复 |
 | React / TypeScript / Vite | 通过 | npm ci 后运行 npm run build，含 tsc -b |
-| 原浏览器脚本 | 10 通过 | Playwright、Chrome，课堂夹具与模拟设备 |
+| 原浏览器脚本 | 12 通过 | Playwright、Chrome，课堂夹具与模拟设备 |
 | v1 调试页 | 通过 | 合并服务和独立服务分别验证，认证、开课、输入、SSE、暂停、只读回放 |
-| OpenAPI | 一致 | 合并应用 73 个路径，包括 30 个 v1 路径，调试静态页未列入接口 |
+| OpenAPI | 一致 | 合并应用 74 个路径，包括 30 个 v1 路径，调试静态页未列入接口 |
 | SQLite | 通过 | 空白旧库加表、回滚、比较 sqlite_master、重新安装 |
 | Ruff | 通过 | 新增 Python 模块、演示启动器和新增测试 |
 | 真实模型 | 未运行 | 未使用个人云端密钥，无真实教学质量、token 费用和时延结论 |
 | 真机及在线语音 | 未运行 | 无实体动作、麦克风、外放、摄像头、在线 ASR/TTS 或配对验收 |
 | Android APK 和学校业务系统 | 未运行 | 未构建 APK，未连接外部业务服务 |
 
-新增 test_agent_runtime.py 覆盖 26 项，test_agent_process.py 另含 1 项。后端日志中的 Submission section 11 failed 是故意提供不完整提交结果的异常用例，基线也有此输出。当前测试依赖提醒 Starlette TestClient 的 httpx 路径后续会弃用。前端构建使用独立 Node 22.16.0，应用内置 Node 受 macOS 动态库加载限制。写作脚本第一次访问本机模型夹具出现 502，设置 NO_PROXY 后单独重跑与整组复跑均通过。
+test_agent_runtime.py 覆盖 29 项，test_agent_process.py 另含 1 项。PR #3 与归属校验新增 13 项。后端日志中的 Submission section 11 failed 是故意提供不完整提交结果的异常用例，基线也有此输出。当前测试依赖提醒 Starlette TestClient 的 httpx 路径后续会弃用。前端构建使用独立 Node 22.16.0，应用内置 Node 受 macOS 动态库加载限制。写作脚本第一次访问本机模型夹具出现 502，设置 NO_PROXY 后单独重跑与整组复跑均通过。
 
 ### 场景对应
 
@@ -51,13 +51,17 @@ export NO_PROXY=127.0.0.1,localhost
 
 ```sh
 export LESSON_URL=http://127.0.0.1:5173 NODE_PATH="$PWD/output/node_modules"
-for suite in speakingAgent speakingWorkshop speakingRestart speakingRecovery speakingMotion speakingObservation speakingVoice speakingWelcome courseSwitch workshop
+for suite in speakingReflection speakingPerception speakingAgent speakingWorkshop speakingRestart speakingRecovery speakingMotion speakingObservation speakingVoice speakingWelcome courseSwitch workshop
 do
   node "tests/$suite.cjs" || exit 1
 done
 ```
 
 调试页脚本另起已设置临时教师凭证的 v1 服务，使用相同的 TOKEN 运行 `DEMO_TOKEN="$TOKEN" LESSON_URL=http://127.0.0.1:8134 node tests/runtimeDebug.cjs`。请保持 NODE_PATH 指向 Playwright 所在目录。
+
+## PR #3 集成验证
+
+源提交 ec03065，开发分支合并前 92c8d24。仅保留 app/agent/runtime.py 的 AgentRuntime，两个入口共用 speaking_api.build_session、reduce、receipt 和 speaking_review。已验证教师归属校验、跨账号专项拒绝、默认不引入跨课数据、模型仅接收允许的教材编号、再练四次后核验。原 speakingObservation 脚本在静默模式异步写入时提前推进虚拟时钟，已改为等待后端回执和界面选项更新，默认和 SIMULATE_HANDS=1 两种运行均通过。没有调用在线模型或真机。
 
 ## 交付状态
 

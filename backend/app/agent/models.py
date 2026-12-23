@@ -157,9 +157,18 @@ class Planner:
             )
         )
         history = []
+        cross_course = {}
+        if ctx.config.get("use_legacy_profile"):
+            from .profile import learning_context
+
+            cross_course = learning_context(ctx.state["owner"], ctx.state["student"])
         while self.rounds < 4:
             data = {
                 "profile": ctx.memories.get("profile"),
+                "cross_course": cross_course,
+                "previous_speaking_weaknesses": ctx.memories.get(
+                    "last_speaking", {}
+                ).get("weaknesses", []),
                 "previous": ctx.memories.get("progress"),
                 "notes": {
                     k: v for k, v in ctx.memories.items() if k.startswith("note_")

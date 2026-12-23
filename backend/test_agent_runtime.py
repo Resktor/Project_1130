@@ -135,6 +135,83 @@ class Turns(Sandbox, unittest.IsolatedAsyncioTestCase):
         await self.start()
         self.assertIn("最近", self.snap()["lesson"]["plan"][0])
 
+    async def test_review_to_followup_and_scope(self):
+        from fastapi import HTTPException
+
+        await self.start(scenario="A")
+        previous = self.sid
+        for card in course.cards("A"):
+            lesson = self.snap()["lesson"]
+            if route := course.target(lesson, card.key):
+                await self.wait(self.send("point", pointing=route))
+            if card.key == "time":
+                await self.answer(
+                    "Glass Hall is twenty seconds faster than Market Ramp."
+                )
+            await self.answer(card.example)
+        plan = self.snap()["lesson"]["reflection"]["nextSessionPlan"]
+        self.assertEqual(plan["focusKey"], "time")
+        for owner, student in (("b", "s"), ("a", "other")):
+            with self.assertRaises(HTTPException) as err:
+                self.r.create_session(
+                    owner,
+                    Settings(
+                        student=student, mode="demo", previous_session_id=previous
+                    ),
+                )
+            self.assertEqual(err.exception.status_code, 404)
+        await self.start(previous_session_id=previous)
+        self.assertEqual(self.snap()["lesson"]["scenarioId"], "B")
+        cards = course.steps_for(self.snap()["lesson"])
+        self.assertEqual(len(cards), 4)
+        for card in cards:
+            if route := course.target(self.snap()["lesson"], card.key):
+                await self.wait(self.send("point", pointing=route))
+            await self.answer(card.example)
+        self.assertIn(
+            "首次独立完成", self.snap()["lesson"]["reflection"]["verificationZh"]
+        )
+
+    async def test_profile_opt_in_only_exports_known_keys(self):
+        db.init_db()
+        db.save_student_memory(
+            "s",
+            {},
+            {
+                "weakPoints": [
+                    {"anchor": "kp_time_place", "reason": "private-comment"},
+                    {"anchor": "kp_club_vocab", "status": "mastered"},
+                    "private-key",
+                ]
+            },
+            {},
+        )
+        self.fixture("advance", "advance")
+        with patch.dict(os.environ, WUKONG_LEGACY_OWNERS='{"s":"a"}'):
+            for consent in (False, True):
+                await self.start(mode="full", use_legacy_profile=consent)
+                await self.answer("Where are you going?")
+                payload = self.model.prompts[-1][-1]["content"]
+                self.assertEqual("kp_time_place" in payload, consent)
+                self.assertNotIn("private", payload)
+                self.assertNotIn("kp_club_vocab", payload)
+
+    async def test_review_focus_is_bounded_by_current_evidence(self):
+        from app import speaking_review
+
+        state = {
+            "reflection": {
+                "weaknesses": ["time", "distance"],
+                "nextSessionPlan": speaking_review.plan_for("B", "time", "test"),
+            },
+            "reviewFocus": "untrusted",
+        }
+        speaking_review.personalize(state, ["distance"])
+        self.assertEqual(state["reflection"]["nextSessionPlan"]["focusKey"], "distance")
+        state["reviewFocus"] = "time"
+        speaking_review.personalize(state, ["distance"])
+        self.assertEqual(state["reflection"]["nextSessionPlan"]["focusKey"], "time")
+
     async def test_complete_writing(self):
         await self.start("writing")
         await self.answer("社交媒体|学生|考试成绩|100-150")

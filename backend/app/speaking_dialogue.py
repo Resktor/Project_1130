@@ -336,7 +336,6 @@ def completed(s):
     s["floorOwner"] = "student"
     if intent == "workshop_finish":
         s.update(phase="done", completed=True, floorOwner="none",confirmedRoute=s["chosenRoute"])
-        s["nextPractice"] = "下次不看例句，独立复述改道方案" if s["scaffoldUsage"] else "换一个出行偏好，尝试给出两种建议"
         d["expectedNext"] = ["restart"]
         return
     if intent == "greet_and_state_need":

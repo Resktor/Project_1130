@@ -28,6 +28,8 @@ class Settings(Strict):
     cooldown: int = Field(default=30, ge=12, le=300)
     motion: Literal["off", "preview"] = "off"
     visual_consent: bool = False
+    use_legacy_profile: bool = False
+    previous_session_id: Id | None = None
 
 
 class Event(Strict):

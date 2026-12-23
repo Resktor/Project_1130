@@ -219,6 +219,7 @@ class EventIngestRequest(BaseModel):
 
 
 PerceptionEventType = Literal[
+    "map_point",
     "gaze_change",
     "behavior_start",
     "behavior_end",

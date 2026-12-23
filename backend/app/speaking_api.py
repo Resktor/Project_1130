@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from contextlib import closing
 from datetime import UTC, datetime
 from typing import Literal
@@ -11,10 +12,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from . import db, speaking_mic, speaking_robot, speaking_workshop, speaking_agent
 from . import speaking_dialogue as policy
+from . import speaking_review as welcome
 from .schemas import LlmOverride
 from .speaking_language import Route
 
 router = APIRouter(prefix="/api/speaking")
+POINT_CONFIDENCE = 0.75
+HELP_COOLDOWN_SECONDS = 60
 
 
 class Create(BaseModel):
@@ -23,7 +27,8 @@ class Create(BaseModel):
     scenarioId: str | None = None
     agent: Literal["deepseek"] | None = "deepseek"
     demo: bool = False
-    lesson: Literal["quick","workshop"] = "quick"
+    lesson: Literal["quick", "workshop", "preview", "followup"] = "quick"
+    previousSessionId: str | None = Field(default=None, pattern=r"^spk_[0-9a-f]{32}$")
 
 
 class Input(BaseModel):
@@ -32,7 +37,7 @@ class Input(BaseModel):
     version: int = Field(ge=0)
     type: Literal[
         "ready",
-        "offer_help", "accept_help", "dismiss_help",
+        "offer_help", "accept_help", "dismiss_help", "quiet_on", "quiet_off",
         "point",
         "pause",
         "speech_start",
@@ -84,6 +89,7 @@ def history(student, source):
         rows = conn.execute(
             """SELECT state,completed_at FROM speaking_sessions
             WHERE student=? AND unit=? AND source=? AND completed_at IS NOT NULL
+            AND json_extract(state, '$.preview') IS NULL
             ORDER BY completed_at DESC LIMIT 10""",
             (student, policy.UNIT, source),
         ).fetchall()
@@ -113,28 +119,61 @@ def simulated_history(studentId: str):
     return history(studentId, "simulated")
 
 
-def build_session(req, prior):
-    s = policy.new_session(req.studentId, req.scenarioId, prior)
-    if req.lesson == "workshop":
-        if req.agent and prior:
-            s["previousPractice"] = {key: value["performance"] for key,value in prior[0]["learningEvidence"].items()}
-        s["workshop"] = dict(answers=[], repairs=0, attempted=False, attempts=0, memory=[],
-                             extensions=[], practice=[], agent=req.agent, demo=req.demo)
-        s["plan"] = ["约十分钟，五个情境，每段四次回应", "根据偏好选择路线，交换角色后独立改道"]
-    return s
-
-
 @router.post("/sessions")
 def create(req: Create):
     if req.scenarioId is not None and req.scenarioId not in policy.KB["scenarios"]:
         raise HTTPException(422, "未知情境")
-    prior = history(req.studentId, "simulated")
+    if req.lesson == "followup":
+        if not req.previousSessionId:
+            raise HTTPException(422, "缺少上轮会话")
+        prior = [lookup(req.previousSessionId, req.studentId)]
+    elif req.lesson == "preview":
+        prior = []
+    else:
+        prior = history(req.studentId, "simulated")
     s = build_session(req, prior)
     with closing(db.get_connection()) as conn, conn:
         conn.execute(
             "INSERT INTO speaking_sessions VALUES(?,?,?,?,?,?,NULL)",
             (s["sessionId"], req.studentId, policy.UNIT, s["source"], 0, json.dumps(s)),
         )
+    return s
+
+
+def build_session(req, prior):
+    scenario, agent, plan = req.scenarioId, req.agent, None
+    preview = req.lesson == "preview"
+    if req.lesson == "followup":
+        if not req.previousSessionId or scenario or req.demo:
+            raise HTTPException(422, "请从已完成的复盘进入专项练习")
+        previous = prior[0]
+        if previous["source"] != "simulated" or not previous["completed"] or "reflection" not in previous:
+            raise HTTPException(409, "该轮尚无可用复盘")
+        plan = previous["reflection"]["nextSessionPlan"]
+        scenario, agent = plan["scenarioId"], previous["workshop"]["agent"]
+        preview = previous.get("preview", False)
+    elif req.previousSessionId:
+        raise HTTPException(422, "只有专项练习需要上轮会话")
+    elif preview:
+        if req.demo:
+            raise HTTPException(422, "复盘试练请先独立回答")
+        scenario, agent, prior = scenario or "A", None, []
+        plan = welcome.plan_for(scenario, "time", "试着比较两条无台阶路线。")
+    s = policy.new_session(req.studentId, scenario, prior)
+    if req.lesson != "quick":
+        if agent and prior:
+            s["previousPractice"] = {key: value["performance"] for key,value in prior[0]["learningEvidence"].items()}
+        s["workshop"] = dict(answers=[], repairs=0, attempted=False, attempts=0, memory=[],
+                             extensions=[], practice=[], agent=agent, demo=req.demo)
+        s["plan"] = ["约十分钟，五个情境，每段四次回应", "根据偏好选择路线，交换角色后独立改道"]
+        if plan:
+            s["practicePlan"] = plan
+            s["plan"] = [plan["title"], plan["checkZh"], plan["supportZh"]]
+            if req.previousSessionId:
+                s["previousSessionId"] = req.previousSessionId
+            if preview:
+                s["preview"] = True
+        s["currentDirective"]["reason"] = "，".join(s["plan"])
     return s
 
 
@@ -154,11 +193,18 @@ def read(sid: str, studentId: str):
     return lookup(sid, studentId)
 
 
+def receipt(s, event):
+    changed = policy.receipt(s, event)
+    if changed and s["completed"]:
+        welcome.reflect(s)
+    return changed
+
+
 async def reduce(s, e, decide=None, *, local_practice=False):
     if s["completed"]:
         return False
     if e.type == "receipt":
-        return policy.receipt(s, e)
+        return receipt(s, e)
     if s["phase"] == "align":
         if e.type != "ready":
             return False
@@ -178,22 +224,42 @@ async def reduce(s, e, decide=None, *, local_practice=False):
     if e.type == "ready":
         return False
     w = s.get("workshop")
+    if e.type in ("quiet_on", "quiet_off"):
+        if not w:
+            return False
+        w["quiet"] = e.type == "quiet_on"
+        if w["quiet"]:
+            w.pop("offer", None)
+        return True
     if e.type in ("offer_help", "accept_help", "dismiss_help"):
-        if (not w or not w.get("agent") or s["floorOwner"] != "student" or s.get("speaking")
-                or s["currentDirective"]["status"] != "completed"):
-            raise HTTPException(409, "请先等当前话轮完成。")
+        available = (w and s["floorOwner"] == "student" and not s.get("speaking")
+                     and s["currentDirective"]["status"] == "completed")
         if e.type == "offer_help":
-            return speaking_workshop.offer_help(s, e.trigger, policy.emit)
+            if not available or w.get("quiet") or w.get("hintUsed"):
+                return False
+            now = time.time()
+            if now - w.get("lastOfferAt", 0) < HELP_COOLDOWN_SECONDS:
+                return False
+            if not speaking_workshop.offer_help(s, e.trigger, policy.emit):
+                return False
+            w["lastOfferAt"] = now
+            return True
+        if not available:
+            raise HTTPException(409, "请先等当前话轮完成。")
         if not w.get("offer"):
             raise HTTPException(409, "已处理本次提醒。")
         if e.type == "accept_help":
-            await speaking_agent.respond(s, e, decide)
+            if w.get("agent"):
+                await speaking_agent.respond(s, e, decide)
+            else:
+                card = speaking_workshop.steps_for(s)[w["index"]]
+                speaking_workshop.repair(s, card, "", policy.emit, True)
         w.pop("offer", None)
         return True
     if w and e.type in ("point", "asr_final", "speech_start"):
         w.pop("offer", None)
     if e.type == "point":
-        s["activePointing"] = e.pointing if e.confidence >= 0.75 else None
+        s["activePointing"] = e.pointing if e.confidence >= POINT_CONFIDENCE else None
         speaking_workshop.map_feedback(s)
         return True
     if e.type in ("gaze_change", "behavior_start", "behavior_end"):
@@ -236,41 +302,37 @@ async def reduce(s, e, decide=None, *, local_practice=False):
     return True
 
 
-async def apply(s, event):
-    version = s["sessionVersion"]
-    if event.version != version:
-        raise HTTPException(409, "会话已更新，请刷新后再操作")
-    outcome = await reduce(s, event)
-    if not outcome:
-        return s
-    if outcome == "observed":
-        # Pure observation updates do not alter state-machine decisions or bump sessionVersion,
-        # preventing 409 conflicts with concurrent audio playback receipts.
-        with closing(db.get_connection()) as conn, conn:
-            conn.execute(
-                """UPDATE speaking_sessions SET state=?
-                WHERE id=? AND version=? AND completed_at IS NULL""",
-                (json.dumps(s, ensure_ascii=False), s["sessionId"], version),
-            )
-        return s
-    s["sessionVersion"] += 1
-    s["issues"] = [policy.LABELS[k] for k in policy.gaps(s)]
+def save(s, version, observation):
+    if not observation:
+        s["issues"] = [policy.LABELS[k] for k in policy.gaps(s)]
     at = datetime.now(UTC).isoformat() if s["completed"] else None
     with closing(db.get_connection()) as conn, conn:
         rows = conn.execute(
             """UPDATE speaking_sessions SET state=?,version=?,completed_at=?
             WHERE id=? AND version=? AND completed_at IS NULL""",
-            (json.dumps(s, ensure_ascii=False), version + 1, at, s["sessionId"], version),
+            (json.dumps(s, ensure_ascii=False), s["sessionVersion"], at, s["sessionId"], version),
         ).rowcount
-        if not rows:
+        if not rows and not observation:
             raise HTTPException(409, "并发输入，请重新读取状态")
+
+
+async def apply(s, event):
+    version = s["sessionVersion"]
+    if event.studentId != s["studentId"] or event.version != version:
+        raise HTTPException(409, "会话已更新，请刷新后再操作")
+    outcome = await reduce(s, event)
+    if outcome:
+        observation = outcome == "observed"
+        if not observation:
+            s["sessionVersion"] += 1
+        save(s, version, observation)
     return s
 
 
 @router.post("/sessions/{sid}/input")
 async def simulate(sid: str, event: Input, request: Request):
     s = lookup(sid, event.studentId)
-    if event.type in ("offer_help", "dismiss_help", "accept_help") or (event.type == "asr_final" and s.get("workshop",{}).get("agent")):
+    if event.type in ("offer_help", "dismiss_help", "accept_help", "quiet_on", "quiet_off") or (event.type == "asr_final" and s.get("workshop",{}).get("agent")):
         check_origin(request)
     if s["source"] != "simulated":
         raise HTTPException(403, "不能向正式会话注入模拟输入")
@@ -327,6 +389,8 @@ def listen(sid: str, req: Listen, request: Request):
 async def execute(sid: str, req: Dispatch, request: Request):
     check_origin(request)
     s = lookup(sid, req.studentId)
+    if s.get("preview"):
+        raise HTTPException(403, "复盘试练仅支持本地播音")
     d = s["currentDirective"]
     if (s["sessionVersion"] != req.version or d["directiveId"] != req.directiveId
             or d["status"] != "generated" or s["phase"] in ("align", "done")):
@@ -372,7 +436,17 @@ async def execute(sid: str, req: Dispatch, request: Request):
     raise HTTPException(409, "请刷新核对回执，未重复播报")
 
 
-async def perception(sid, student, req):
+def map_route(data) -> Route | None:
+    """Coordinates refer to the displayed map, not the raw camera image."""
+    if "route" in data:
+        return data["route"] if data["route"] in ("T", "R", "H") else None
+    x, y = data.get("x"), data.get("y")
+    if not all(type(v) in (int, float) and 0 <= v <= 1 for v in (x, y)):
+        return None
+    return "T" if x < 1 / 3 else "R" if x < 2 / 3 else "H"
+
+
+async def perception(sid, student, req, mapped_signal):
     """SSE is notification-only. There is no second consumer in the browser."""
     if not sid.startswith("spk_"):
         return
@@ -382,21 +456,26 @@ async def perception(sid, student, req):
         if error.status_code != 404:
             raise
         return
-    if req.type not in (
-        "speech_start",
-        "speech_end",
-        "asr_partial",
-        "asr_final",
-        "gaze_change",
-        "behavior_start",
-        "behavior_end",
-    ):
-        return
     # Public perception has no user-supplied model configuration or browser consent.
     if s.get("workshop",{}).get("agent") and req.type == "asr_final":
         return
     data = req.data
     if data.get("speaker", "student") != "student":
+        return
+    if mapped_signal in ("hand_raise", "map_point"):
+        if req.source != "video" or s["floorOwner"] != "student" or s["phase"] == "align":
+            return
+        if mapped_signal == "hand_raise":
+            if req.confidence < POINT_CONFIDENCE:
+                return
+            event = Input(studentId=student, version=s["sessionVersion"], type="offer_help", trigger="hands")
+        else:
+            route = map_route(data) if req.confidence >= POINT_CONFIDENCE else None
+            if route == s["activePointing"]:
+                return
+            event = Input(studentId=student, version=s["sessionVersion"], type="point",
+                          pointing=route, confidence=req.confidence)
+        await apply(s, event)
         return
     try:
         event = Input(

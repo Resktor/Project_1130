@@ -1,5 +1,5 @@
 """A ten-minute guided campus exchange. Each checkpoint needs a learner response."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
 from .speaking_language import numeric, rules
@@ -80,6 +80,38 @@ def cards(scenario):
         Card("verify", f"I can follow that! Straight to the plaza, then the {turn} path via {backup} to the Student Center. Right?",
              "核实改道后的走法，明确确认并友好道别。", "That's right. Have a great day!", "smile", "rest", other, check),
     ]
+
+
+def steps_for(s):
+    """A focused round reuses one complete scene, with its own opening context."""
+    steps = cards(s["scenarioId"])
+    plan = s.get("practicePlan")
+    if not plan:
+        return steps
+    scene = plan["scene"]
+    steps = steps[scene * 4:scene * 4 + 4]
+    rush = s["scenarioId"] == "B"
+    preference = "I'm in a hurry." if rush else "I'd like to walk less."
+    route = "Glass Hall" if rush else "Market Ramp"
+    opening = [
+        steps[0].line,
+        f"I need a step-free path to the Student Center. {preference} Which way from the Main Gate?",
+        f"I can't take stairs. {preference} Between Glass Hall and Market Ramp, which is faster and by how much?",
+        "I'll be the guide. Ask me how to get to the Student Center.",
+        f"We were going to take {route} to the Student Center, but it's closed! Which step-free path is open?",
+    ][scene]
+    steps[0] = replace(steps[0], line=opening)
+    return steps
+
+
+def finish_line(s):
+    scene = s.get("practicePlan", {}).get("scene", 4)
+    if scene == 4:
+        return FINISH
+    if scene == 3:
+        return "That's right! Enjoy your visit to the Student Center."
+    route = "Glass Hall" if s["scenarioId"] == "B" else "Market Ramp"
+    return f"Thanks! I'll take {route} to the Student Center."
 
 
 # Only offer the clue for the current difficulty. Never count a model answer
@@ -299,11 +331,11 @@ REVISED_LINES = {"point": FIX_MAP, "time": FIX_TIME, "distance": FIX_DISTANCE}
 def upcoming_line(s):
     """Only public lesson text. A bonus turn resumes at the next unanswered card."""
     w = s["workshop"]
-    steps = cards(s["scenarioId"])
+    steps = steps_for(s)
     bonus = w.get("bonus")
     index = len(w["answers"]) + int(not bonus)
     if index >= len(steps):
-        return FINISH
+        return finish_line(s)
     last = w["answers"][-1] if bonus else w
     if last.get("revised"):
         return REVISED_LINES.get(last["key"], steps[index].line)
@@ -313,15 +345,16 @@ def upcoming_line(s):
 def prompt(s, emit):
     lesson = s["workshop"]
     index = len(lesson["answers"])
-    steps = cards(s["scenarioId"])
+    steps = steps_for(s)
     if index == len(steps):
-        s["chosenRoute"] = target(s, "detour")
+        detour = target(s, "detour")
+        s["chosenRoute"] = detour if lesson["scene"] == 4 else ("H" if s["scenarioId"] == "B" else "R")
         s["phase"] = "decide_retell"
-        emit(s, "workshop_finish", "T10", "完成改道核验，向志愿者道谢", FINISH)
+        emit(s, "workshop_finish", "T10", "本轮任务完成，确认走法", finish_line(s))
         s["currentDirective"].update(gesture="nod", expression="heart")
         return
     card = steps[index]
-    scene = index // 4
+    scene = s["practicePlan"]["scene"] if "practicePlan" in s else index // 4
     lesson.update(index=index, total=len(steps), scene=scene, title=STAGES[scene], minutes=MINUTES[scene],
                   key=card.key, goal=card.goal, line=card.line, example=card.example, assistance=None, mapNote=None, partial=None,
                   pointRequired=bool(target(s, card.key)), closed=("H" if s["scenarioId"]=="B" else "R") if scene==4 else None)
@@ -398,6 +431,7 @@ def repair(s, card, t, emit, help_requested):
         if kind == "retry":
             line, face = SUPPORT, "clever"
     if not help_requested:
+        w.setdefault("firstRetry", {"turn": len(s["dialogue"]) - 1, "kind": kind})
         w["repairs"] += 1
         w["revised"] = True
     w["attempted"] = True
@@ -430,7 +464,7 @@ def respond(s, event, emit, sample):
     if control(s,event,emit):
         return
     t, w = event.text.strip(), s["workshop"]
-    card = cards(s["scenarioId"])[w["index"]]
+    card = steps_for(s)[w["index"]]
     text = t.lower().strip(" .?!")
     s["engine"] = "rules"
     if text in ("can you help me", "help", "give me a hint"):
@@ -454,8 +488,12 @@ def accept(s, card, answer, emit, sample, note, *, advance=True):
     if card.evidence:
         was_helped = s["learningEvidence"][card.evidence]["performance"] == "assisted"
         sample(s,card.evidence,answer,helped or was_helped)
+        if revised:
+            s["learningEvidence"][card.evidence]["revised"] = True
     w["answers"].append(dict(key=card.key,goal=card.goal,text=answer,assisted=helped,
                              revised=revised,point=s["activePointing"],note=note))
+    if "firstRetry" in w:
+        w["answers"][-1]["firstRetry"] = w.pop("firstRetry")
     w.update(attempted=False,revised=False,assistance=None,mapNote=None,partial=None)
     if card.key == "repair" or revised:
         s["corrected"] = True

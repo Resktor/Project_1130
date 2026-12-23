@@ -1,5 +1,7 @@
 # 悟空 Agent Runtime v1
 
+详见 [PR #3 感知、授权画像与专项再练](agent-runtime-v2.md)。
+
 ## 本地试课
 
 Python 3.12，从仓库根目录执行。仅启动 v1 时不需要构建 React。

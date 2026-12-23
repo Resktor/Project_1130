@@ -111,6 +111,25 @@ class AgentContract(unittest.TestCase):
         self.assertTrue(self.s["completed"])
         self.assertEqual(len(self.s["workshop"]["answers"]),20)
         self.assertEqual(self.model.await_count,22)
+        review = self.s["reflection"]
+        self.assertEqual(review["weaknesses"], ["point", "time"])
+        self.assertEqual(review["nextSessionPlan"]["focusKey"], "point")
+        self.assertEqual([x["originalEn"] for x in review["optimizations"]], ["Glass Hall is twenty seconds faster."])
+        self.s = self.client.post("/api/speaking/sessions", json=dict(
+            lesson="followup", studentId=self.student, previousSessionId=self.s["sessionId"])).json()
+        self.path = "/api/speaking/sessions/" + self.s["sessionId"]
+        self.assertEqual(self.s["workshop"]["agent"], "deepseek")
+        self.event(type="ready")
+        self.play()
+        for card in lesson.cards("B")[4:8]:
+            if card.key == "point":
+                self.event(type="point", pointing="R")
+            self.plan("extend", task="rain")
+            self.say(card.example)
+            self.play()
+        self.assertEqual(self.s["workshop"]["extensions"], [])
+        self.assertIn("首次独立完成", self.s["reflection"]["verificationZh"])
+        self.assertEqual(self.model.await_count, 26)
 
     def test_recommendation_does_not_require_repeating_the_comparison(self):
         self.plan()

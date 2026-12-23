@@ -6,16 +6,16 @@ import time
 
 from pydantic import BaseModel
 
-from .. import social, workshop, writing_dialogue
+from .. import social, speaking_review, speaking_workshop, workshop, writing_dialogue
 from .. import speaking_agent as tutor
 from .. import speaking_api as api
-from .. import speaking_dialogue as dialogue
 from ..schemas import ReadingAnswers
 from .protocol import AgentDecision, Event
 
 
 class SpeakingPlan(AgentDecision):
     intervention: tutor.Decision | None = None
+    review_focus: str | None = None
 
 
 class LessonState(BaseModel):
@@ -44,6 +44,21 @@ class Speaking:
     completion_conditions = "完成末轮回执"
     material = staticmethod(api.materials)
 
+    @staticmethod
+    def followup(previous, config):
+        from fastapi import HTTPException
+
+        lesson = previous["lesson"]
+        if config["scenario"] or not lesson.get("reflection"):
+            raise HTTPException(
+                422, "followup requires a review and derives its own scenario"
+            )
+        return api.Create(
+            studentId=config["student"],
+            lesson="followup",
+            previousSessionId=lesson["sessionId"],
+        ), [lesson]
+
     async def run(self, ctx):
         e, c, snap = ctx.event, ctx.config, ctx.snapshot
         if e.type == "ready":
@@ -55,7 +70,10 @@ class Speaking:
                 lesson="quick" if c["mode"] == "quick" else "workshop",
                 demo=c["mode"] == "demo",
             )
-            snap["lesson"] = api.build_session(req, [prior] if prior else [])
+            history = [prior] if prior else []
+            if c.get("previous_session_id"):
+                req, history = ctx.runtime.previous_lesson(ctx.state["owner"], c)
+            snap["lesson"] = api.build_session(req, history)
             if prior and req.lesson == "workshop":
                 snap["lesson"]["plan"].insert(
                     0, "最近练习 " + prior["scenarioId"] + " · " + prior["nextPractice"]
@@ -98,12 +116,25 @@ class Speaking:
             messages[0]["content"] += (
                 "\n上面的 action 等字段放进 intervention，最终必须有 intervention，外层 decision 与教学意图一致，extend 对应 advance。"
             )
+            candidates = [
+                a["key"] for a in w["answers"] if a["revised"] or a["assisted"]
+            ]
+            final_turn = w["index"] == len(
+                speaking_workshop.steps_for(state)
+            ) - 1 and not w.get("bonus")
+            if candidates and final_turn:
+                messages[0]["content"] += (
+                    "\n可结合历次弱项和授权学情，从以下本课修正或受助任务中选一个 review_focus，"
+                    "只返回任务键。" + json.dumps(candidates)
+                )
             start = time.monotonic()
             plan = await ctx.planner.decide(messages, SpeakingPlan)
             if not plan.intervention or plan.decision != {"extend": "advance"}.get(
                 plan.intervention.action, plan.intervention.action
             ):
                 raise ValueError("intervention")
+            if final_turn and plan.review_focus in candidates:
+                state["reviewFocus"] = plan.review_focus
             return tutor.validate_decision(
                 plan.intervention.model_dump(),
                 (time.monotonic() - start) * 1000,
@@ -117,7 +148,7 @@ class Speaking:
                 break
 
             def ack(status, directive=d):
-                if not dialogue.receipt(
+                if not api.receipt(
                     s,
                     api.Input(
                         studentId=c["student"],
@@ -133,6 +164,10 @@ class Speaking:
             ack("running")
             await self.render(ctx, d)
             ack("completed")
+        if s.get("reflection"):
+            speaking_review.personalize(
+                s, ctx.memories.get("last_speaking", {}).get("weaknesses", [])
+            )
         s["sessionVersion"] += 1
         snap.update(
             task="done" if s["completed"] else w.get("key", s["phase"]),
@@ -172,10 +207,12 @@ class Speaking:
 
     def summary(self, ctx):
         s = ctx.snapshot["lesson"]
-        return {
+        result = {
             k: s[k]
             for k in ("scenarioId", "learningEvidence", "hadReference", "nextPractice")
         }
+        result["weaknesses"] = s.get("reflection", {}).get("weaknesses", [])
+        return result
 
 
 class Writing:

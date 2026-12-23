@@ -7,7 +7,7 @@ import secrets
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import Field, SecretStr
@@ -405,3 +405,13 @@ async def metrics(a: A) -> dict[str, int]:
                 (a.owner,),
             )
         )
+
+
+async def legacy_profile(student_id: Id, response: Response, a: A) -> dict:
+    from .profile import build_student_profile, linked
+
+    a.teacher()
+    if not linked(a.owner, student_id):
+        raise HTTPException(404, "student")
+    response.headers["Cache-Control"] = "no-store"
+    return build_student_profile(student_id)

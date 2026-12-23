@@ -1,0 +1,5 @@
+{"source":"video","type":"map_point","t":1.0,"detected_t":1.08,"confidence":0.96,"data":{"route":"H"}}
+{"source":"video","type":"map_point","t":1.0,"detected_t":1.08,"confidence":0.96,"data":{"x":0.82,"y":0.45}}
+{"source":"audio","type":"asr_final","t":2.0,"detected_t":2.12,"confidence":0.96,"data":{"speech_id":11,"speaker":"student","text":"I'd take this one."}}
+{"source":"audio","type":"asr_final","t":3.0,"detected_t":3.12,"confidence":0.96,"data":{"speech_id":12,"speaker":"student","text":"Go ahead."}}
+{"source":"video","type":"behavior_start","t":4.0,"detected_t":4.08,"confidence":0.94,"data":{"behavior":"hand_raise","speaker":"student"}}

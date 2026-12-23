@@ -91,6 +91,13 @@ class AgentRuntime:
     def create_session(self, owner, settings: Settings):
         if settings.skill not in self.skills:
             raise HTTPException(422, "unsupported skill")
+        if settings.use_legacy_profile:
+            from .profile import linked
+
+            if not linked(owner, settings.student):
+                raise HTTPException(403, "unlinked legacy student")
+        if settings.previous_session_id:
+            self.previous_lesson(owner, settings.model_dump())
         sid = uid()
         with transaction() as c:
             c.execute(
@@ -98,6 +105,24 @@ class AgentRuntime:
                 (sid, owner, settings.student, settings.model_dump_json(), "{}"),
             )
         return self.get_state(sid, owner)
+
+    def previous_lesson(self, owner, config):
+        try:
+            previous = self.get_state(config["previous_session_id"], owner)
+        except LookupError:
+            raise HTTPException(404, "session") from None
+        if previous["student"] != config["student"]:
+            raise HTTPException(404, "session")
+        if (
+            previous["status"] != "completed"
+            or previous["config"]["skill"] != config["skill"]
+            or previous["config"]["mode"] != config["mode"]
+        ):
+            raise HTTPException(409, "incompatible previous session")
+        skill = self.skills[config["skill"]]
+        if not hasattr(skill, "followup"):
+            raise HTTPException(422, "followup unsupported")
+        return skill.followup(previous["snapshot"], config)
 
     def get_state(self, sid, owner):
         return self.store.session(sid, owner)

@@ -2271,6 +2271,53 @@
         ]
       }
     },
+    "/api/runtime/profile/{student_id}": {
+      "get": {
+        "summary": "Legacy Profile",
+        "operationId": "legacy_profile_api_runtime_profile__student_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Student Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Legacy Profile Api Runtime Profile  Student Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/social/vision/frame": {
       "post": {
         "summary": "Frame",
@@ -3909,10 +3956,24 @@
             "type": "string",
             "enum": [
               "quick",
-              "workshop"
+              "workshop",
+              "preview",
+              "followup"
             ],
             "title": "Lesson",
             "default": "quick"
+          },
+          "previousSessionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^spk_[0-9a-f]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previoussessionid"
           }
         },
         "additionalProperties": false,
@@ -4501,6 +4562,8 @@
               "offer_help",
               "accept_help",
               "dismiss_help",
+              "quiet_on",
+              "quiet_off",
               "point",
               "pause",
               "speech_start",
@@ -5485,6 +5548,7 @@
           "type": {
             "type": "string",
             "enum": [
+              "map_point",
               "gaze_change",
               "behavior_start",
               "behavior_end",
@@ -6371,6 +6435,23 @@
             "type": "boolean",
             "title": "Visual Consent",
             "default": false
+          },
+          "use_legacy_profile": {
+            "type": "boolean",
+            "title": "Use Legacy Profile",
+            "default": false
+          },
+          "previous_session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,100}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Session Id"
           }
         },
         "additionalProperties": false,

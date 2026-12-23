@@ -63,7 +63,11 @@ def _close_sse_subscribers() -> None:
 
 def _map_perception_signal(req: PerceptionEventRequest) -> str | None:
     behavior = req.data.get("behavior")
+    if req.type == "map_point":
+        return "map_point"
     if req.type == "behavior_start":
+        if behavior in ("hand_raise", "hands_up"):
+            return "hand_raise"
         if behavior == "look_away":
             return "distracted"
         if behavior == "face_robot":
@@ -123,6 +127,8 @@ if not transfer.tablet:
     from .agent import create_runtime
     from .agent.api import router as agent_router
     app.include_router(agent_router)
+    from .agent.api import legacy_profile
+    app.add_api_route("/api/runtime/profile/{student_id}", legacy_profile, methods=["GET"])
 app.include_router(social_router)
 app.include_router(transfer.router)
 app.include_router(speaking_api.router)
@@ -295,7 +301,7 @@ async def ingest_event(
             payload=event_payload,
             client_latency_ms=client_latency_ms,
         )
-        await speaking_api.perception(resolved_session_id, resolved_student_id, req)
+        await speaking_api.perception(resolved_session_id, resolved_student_id, req, mapped_signal)
         _publish_perception_event(
             {
                 "eventId": event_id,
