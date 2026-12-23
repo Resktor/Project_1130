@@ -391,6 +391,33 @@ class Turns(Sandbox, unittest.IsolatedAsyncioTestCase):
         self.r.resume(self.sid, "a")
         self.assertGreater(self.snap()["deadline"], time.time())
 
+    async def test_backend_is_explicit_and_scoped(self):
+        from app.agent.adapters import MockBackend
+        from app.agent.tools import build_registry
+
+        seen = []
+
+        async def save(data):
+            seen.append(data)
+            return {"saved": True}
+
+        self.r.engine.registry = build_registry(
+            MockBackend({("LearningRecordService", "save_progress"): save})
+        )
+        await self.start()
+        action = Action(tool="backend.save_progress")
+        for role, status in [("student", "failed"), ("teacher", "completed")]:
+            job = await self.wait(
+                self.r.submit_event(
+                    self.sid, "a", Event(type="external"), action, role
+                ),
+                status,
+            )
+        self.assertEqual(job["result"]["data"]["mode"], "mock")
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0]["student"], "s")
+        self.assertNotIn("dialogue", seen[0])
+
     async def test_no_backend(self):
         result = await RestBackend({}, None).call(
             ServiceRequest("StudentService", "get", {})

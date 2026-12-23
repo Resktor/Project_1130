@@ -108,6 +108,8 @@ class ServiceRequest:
 
 
 class BackendAdapter(Protocol):
+    mode: str
+
     async def call(self, request: ServiceRequest) -> dict: ...
 
 
@@ -130,6 +132,8 @@ class MockBackend(LocalBackend):
 
 class RestBackend:
     """Only pre-bound HTTPS endpoints, no redirects or automatic write retries."""
+
+    mode = "http"
 
     def __init__(self, endpoints, token):
         self.endpoints, self.token = endpoints, token

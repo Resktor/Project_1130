@@ -177,7 +177,7 @@ CATALOG = {
 }
 
 
-def build_registry():
+def build_registry(backend=None):
     registry = Registry()
     readers = ("teacher", "model", "skill", "student")
 
@@ -314,6 +314,48 @@ def build_registry():
             permissions=readers if not resource else ("teacher", "skill", "model"),
             capabilities=(name,),
         )
+    if backend is not None:
+        from .adapters import ServiceRequest
+
+        def endpoint(service, operation):
+            async def request(_, ctx):
+                # Never accept an endpoint, student ID or raw transcript from the caller.
+                payload = {
+                    "owner": ctx.state["owner"],
+                    "student": ctx.state["student"],
+                    "skill": ctx.skill.skill_id,
+                }
+                if operation in ("save_progress", "submit_assessment"):
+                    payload.update(
+                        task=ctx.snapshot["task"],
+                        completed=ctx.snapshot["completed"],
+                        version=ctx.state["version"],
+                        session_id=ctx.state["id"],
+                    )
+                response = await backend.call(
+                    ServiceRequest(service, operation, payload)
+                )
+                if "error" in response:
+                    raise ConnectionError(response["error"])
+                return {"data": response}
+
+            return request
+
+        for service, operation in [
+            ("StudentService", "get_student"),
+            ("LearningRecordService", "save_progress"),
+            ("AssessmentService", "submit_assessment"),
+            ("ReportService", "generate_report"),
+        ]:
+            bind(
+                "backend." + operation,
+                endpoint(service, operation),
+                mode=backend.mode,
+                timeout=7,
+                permissions=("teacher",),
+                risk_level="private",
+            )
+
     for prefix, names in CATALOG.items():
         for name in names.split():
             key = prefix + "." + name
