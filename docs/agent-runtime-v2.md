@@ -1,6 +1,6 @@
 # 悟空口语课｜Agent Runtime 感知与学情联调
 
-基线 `1dbf3ac` · Step 2 · Unit 2 迎新服务台 · 供苗骞、刘俊毅联调
+PR #3 集成版 · 基线 `1dbf3ac` · Unit 2 迎新服务台 · 供苗骞、刘俊毅联调
 
 **先跑接口**。进入 `backend`，在已安装依赖的 Python 环境运行 `python -m unittest test_runtime -v`。测试使用临时数据库和合成事件，无需真机、摄像头、密钥或运行中的服务。下方是暂定协议，收到感知端样本后再校准。
 
@@ -41,7 +41,7 @@
 
 ## 跨课画像 · 只读
 
-`GET /api/runtime/profile/{student_id}` 使用原始学生 ID。返回 `studentId` 和 `units`。只汇合同一个 ID 的记录，缺失返回 `null`，不初始化记忆、不写表。请用测试账号在本机联调，复盘可能包含学生原话。
+合并服务的 `GET /api/runtime/profile/{student_id}` 仅允许已认证且有归属关系的教师访问。沿用 [v1 令牌配置](agent-runtime.md)，另由运维设置 `WUKONG_LEGACY_OWNERS`，值为原始学生 ID 到唯一 owner 的 JSON 映射，例如 `{"sample":"school"}`。缺少令牌返回 401，学生令牌返回 403，未映射或跨账号返回 404。独立 v1 服务不暴露此原始画像接口。返回 `studentId` 和 `units`。只汇合同一个 ID 的记录，缺失返回 `null`，不初始化记忆、不写表。请用测试账号在本机联调，复盘可能包含学生原话。
 
 | 字段 | 数据与来源 |
 | --- | --- |
@@ -49,6 +49,18 @@
 | `units["unit-speaking-welcome"].real`、`.simulated` | 各取最新已完成且有复盘的一轮，包含 `source`、`sessionId`、`completedAt`、`reflection.weaknesses` 和下轮任务。跳过免密钥试练、未结课和无复盘的记录。当前课堂创建的是模拟会话，使用实体播音也不改变来源。 |
 
 各课当前可能使用不同 ID。该接口不会凭昵称或设备自动把不同账号认成一个学生。
+
+## v1 复盘和授权学情
+
+在 `POST /api/v1/sessions` 中设置 `use_legacy_profile: true` 可按上面的映射启用跨课参考。默认关闭。只允许把教材已知的未掌握知识点和口语任务键加入规划上下文，保留来源区分，不向模型传输旧课原话、评语或身份信息。旧表须存在于同一 SQLite 文件中。不要让两个服务进程同时管理该文件。
+
+v1 口语课完成后，查看 `snapshot.lesson.reflection`。下一轮创建时传入上一节 v1 会话 ID，例如以下请求体，调用时替换 ID。学生、owner、技能和模式必须相同，不指定 scenario。服务端在创建与开课时分别核对上轮终态，切换情境并生成四轮任务。原课堂的 spk_ ID 仍使用下方原接口。
+
+```json
+{"student":"sample","skill":"speaking","mode":"demo","previous_session_id":"0123456789abcdef0123456789abcdef"}
+```
+
+v1 选题仅从本轮修正或受助的任务中采用模型建议，优先参考历史重复弱项作为备选。缺少可用建议时保留教材规则。课堂回执失败不会写入完成复盘。
 
 ## Step 1 · 复盘与再次核验
 
@@ -59,9 +71,9 @@
 ## 本次接入范围
 
 1. **输入**。沿用 `POST /api/events` 和 `POST /api/speaking/sessions/{sid}/input`。前者供感知服务使用，后者处理课堂输入和模拟回执。SSE 只通知页面刷新。完整课的公开 `asr_final` 不直接触发付费模型判分。
-2. **决策与执行**。`backend/app/runtime/__init__.py` 的 `AgentRuntime.apply` 检查学生和版本，分发给课程策略或回执处理器，再交还原来的 SQLite 条件写入。纯观察不递增版本。现有规则、模型校验、话轮、设备锁和动作保护仍在课程及硬件层。
+2. **决策与执行**。`backend/app/speaking_api.py` 的 `apply` 检查学生和版本，分发给课程策略或回执处理器，再交还原来的 SQLite 条件写入。纯观察不递增版本。现有规则、模型校验、话轮、设备锁和动作保护仍在课程及硬件层。
 3. **复盘**。只有最后一句 `workshop_finish` 成功完成才生成 `reflection`，与终态一起保存。失败、取消、过期指令不结课。记录最多两句独立作答和两组原话对照。指错地图单独处理。演示提词本身不推断薄弱项。
-4. **再练**。`backend/app/runtime/welcome.py` 优先选修正过的任务，其次选受助任务，切换 A/B 情境并复用对应教学阶段的四张任务卡。全对时转向比较或改道挑战。专项练习默认收起提词，不插临时加练，结课时按 `focusKey` 核验。**本版基于规则和教材选题**，复盘不追加模型调用。
+4. **再练**。`backend/app/speaking_review.py` 优先选修正过的任务，其次选受助任务，切换 A/B 情境并复用对应教学阶段的四张任务卡。全对时转向比较或改道挑战。专项练习默认收起提词，不插临时加练，结课时按 `focusKey` 核验。原课堂基于规则和教材选题。v1 在线模式可在最后一次教学决策中建议重点，不追加模型请求。
 
 ## 接口对接
 

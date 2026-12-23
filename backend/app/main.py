@@ -8,13 +8,12 @@ from collections import deque
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from .social import router as social_router
 from . import speaking_api, transfer
-from .runtime.profile import build_student_profile
 from . import agent_engine, db, kb_service, llm_service, robot_gateway, speech_evaluator, wukong_transport
 from .schemas import (
     EventIngestRequest,
@@ -103,11 +102,16 @@ def _map_perception_signal(req: PerceptionEventRequest) -> str | None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init_db()
+    if not transfer.tablet:
+        _app.state.runtime = create_runtime()
+        _app.state.runtime.initialize()
     transfer.start()
     kb_service.load_kb()
     try:
         yield
     finally:
+        if not transfer.tablet:
+            await _app.state.runtime.shutdown()
         _close_sse_subscribers()
         transfer.stop()
         await llm_service.close_http_client()
@@ -119,6 +123,12 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+if not transfer.tablet:
+    from .agent import create_runtime
+    from .agent.api import router as agent_router
+    app.include_router(agent_router)
+    from .agent.api import legacy_profile
+    app.add_api_route("/api/runtime/profile/{student_id}", legacy_profile, methods=["GET"])
 app.include_router(social_router)
 app.include_router(transfer.router)
 app.include_router(speaking_api.router)
@@ -191,7 +201,9 @@ def get_unit1_kb():
 
 
 @app.post("/api/agent/next-step", response_model=NextStepResponse)
-async def next_step(req: NextStepRequest):
+async def next_step(req: NextStepRequest, request: Request):
+    if req.unitId == "unit-3" and not transfer.tablet:
+        return await request.app.state.runtime.classroom.dispatch("lesson.writing_step", req)
     return await agent_engine.plan_next_step(req)
 
 
@@ -376,14 +388,6 @@ async def stream_perception_events(
             "X-Accel-Buffering": "no",
         },
     )
-
-
-@app.get("/api/runtime/profile/{student_id}")
-def runtime_profile(student_id: str, response: Response):
-    if not student_id.strip() or len(student_id) > 100 or student_id.startswith("unit-3:"):
-        raise HTTPException(422, "请使用未加课型前缀的学生 ID")
-    response.headers["Cache-Control"] = "no-store"
-    return build_student_profile(student_id)
 
 
 @app.get("/api/memory/{student_id}")

@@ -1,6 +1,8 @@
 """Public sensor -> course policy -> versioned state, with no physical I/O."""
 
 import json
+import os
+import secrets
 import tempfile
 import unittest
 from contextlib import closing
@@ -24,7 +26,16 @@ class RuntimeIntegration(unittest.TestCase):
         self.enterContext(patch.object(llm_service, "is_server_llm_configured", return_value=False))
         self.model = self.enterContext(patch.object(llm_service, "call_chat_completion"))
         self.device = self.enterContext(patch("app.speaking_robot.perform"))
+        self.token=secrets.token_hex(32)
+        self.other=secrets.token_hex(32)
+        self.learner=secrets.token_hex(32)
+        accounts=[dict(token=self.token,owner="school",role="teacher"),
+                  dict(token=self.other,owner="elsewhere",role="teacher"),
+                  dict(token=self.learner,owner="school",role="student",student=self.student)]
+        self.enterContext(patch.dict(os.environ,WUKONG_ACCOUNTS=json.dumps(accounts),
+            WUKONG_LEGACY_OWNERS=json.dumps({self.student:"school","new":"school"})))
         self.client = self.enterContext(TestClient(app))
+        self.auth={"Authorization":"Bearer "+self.token}
 
     def tearDown(self):
         self.model.assert_not_called()
@@ -159,7 +170,7 @@ class RuntimeIntegration(unittest.TestCase):
                 s = {"source": source, "completed": True, "reflection": {"weaknesses": [str(i)]}, **extra}
                 conn.execute("INSERT INTO speaking_sessions VALUES(?,?,?,?,?,?,?)",
                              (str(i), student, UNIT, source, 1, json.dumps(s), str(i) if s["completed"] else None))
-        response = self.client.get("/api/runtime/profile/" + self.student)
+        response = self.client.get("/api/runtime/profile/" + self.student,headers=self.auth)
         self.assertEqual(response.headers["cache-control"], "no-store")
         units = response.json()["units"]
         self.assertEqual(units["unit-1"]["source"], "unknown")
@@ -168,10 +179,20 @@ class RuntimeIntegration(unittest.TestCase):
         self.assertEqual(units[UNIT]["real"]["reflection"]["weaknesses"], ["2"])
         self.assertEqual(units[UNIT]["simulated"]["reflection"]["weaknesses"], ["1"])
 
+    def test_profile_access_requires_bound_teacher(self):
+        url="/api/runtime/profile/"+self.student
+        self.assertEqual(self.client.get(url).status_code,401)
+        for key,code in ((self.other,404),(self.learner,403)):
+            self.assertEqual(self.client.get(url,headers={"Authorization":"Bearer "+key}).status_code,code)
+        with patch.dict(os.environ,WUKONG_LEGACY_OWNERS="{}"):
+            self.assertEqual(self.client.get(url,headers=self.auth).status_code,404)
+        self.assertEqual(self.client.post("/api/v1/sessions",headers=self.auth,
+            json={"student":"unbound","use_legacy_profile":True}).status_code,403)
+
     def test_no_memory_is_initialized_by_profile(self):
         path = "/api/runtime/profile/"
-        self.assertEqual(self.client.get(path + "unit-3:student").status_code, 422)
-        units = self.client.get(path + "new").json()["units"]
+        self.assertEqual(self.client.get(path + "unit-3:student",headers=self.auth).status_code, 422)
+        units = self.client.get(path + "new",headers=self.auth).json()["units"]
         self.assertIsNone(units["unit-1"])
         self.assertIsNone(units["unit-3"])
         self.assertEqual(units[UNIT], {"real": None, "simulated": None})

@@ -1,0 +1,80 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>悟空 · Agent 调试台</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1260px;padding:3vw;color:#172e39;background:#f1f5f5;font:15px/1.6 system-ui}
+header,form,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h1{font-size:25px}h2{font-size:16px;margin:0 0 12px}
+strong{color:#00776d}input,select,button{font:inherit;padding:7px 12px;border:1px solid #cad7d7;border-radius:7px;background:white}
+button{cursor:pointer}button:hover,button[type=submit]{background:#065d5c;color:white}article{background:white;border-radius:14px;padding:18px;min-width:0}
+main{display:grid;grid-template-columns:2fr 3fr;gap:16px;margin:20px 0}pre,code{font:13px/1.7 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#timeline{height:55vh;overflow:auto}section{padding:10px 0;border-bottom:1px solid #ddd}small{color:#516876}#sid{flex:1}#msg{color:#ae4529}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+</style>
+<header><h1>悟空 · Agent 调试台</h1><strong>模拟设备</strong><span id="msg"></span></header>
+<form id="auth"><input type="password" autocomplete="off" id="token" placeholder="Bearer 令牌" required>
+<input id="sid" placeholder="会话 ID"><button type="submit">连接</button>
+<select id="skill"><option value="speaking">口语</option><option value="writing">写作</option></select>
+<button type="button" id="create">新建演示课</button></form>
+<main><article><h2>会话和设备</h2><nav id="controls"></nav><pre id="state">输入令牌后连接课堂，或新建演示课。</pre>
+<form id="send"><input id="answer" placeholder="提交英文回答" required><button type="submit">提交</button></form>
+<section id="focus" aria-live="polite"></section><nav id="routes"></nav><details><summary>可用工具</summary><pre id="tools"></pre></details></article>
+<article><h2>事件时间线</h2><nav><input id="filter" placeholder="事件名或关联 ID"><button id="replay">只读回放</button><button id="live">实时</button></nav>
+<div id="timeline"></div></article></main>
+<script>
+const $=s=>document.getElementById(s), pretty=x=>JSON.stringify(x,null,2)
+let ctrl,rows=[],id='',playing
+async function api(path,data,signal){
+ const r=await fetch('/api/v1/'+path,{headers:{Authorization:'Bearer '+$('token').value,'Content-Type':'application/json'},method:data?'POST':'GET',body:data?JSON.stringify(data):undefined,signal})
+ if(!r.ok)throw Error(r.status+' '+(await r.json()).detail)
+ return signal?r:await r.json()
+}
+function wrap(fn){return async e=>{e.preventDefault();$('msg').textContent='';try{await fn()}catch(err){if(err.name!='AbortError')$('msg').textContent=err.message}}}
+async function refresh(){
+ const s=await api('sessions/'+id), d=await api('devices/'+id+'/state'), x=s.snapshot
+ const focus=x.lesson?.workshop?.focus
+ $('focus').replaceChildren()
+ if(focus && s.status==='running' && !x.speaking){
+  const card=focus.card
+  $('focus').textContent=[focus.feedback,card?.label,card?.prompt].filter(Boolean).join(' ')
+  if(card)for(const text of [...card.choices,'skip']){
+    add('focus',text,()=>submit({type:'focus_answer',text,version:s.version}))
+  }
+ }
+ const calls=rows.filter(r=>r.kind==='model.called')
+ $('state').textContent=pretty({状态:s.status,版本:s.version,目标:x.goal,任务:x.task,提示:x.tablet?.text,反馈:x.feedback,设备:d,模型:calls.at(-1)?.detail,调用:calls.length,Tokens:calls.reduce((n,r)=>n+(r.detail.usage.total_tokens||0),0)})
+}
+function draw(items){
+ const el=$('timeline');el.replaceChildren()
+ for(const r of items.filter(r=>JSON.stringify(r).includes($('filter').value)).slice(-150)){
+  const line=document.createElement('section')
+  for(const [tag,t] of [['strong',new Date(r.ts*1000).toLocaleTimeString()+'  '+r.kind],['pre',pretty(r.detail)],['small',[r.trace_id,r.event_id,r.tool_call_id].filter(Boolean).join(' / ')]]){
+   const child=document.createElement(tag);child.textContent=t;line.append(child)
+  }
+  el.append(line)
+ }
+ el.scrollTop=el.scrollHeight
+}
+async function connect(){
+ ctrl?.abort();clearInterval(playing);ctrl=new AbortController();id=$('sid').value.trim()
+ if(!/^[a-f0-9]{32}$/.test(id))throw Error('请填写会话 ID')
+ rows=[];await refresh()
+ $('tools').textContent=(await api('tools')).filter(t=>t.allowed).map(t=>t.name+' · '+t.mode).join('\n')
+ const stream=await api('sessions/'+id+'/stream',null,ctrl.signal)
+ let buffer=''
+ for await(const chunk of stream.body.pipeThrough(new TextDecoderStream())){
+  buffer+=chunk
+  const blocks=buffer.split('\n\n');buffer=blocks.pop()
+  for(const block of blocks){const data=block.split('\n').find(s=>s.startsWith('data: '));if(data)rows.push(JSON.parse(data.slice(6)))}
+  if(blocks.some(b=>b.includes('data:'))){draw(rows);await refresh()}
+ }
+}
+$('auth').onsubmit=$('live').onclick=wrap(connect)
+$('filter').oninput=()=>draw(rows)
+$('replay').onclick=()=>{ctrl?.abort();clearInterval(playing);let i=0;playing=setInterval(()=>{draw(rows.slice(0,++i));if(i>=rows.length)clearInterval(playing)},160)}
+$('create').onclick=wrap(async()=>{const s=await api('sessions',{student:'demo',mode:'demo',skill:$('skill').value});$('sid').value=s.id;await api('agents/'+s.id+'/start',{});await connect()})
+const submit=body=>api('sessions/'+id+'/events',body)
+$('send').onsubmit=wrap(async()=>{await submit({type:'text',text:$('answer').value});$('answer').value=''})
+function add(parent,label,fn){let b=document.createElement('button');b.textContent=label;b.onclick=wrap(fn);$(parent).append(b)}
+for(const [k,label] of Object.entries({start:'开始',pause:'暂停',resume:'继续',stop:'停止',reset:'重置'}))add('controls',label,async()=>{await api('agents/'+id+'/'+k,{});await refresh()})
+for(const pointing of ['T','R','H'])add('routes','指图 '+pointing,()=>submit({type:'point',pointing}))
+add('routes','求助',()=>submit({type:'help'}))
+</script></html>

@@ -72,10 +72,22 @@ const assert=require('node:assert/strict');
   assert.equal(await field.inputValue(),'Could you');
   await btn('退出情境').click();
   await start();
-  await mode.selectOption('off');
+  // Quiet mode now persists on the server. Advance the virtual clock only
+  // after both the versioned reply and the controlled select have settled.
+  const changeMode=async value=>{
+    const reply=p.waitForResponse(r=>r.url().endsWith('/input') &&
+      r.request().postDataJSON().type===(value==='off'?'quiet_on':'quiet_off'));
+    await mode.selectOption(value);
+    const response=await reply;
+    assert.ok(response.ok());
+    assert.equal((await response.json()).workshop.quiet,value==='off');
+    await mode.locator('option[value="'+value+'"]:checked').waitFor({state:'attached'});
+    await field.focus();
+  };
+  await changeMode('off');
   await wait(60000);
   assert.equal(outputs,3);
-  await mode.selectOption('activity');
+  await changeMode('activity');
   for(const phrase of ['Where do', 'Where', 'Where are', 'Where'])await field.fill(phrase);
   await wait(8200);
   await btn('给我提示').waitFor();

@@ -50,6 +50,26 @@ const answers = [
    await btn('完整课 · 约 10 分钟').waitFor();await shot('entry');
    await step(()=>click('开始练习'));
    await f.getByTestId('workshop-stage').waitFor();
+   if (process.env.TEST_FOCUS) {
+     const drill=f.getByTestId('focus-practice');
+     await say('When do you want to go?');
+     assert.equal(await drill.count(),0);
+     await say('When do you want to go?');
+     await drill.getByText('___ are you going? To the library.').waitFor();
+     await drill.getByRole('button',{name:'Where',exact:true}).click();
+     await drill.getByText(/答对了/).waitFor();
+     await say(answers[0]);
+     await drill.getByRole('button',{name:'When',exact:true}).click();
+     await drill.getByText(/连续两题答对/).waitFor();
+     assert.equal(state.workshop.index,1);
+     await p.reload();
+     await step(()=>click('开始练习'));
+     await say(answers[0]);
+     await drill.getByText(/标记为已掌握/).waitFor();
+     assert.equal(state.workshop.focus.items.destination.status,'mastered');
+     console.log('Cross-session focus practice passed');
+     return;
+   }
    await step(()=>click('慢一点'));
    assert.equal(state.currentDirective.speechRate,.78);
    for(const [i,text] of answers.entries()){

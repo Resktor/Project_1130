@@ -225,6 +225,10 @@ async def decide(s, e, card):
     # Reject every other unrecognized field, especially tool arguments.
     if isinstance(data,dict) and data.get("type") == "json_object":
         del data["type"]
+    return validate_decision(data, ms, model)
+
+
+def validate_decision(data, ms, model):
     plan = Decision.model_validate(data)
     if plan.face not in EXPRESSIONS or clean(plan.reply)!=plan.reply or clean(plan.feedback)!=plan.feedback:
         raise ValueError("unknown face")
@@ -282,7 +286,7 @@ def intervene(s, card, plan):
     lesson.annotate(s, {"probe":"partial","coach":"hint","answer":"meaning"}[plan.action], plan.feedback)
 
 
-async def respond(s, e):
+async def respond(s, e, planner=None):
     w = s["workshop"]
     if lesson.control(s,e,policy.emit):
         return
@@ -292,7 +296,7 @@ async def respond(s, e):
         return resume(s,"","已回到主课，保留之前的进度。")
     try:
         async with asyncio.timeout(20):
-            plan, ms, model = await decide(s,e,card)
+            plan, ms, model = await (planner or decide)(s,e,card)
             if e.type == "accept_help" and (plan.action != "coach" or not can_voice_reply(s, plan.reply)):
                 raise ValueError("Expected a hint")
     except (TimeoutError, httpx.HTTPError, ValueError, RuntimeError, KeyError, TypeError, AttributeError, IndexError, OSError) as exc:

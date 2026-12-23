@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from app import db, speaking_robot, speaking_workshop as workshop
 from app.main import app
 from app import speaking_dialogue as policy
-from app.runtime import welcome
+from app import speaking_review as welcome
 
 
 class GuidedLesson(unittest.TestCase):

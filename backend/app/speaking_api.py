@@ -10,9 +10,10 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from . import speaking_focus
 from . import db, speaking_mic, speaking_robot, speaking_workshop, speaking_agent
 from . import speaking_dialogue as policy
-from .runtime import AgentRuntime, StaleEvent, welcome
+from . import speaking_review as welcome
 from .schemas import LlmOverride
 from .speaking_language import Route
 
@@ -36,7 +37,7 @@ class Input(BaseModel):
     studentId: str
     version: int = Field(ge=0)
     type: Literal[
-        "ready",
+        "ready", "focus_answer",
         "offer_help", "accept_help", "dismiss_help", "quiet_on", "quiet_off",
         "point",
         "pause",
@@ -123,18 +124,36 @@ def simulated_history(studentId: str):
 def create(req: Create):
     if req.scenarioId is not None and req.scenarioId not in policy.KB["scenarios"]:
         raise HTTPException(422, "未知情境")
+    if req.lesson == "followup":
+        if not req.previousSessionId:
+            raise HTTPException(422, "缺少上轮会话")
+        prior = [lookup(req.previousSessionId, req.studentId)]
+    elif req.lesson == "preview":
+        prior = []
+    else:
+        prior = history(req.studentId, "simulated")
+    s = build_session(req, prior)
+    with closing(db.get_connection()) as conn, conn:
+        speaking_focus.restore(conn,"",s)
+        conn.execute(
+            "INSERT INTO speaking_sessions VALUES(?,?,?,?,?,?,NULL)",
+            (s["sessionId"], req.studentId, policy.UNIT, s["source"], 0, json.dumps(s)),
+        )
+    return s
+
+
+def build_session(req, prior):
     scenario, agent, plan = req.scenarioId, req.agent, None
     preview = req.lesson == "preview"
     if req.lesson == "followup":
         if not req.previousSessionId or scenario or req.demo:
             raise HTTPException(422, "请从已完成的复盘进入专项练习")
-        previous = lookup(req.previousSessionId, req.studentId)
+        previous = prior[0]
         if previous["source"] != "simulated" or not previous["completed"] or "reflection" not in previous:
             raise HTTPException(409, "该轮尚无可用复盘")
         plan = previous["reflection"]["nextSessionPlan"]
         scenario, agent = plan["scenarioId"], previous["workshop"]["agent"]
         preview = previous.get("preview", False)
-        prior = [previous]
     elif req.previousSessionId:
         raise HTTPException(422, "只有专项练习需要上轮会话")
     elif preview:
@@ -142,8 +161,6 @@ def create(req: Create):
             raise HTTPException(422, "复盘试练请先独立回答")
         scenario, agent, prior = scenario or "A", None, []
         plan = welcome.plan_for(scenario, "time", "试着比较两条无台阶路线。")
-    else:
-        prior = history(req.studentId, "simulated")
     s = policy.new_session(req.studentId, scenario, prior)
     if req.lesson != "quick":
         if agent and prior:
@@ -159,11 +176,6 @@ def create(req: Create):
             if preview:
                 s["preview"] = True
         s["currentDirective"]["reason"] = "，".join(s["plan"])
-    with closing(db.get_connection()) as conn, conn:
-        conn.execute(
-            "INSERT INTO speaking_sessions VALUES(?,?,?,?,?,?,NULL)",
-            (s["sessionId"], req.studentId, policy.UNIT, s["source"], 0, json.dumps(s)),
-        )
     return s
 
 
@@ -183,7 +195,40 @@ def read(sid: str, studentId: str):
     return lookup(sid, studentId)
 
 
-async def decide(s, e):
+def receipt(s, event):
+    changed = policy.receipt(s, event)
+    if changed and s["completed"]:
+        welcome.reflect(s)
+    return changed
+
+
+async def reduce(s, e, decide=None, *, local_practice=False):
+    w = s.get("workshop")
+    if e.type == "focus_answer":
+        if s["completed"] or not w or s["phase"] == "align":
+            raise HTTPException(409, "Practice unavailable")
+        return speaking_focus.respond(s, e.text)
+    key = w.get("key") if w and not w.get("bonus") else None
+    if key:
+        previous, repairs = len(w["answers"]), w["repairs"]
+    if key and e.type == "asr_final":
+        w.get("focus", {}).pop("feedback", None)
+    result = await _reduce(s, e, decide, local_practice=local_practice)
+    if result and w:
+        if key and e.type == "asr_final":
+            if len(w["answers"]) > previous:
+                speaking_focus.verify(s, e, w["answers"][-1])
+            else:
+                speaking_focus.observe(s, e, key, repairs)
+        speaking_focus.refresh(s)
+    return result
+
+
+async def _reduce(s, e, decide=None, *, local_practice=False):
+    if s["completed"]:
+        return False
+    if e.type == "receipt":
+        return receipt(s, e)
     if s["phase"] == "align":
         if e.type != "ready":
             return False
@@ -229,7 +274,7 @@ async def decide(s, e):
             raise HTTPException(409, "已处理本次提醒。")
         if e.type == "accept_help":
             if w.get("agent"):
-                await speaking_agent.respond(s, e)
+                await speaking_agent.respond(s, e, decide)
             else:
                 card = speaking_workshop.steps_for(s)[w["index"]]
                 speaking_workshop.repair(s, card, "", policy.emit, True)
@@ -271,9 +316,11 @@ async def decide(s, e):
                 policy.clarify(s, "repeat")
         else:
             if s.get("workshop",{}).get("agent"):
-                await speaking_agent.respond(s, e)
+                await speaking_agent.respond(s, e, decide)
             elif "workshop" in s:
                 speaking_workshop.respond(s, e, policy.emit, policy.sample)
+            elif local_practice:
+                await policy.student_turn(s, e, local_practice=True)
             else:
                 await policy.student_turn(s, e)
     return True
@@ -284,6 +331,9 @@ def save(s, version, observation):
         s["issues"] = [policy.LABELS[k] for k in policy.gaps(s)]
     at = datetime.now(UTC).isoformat() if s["completed"] else None
     with closing(db.get_connection()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if not observation:
+            speaking_focus.persist(conn,"",s)
         rows = conn.execute(
             """UPDATE speaking_sessions SET state=?,version=?,completed_at=?
             WHERE id=? AND version=? AND completed_at IS NULL""",
@@ -293,27 +343,38 @@ def save(s, version, observation):
             raise HTTPException(409, "并发输入，请重新读取状态")
 
 
-runtime = AgentRuntime[Input](decide, policy.receipt, welcome.reflect, save)
-reduce = runtime.reduce  # In-memory lesson smoke test
-
-
 async def apply(s, event):
-    try:
-        return await runtime.apply(s, event)
-    except StaleEvent:
-        raise HTTPException(409, "会话已更新，请刷新后再操作") from None
+    version = s["sessionVersion"]
+    if event.studentId != s["studentId"] or event.version != version:
+        raise HTTPException(409, "会话已更新，请刷新后再操作")
+    if speaking_focus.persistent(s):
+        with closing(db.get_connection()) as conn:
+            old=s["workshop"].get("focus",{}).get("revision")
+            speaking_focus.restore(conn,"",s)
+            if event.type=="focus_answer" and old!=s["workshop"].get("focus",{}).get("revision"):
+                raise HTTPException(409,"Practice changed")
+    outcome = await reduce(s, event)
+    if outcome:
+        observation = outcome == "observed"
+        if not observation:
+            s["sessionVersion"] += 1
+        save(s, version, observation)
+    return s
 
 
 @router.post("/sessions/{sid}/input")
 async def simulate(sid: str, event: Input, request: Request):
     s = lookup(sid, event.studentId)
-    if event.type in ("offer_help", "dismiss_help", "accept_help", "quiet_on", "quiet_off") or (event.type == "asr_final" and s.get("workshop",{}).get("agent")):
+    if event.type in ("focus_answer", "offer_help", "dismiss_help", "accept_help", "quiet_on", "quiet_off") or (event.type == "asr_final" and s.get("workshop",{}).get("agent")):
         check_origin(request)
     if s["source"] != "simulated":
         raise HTTPException(403, "不能向正式会话注入模拟输入")
     d = s["currentDirective"]
     if event.type == "receipt" and d.get("device") and d["status"] in ("sent", "running"):
         raise HTTPException(409, "正在等待悟空回执")
+    from . import transfer
+    if not transfer.tablet:
+        return await request.app.state.runtime.classroom.dispatch("lesson.speaking_input", (s, event))
     return await apply(s, event)
 
 
@@ -350,7 +411,11 @@ def listen(sid: str, req: Listen, request: Request):
                 and s["floorOwner"] == "student" and s["currentDirective"]["status"] == "completed"
                 and (not lesson.get("pointRequired") or s.get("activePointing") or lesson.get("offer")))
 
-    return speaking_mic.microphone(current)
+    from . import transfer
+    if transfer.tablet:
+        return speaking_mic.microphone(current)
+    from .agent.adapters import WukongRobotAdapter
+    return WukongRobotAdapter.listen(current)
 
 
 @router.post("/sessions/{sid}/robot")
@@ -383,7 +448,11 @@ async def execute(sid: str, req: Dispatch, request: Request):
     if d["allowSpeech"] and s.get("workshop", {}).get("agent") == "deepseek" and d["intent"] != "workshop_finish":
         # Never attach speculative text to the transcript or authorize an action.
         d = {**d, "upcomingLine": speaking_workshop.upcoming_line(s)}
-    result = await asyncio.to_thread(speaking_robot.perform, d)
+    from . import transfer
+    if transfer.tablet:
+        result = await asyncio.to_thread(speaking_robot.perform, d)
+    else:
+        result = await request.app.state.runtime.classroom.dispatch("robot.perform_claimed", d)
     # Perception can update the session while the speaker is active. Reconcile only
     # the receipt, never resend audio or overwrite a newer student turn.
     for _ in range(3):

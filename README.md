@@ -1,5 +1,7 @@
 # 悟空伴学 · 具身英语学习智能体
 
+> [Agent Runtime v1 使用与架构](docs/agent-runtime.md) · [测试和迁移边界](docs/agent-validation.md) · [OpenAPI](docs/openapi.json)。本机模拟调试可从 backend 运行 `.venv/bin/python agent_demo.py`。
+
 基于「**教材作知识库 + Agent 动态教学编排 + 悟空具身协同**」的大学英语学习全栈系统（React + TypeScript + Vite 前端 + FastAPI + SQLite 后端 + 优必选悟空真机 / 本地数字镜像双模式）。
 
 系统采用 **课型注册表（`MODULE_REGISTRY`）+ 共享底座** 架构，同一套工程同时支撑写作、情境口语、听说三类英语课堂，共享全局顶栏、统一模型配置、可折叠悟空数字镜像、公共感知事件流与按单元隔离的双层学习记忆。

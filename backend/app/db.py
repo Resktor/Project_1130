@@ -110,6 +110,8 @@ def init_db() -> None:
             """
         )
         conn.execute("BEGIN IMMEDIATE")
+        from . import speaking_focus
+        speaking_focus.initialize(conn)
         columns = conn.execute("PRAGMA table_info(dynamic_questions)").fetchall()
         if all(column["name"] != "question_context_json" for column in columns):
             conn.execute(
