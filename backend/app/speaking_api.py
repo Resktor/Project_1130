@@ -275,6 +275,9 @@ async def simulate(sid: str, event: Input, request: Request):
     d = s["currentDirective"]
     if event.type == "receipt" and d.get("device") and d["status"] in ("sent", "running"):
         raise HTTPException(409, "正在等待悟空回执")
+    from . import transfer
+    if not transfer.tablet:
+        return await request.app.state.runtime.classroom.dispatch("lesson.speaking_input", (s, event))
     return await apply(s, event)
 
 
@@ -350,8 +353,7 @@ async def execute(sid: str, req: Dispatch, request: Request):
     if transfer.tablet:
         result = await asyncio.to_thread(speaking_robot.perform, d)
     else:
-        from .agent.adapters import WukongRobotAdapter
-        result = await WukongRobotAdapter.perform_claimed(d)
+        result = await request.app.state.runtime.classroom.dispatch("robot.perform_claimed", d)
     # Perception can update the session while the speaker is active. Reconcile only
     # the receipt, never resend audio or overwrite a newer student turn.
     for _ in range(3):

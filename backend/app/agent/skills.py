@@ -43,6 +43,8 @@ class Speaking:
             req=api.Create(studentId=c["student"],scenarioId=c["scenario"],agent="deepseek" if c["mode"]=="full" else None,
                            lesson="quick" if c["mode"]=="quick" else "workshop",demo=c["mode"]=="demo")
             snap["lesson"]=api.build_session(req,[prior] if prior else [])
+            if prior and req.lesson=="workshop":
+                snap["lesson"]["plan"].insert(0,"最近练习 "+prior["scenarioId"]+" · "+prior["nextPractice"])
         s=snap["lesson"]
         s["currentDirective"]=s["trace"][-1]
         w=s.get("workshop",{})

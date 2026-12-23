@@ -76,7 +76,7 @@ async def run_turn(runtime,state,event,jid,action,role):
                                         feedback=after["feedback"])])[-80:]
     updates={"progress":dict(skill=ctx.skill.skill_id,**after)}
     if before["attempts"] and before["task"]!=after["task"]:
-        updates["episode_"+jid]=dict(task=before["task"],attempts=before["attempts"],ts=now)
+        updates["episodes"]=(ctx.memories.get("episodes",[])+[dict(task=before["task"],attempts=before["attempts"],ts=now)])[-30:]
     if snap["completed"]:
         updates["last_"+ctx.skill.skill_id]=ctx.skill.summary(ctx)
     if len(dump(snap))>1000000: raise ValueError("snapshot_limit")

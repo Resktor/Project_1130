@@ -195,7 +195,9 @@ def get_unit1_kb():
 
 
 @app.post("/api/agent/next-step", response_model=NextStepResponse)
-async def next_step(req: NextStepRequest):
+async def next_step(req: NextStepRequest, request: Request):
+    if req.unitId == "unit-3" and not transfer.tablet:
+        return await request.app.state.runtime.classroom.dispatch("lesson.writing_step", req)
     return await agent_engine.plan_next_step(req)
 
 
