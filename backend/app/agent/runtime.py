@@ -41,6 +41,11 @@ class AgentRuntime:
         self.timers={}
         self.slots=asyncio.Semaphore(8)
         self.closing=False
+        self.devices={}
+
+    def device(self,sid):
+        from .adapters import SimulatorAdapter
+        return self.devices.setdefault(sid,SimulatorAdapter())
 
     def initialize(self):
         self.store.initialize()
@@ -151,9 +156,9 @@ class AgentRuntime:
             with transaction() as c:
                 if not c.execute("""UPDATE agent_job SET status='completed',result=?
                         WHERE id=? AND status='running'""",(dump(result),jid)).rowcount: return
-                if not c.execute("""UPDATE agent_session SET version=version+1,snapshot=?,status=?
+                if not c.execute("""UPDATE agent_session SET version=version+1,snapshot=?,status=?,config=?
                     WHERE id=? AND version=? AND status='running'""",
-                    (dump(state["snapshot"]),state["status"],sid,state["version"])).rowcount:
+                    (dump(state["snapshot"]),state["status"],dump(state["config"]),sid,state["version"])).rowcount:
                     raise RuntimeError("version")
                 for key,value in updates.items():
                     self.store.put(c,owner,state["student"],key,value)

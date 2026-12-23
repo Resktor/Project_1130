@@ -113,11 +113,7 @@ def simulated_history(studentId: str):
     return history(studentId, "simulated")
 
 
-@router.post("/sessions")
-def create(req: Create):
-    if req.scenarioId is not None and req.scenarioId not in policy.KB["scenarios"]:
-        raise HTTPException(422, "未知情境")
-    prior = history(req.studentId, "simulated")
+def build_session(req, prior):
     s = policy.new_session(req.studentId, req.scenarioId, prior)
     if req.lesson == "workshop":
         if req.agent and prior:
@@ -125,6 +121,15 @@ def create(req: Create):
         s["workshop"] = dict(answers=[], repairs=0, attempted=False, attempts=0, memory=[],
                              extensions=[], practice=[], agent=req.agent, demo=req.demo)
         s["plan"] = ["约十分钟，五个情境，每段四次回应", "根据偏好选择路线，交换角色后独立改道"]
+    return s
+
+
+@router.post("/sessions")
+def create(req: Create):
+    if req.scenarioId is not None and req.scenarioId not in policy.KB["scenarios"]:
+        raise HTTPException(422, "未知情境")
+    prior = history(req.studentId, "simulated")
+    s = build_session(req, prior)
     with closing(db.get_connection()) as conn, conn:
         conn.execute(
             "INSERT INTO speaking_sessions VALUES(?,?,?,?,?,?,NULL)",
@@ -149,7 +154,7 @@ def read(sid: str, studentId: str):
     return lookup(sid, studentId)
 
 
-async def reduce(s, e):
+async def reduce(s, e, decide=None):
     if s["completed"]:
         return False
     if e.type == "receipt":
@@ -182,7 +187,7 @@ async def reduce(s, e):
         if not w.get("offer"):
             raise HTTPException(409, "已处理本次提醒。")
         if e.type == "accept_help":
-            await speaking_agent.respond(s, e)
+            await speaking_agent.respond(s, e, decide)
         w.pop("offer", None)
         return True
     if w and e.type in ("point", "asr_final", "speech_start"):
@@ -221,7 +226,7 @@ async def reduce(s, e):
                 policy.clarify(s, "repeat")
         else:
             if s.get("workshop",{}).get("agent"):
-                await speaking_agent.respond(s, e)
+                await speaking_agent.respond(s, e, decide)
             elif "workshop" in s:
                 speaking_workshop.respond(s, e, policy.emit, policy.sample)
             else:
@@ -306,7 +311,8 @@ def listen(sid: str, req: Listen, request: Request):
                 and s["floorOwner"] == "student" and s["currentDirective"]["status"] == "completed"
                 and (not lesson.get("pointRequired") or s.get("activePointing") or lesson.get("offer")))
 
-    return speaking_mic.microphone(current)
+    from .agent.adapters import WukongRobotAdapter
+    return WukongRobotAdapter.listen(current)
 
 
 @router.post("/sessions/{sid}/robot")
@@ -337,7 +343,8 @@ async def execute(sid: str, req: Dispatch, request: Request):
     if d["allowSpeech"] and s.get("workshop", {}).get("agent") == "deepseek" and d["intent"] != "workshop_finish":
         # Never attach speculative text to the transcript or authorize an action.
         d = {**d, "upcomingLine": speaking_workshop.upcoming_line(s)}
-    result = await asyncio.to_thread(speaking_robot.perform, d)
+    from .agent.adapters import WukongRobotAdapter
+    result = await WukongRobotAdapter.perform_claimed(d)
     # Perception can update the session while the speaker is active. Reconcile only
     # the receipt, never resend audio or overwrite a newer student turn.
     for _ in range(3):
