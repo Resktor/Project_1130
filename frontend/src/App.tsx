@@ -9,6 +9,7 @@ import {
   BACKEND_RECONNECTED_EVENT,
   BackendError,
   fetchUnits,
+  isAbortLikeError,
 } from './api/backendClient';
 import { ApiSettingsModal } from './components/ApiSettingsModal';
 import {
@@ -74,7 +75,6 @@ export function App() {
   const [isReconnectingUnits, setIsReconnectingUnits] = useState(false);
   const unitsReqSeqRef = useRef(0);
   const unitsAbortRef = useRef<AbortController | null>(null);
-  const wasDisconnectedRef = useRef(false);
 
   useEffect(() => {
     const onOpen = () => setIsModelModalOpen(true);
@@ -102,36 +102,38 @@ export function App() {
       const res = await fetchUnits(controller.signal);
       if (seq !== unitsReqSeqRef.current) return;
 
-      if (!Array.isArray(res?.units) || res.units.length === 0) {
+      const validUnits = Array.isArray(res?.units) ? res.units.filter((u) =>
+        typeof u?.unitId === 'string' && u.unitId.trim() &&
+        typeof u.moduleType === 'string' && u.moduleType.trim() &&
+        typeof u.code === 'string' && typeof u.title === 'string'
+      ) : [];
+      if (!validUnits.length) {
         setUnits(FALLBACK_UNITS);
         setUnitsBannerMessage('课程列表为空：后端没有返回可用课程，已显示本地兜底课程。');
         return;
       }
 
-      const shouldBroadcastReconnected = wasDisconnectedRef.current;
-      wasDisconnectedRef.current = false;
-      setUnits(res.units);
+      setUnits(validUnits);
       setUnitsBannerMessage(null);
       setActiveUnitId((prev) =>
-        res.units.some((u) => u.unitId === prev)
+        validUnits.some((u) => u.unitId === prev)
           ? prev
-          : res.defaultUnitId && res.units.some((u) => u.unitId === res.defaultUnitId)
+          : res.defaultUnitId && validUnits.some((u) => u.unitId === res.defaultUnitId)
             ? res.defaultUnitId
-            : res.units.find((u) => u.isDefault)?.unitId ?? res.units[0].unitId,
+            : validUnits.find((u) => u.isDefault)?.unitId ?? validUnits[0].unitId,
       );
-      if (shouldBroadcastReconnected) {
+      if (isManualRetry) {
         window.dispatchEvent(new CustomEvent(BACKEND_RECONNECTED_EVENT));
       }
     } catch (err) {
       if (seq !== unitsReqSeqRef.current) return;
       if (
         (err instanceof BackendError && err.kind === 'aborted') ||
-        (err instanceof Error && err.name === 'AbortError') ||
+        isAbortLikeError(err) ||
         (controller.signal.aborted && !(err instanceof BackendError && err.kind === 'timeout'))
       ) {
         return;
       }
-      wasDisconnectedRef.current = true;
       if (err instanceof BackendError && err.kind === 'timeout') {
         setUnitsBannerMessage(err.friendlyMessage);
         return;

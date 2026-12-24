@@ -112,6 +112,36 @@ export type BackendErrorKind = 'network' | 'timeout' | 'http' | 'parse' | 'abort
 
 export const BACKEND_RECONNECTED_EVENT = 'wukong:backend-reconnected';
 
+// For initial course data only. Once loaded, never replay the request on reconnect.
+export function loadInitialResource<T>(
+  load: (signal: AbortSignal) => Promise<T>,
+  onReady: (value: T) => void,
+  onError: (error: unknown) => void,
+) {
+  let controller: AbortController;
+  function start() {
+    controller?.abort();
+    controller = new AbortController();
+    const { signal } = controller;
+    void load(signal).then(
+      (value) => {
+        if (signal.aborted) return;
+        window.removeEventListener(BACKEND_RECONNECTED_EVENT, start);
+        onReady(value);
+      },
+      (error) => {
+        if (!signal.aborted) onError(error);
+      },
+    );
+  }
+  window.addEventListener(BACKEND_RECONNECTED_EVENT, start);
+  start();
+  return () => {
+    window.removeEventListener(BACKEND_RECONNECTED_EVENT, start);
+    controller.abort();
+  };
+}
+
 function mapBackendFriendlyMessage(kind: BackendErrorKind, status: number | null): string {
   if (kind === 'aborted') return '';
   if (kind === 'network') return '后端未连接，请确认服务已启动后重试。';
@@ -155,7 +185,7 @@ export class BackendError extends Error {
   }
 }
 
-function isAbortLikeError(err: unknown): boolean {
+export function isAbortLikeError(err: unknown): boolean {
   return (
     (err instanceof Error && err.name === 'AbortError') ||
     (typeof DOMException !== 'undefined' &&
@@ -349,8 +379,8 @@ async function requestJson<T>(url: string, init?: RequestJsonOptions): Promise<T
   }
 }
 
-export async function fetchHealth(): Promise<BackendHealth> {
-  return requestJson<BackendHealth>('/api/health');
+export async function fetchHealth(signal?: AbortSignal): Promise<BackendHealth> {
+  return requestJson<BackendHealth>('/api/health', { signal });
 }
 
 export async function fetchUnits(signal?: AbortSignal): Promise<{
@@ -386,13 +416,14 @@ export async function sendWukongCommand(params: {
   });
 }
 
-export async function fetchUnitKb(): Promise<UnitKnowledgeBase> {
-  return requestJson<UnitKnowledgeBase>('/api/kb/unit1');
+export async function fetchUnitKb(signal?: AbortSignal): Promise<UnitKnowledgeBase> {
+  return requestJson<UnitKnowledgeBase>('/api/kb/unit1', { signal });
 }
 
-export async function requestNextStep(payload: NextStepPayload): Promise<DynamicStep> {
+export async function requestNextStep(payload: NextStepPayload, signal?: AbortSignal): Promise<DynamicStep> {
   const started = performance.now();
   const data = await requestJson<DynamicStep>('/api/agent/next-step', {
+    signal,
     method: 'POST',
     body: JSON.stringify(payload),
   });

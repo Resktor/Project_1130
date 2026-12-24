@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { buildLlmOverride, isGlobalLlmEnabled, loadLlmConfig } from '../../agent/llmClient';
-import { toFriendlyMessage } from '../../api/backendClient';
+import { isAbortLikeError, loadInitialResource, toFriendlyMessage } from '../../api/backendClient';
 import { playLocalEnglishUtterance, stopSpeakingAudio } from './audio';
 
 export type Route = 'T' | 'R' | 'H';
@@ -193,15 +193,6 @@ class ApiError extends Error {
   }
 }
 
-function isSpeakingAbortError(err: unknown): boolean {
-  return (
-    (err instanceof Error && err.name === 'AbortError') ||
-    (typeof DOMException !== 'undefined' &&
-      err instanceof DOMException &&
-      err.name === 'AbortError')
-  );
-}
-
 async function api<T>(path: string, signal: AbortSignal, body?: unknown): Promise<T> {
   let response: Response;
   try {
@@ -212,7 +203,7 @@ async function api<T>(path: string, signal: AbortSignal, body?: unknown): Promis
         : {}),
     });
   } catch (err) {
-    if (isSpeakingAbortError(err) || signal.aborted) {
+    if (isAbortLikeError(err) || signal.aborted) {
       throw err;
     }
     throw new Error('口语服务未连接，请检查后端后重试。');
@@ -229,7 +220,7 @@ async function api<T>(path: string, signal: AbortSignal, body?: unknown): Promis
   try {
     return (await response.json()) as T;
   } catch (err) {
-    if (isSpeakingAbortError(err) || signal.aborted) {
+    if (isAbortLikeError(err) || signal.aborted) {
       throw err;
     }
     throw new Error('口语服务返回了无法识别的数据，请稍后重试。');
@@ -266,6 +257,8 @@ export function useWelcome() {
   const [s, setSession] = useState<Session>();
   const [map, setMap] = useState<Materials>();
   const [history, setHistory] = useState<RecordSummary[]>([]);
+  const [mapError, setMapError] = useState('');
+  const [historyError, setHistoryError] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [audioError, setAudioError] = useState('');
@@ -308,7 +301,7 @@ export function useWelcome() {
       connected.current=true;
       return true;
     } catch (e) {
-      if (!isSpeakingAbortError(e) && !activeSignal.aborted) {
+      if (!isAbortLikeError(e) && !activeSignal.aborted) {
         setConnection(e instanceof ApiError ? e.message : toFriendlyMessage(e));
       }
       connected.current=false;
@@ -391,7 +384,7 @@ export function useWelcome() {
   }
 
   const fail = (e: unknown) => {
-    if (isSpeakingAbortError(e)) return;
+    if (isAbortLikeError(e)) return;
     const msg = e instanceof ApiError ? e.message : toFriendlyMessage(e);
     if (msg) {
       setError(msg);
@@ -400,14 +393,22 @@ export function useWelcome() {
   };
 
   useEffect(() => {
-    const c = new AbortController();
-    controller.current = c;
-    api<Materials>('map', c.signal).then(setMap).catch(fail);
+    controller.current = new AbortController();
     return () => {
       stopSpeakingAudio();
       controller.current.abort();
     };
   }, []);
+
+  // Reconnecting may reload missing read-only data, never a turn, receipt or playback.
+  useEffect(() => {
+    if (map) return;
+    return loadInitialResource(
+      (signal) => api<Materials>('map', signal),
+      setMap,
+      (err) => setMapError(toFriendlyMessage(err)),
+    );
+  }, [map]);
 
   useEffect(() => {
     if (!restore) return;
@@ -453,11 +454,14 @@ export function useWelcome() {
   }, [sid, done, audioMode, s?.phase, s?.workshop?.agent]);
 
   useEffect(() => {
-    const c = new AbortController();
-    api<RecordSummary[]>('history' + query, c.signal)
-      .then(setHistory)
-      .catch(fail);
-    return () => c.abort();
+    return loadInitialResource(
+      (signal) => api<RecordSummary[]>('history' + query, signal),
+      (records) => {
+        setHistory(records);
+        setHistoryError('');
+      },
+      (err) => setHistoryError(toFriendlyMessage(err)),
+    );
   }, [query, done]);
 
   function update(next: Session) {
@@ -802,7 +806,7 @@ export function useWelcome() {
     map,
     history,
     busy,
-    error,
+    error: error || (!map && mapError) || historyError,
     audioError: audioError || s?.currentDirective.device?.error || '',
     audioPlaying: audioPlaying || (audioMode === 'robot' && busy && !!s?.currentDirective.allowSpeech),
     audioMode,

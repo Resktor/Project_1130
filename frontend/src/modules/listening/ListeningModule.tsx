@@ -17,6 +17,7 @@ import {
   fetchWukongHardwareStatus,
   getPerceptionStreamUrl,
   gradeQuizOnServer,
+  loadInitialResource,
   postExternalEvent,
   requestNextStep,
   resetStudentMemory,
@@ -75,6 +76,7 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
   const [backendOnline, setBackendOnline] = useState(false);
   const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
   const [backendError, setBackendError] = useState<string | null>(null);
+  const [kbError, setKbError] = useState<string | null>(null);
   const [unitKb, setUnitKb] = useState<UnitKnowledgeBase | null>(null);
   const [activeLessonId, setActiveLessonId] = useState<string>('u1-l1');
   const [silenceVisualState, setSilenceVisualState] =
@@ -129,12 +131,9 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
   const viewModeRef = useRef<WorkspaceViewMode>(viewMode);
   const isLoadingStepRef = useRef<boolean>(false);
   const inFlightStepCountRef = useRef<number>(0);
-  const unitKbRef = useRef<UnitKnowledgeBase | null>(unitKb);
-  const isLoadingKbRef = useRef<boolean>(false);
   const isMountedRef = useRef<boolean>(true);
   currentStepRef.current = currentStep;
   viewModeRef.current = viewMode;
-  unitKbRef.current = unitKb;
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -302,6 +301,7 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
       trigger: StepTrigger,
       extra?: Partial<NextStepPayload>,
       outcomeLabelForTrail?: string,
+      signal?: AbortSignal,
     ) => {
       if (trigger !== 'distracted') {
         distractedTimestampsRef.current = [];
@@ -321,8 +321,8 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
           memorySnapshot: memoryStore.getSnapshot(),
           llmOverride: buildLlmOverride(cfg),
           ...extra,
-        });
-        if (!isMountedRef.current) return;
+        }, signal);
+        if (!isMountedRef.current || signal?.aborted) return;
         setBackendOnline(true);
         setCurrentStep(step);
         setKnowledgeProgress(step.knowledgeProgress);
@@ -357,7 +357,7 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
           source: step.metrics.source,
         });
       } catch (err) {
-        if (!isMountedRef.current) return;
+        if (!isMountedRef.current || signal?.aborted) return;
         const msg = toFriendlyMessage(err);
         if (!msg) return;
         setBackendOnline(false);
@@ -374,72 +374,25 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
     [applyRobotDirective, currentStep?.stepId, unit.unitId],
   );
 
-  const hydrateUnitKbSilently = useCallback(() => {
-    if (unitKbRef.current || isLoadingKbRef.current) return;
-    isLoadingKbRef.current = true;
-    void fetchHealth()
-      .then((h) => {
-        if (!isMountedRef.current) return;
-        setBackendHealth(h);
-        return fetchUnitKb().then((kb) => {
-          if (!isMountedRef.current) return;
-          setUnitKb(kb);
-          const firstLesson = kb.lessons[0];
-          if (firstLesson) {
-            telemetryTracker.setContext({
-              unitId: kb.unitId,
-              lessonId: firstLesson.id,
-            });
-          }
-        });
-      })
-      .catch(() => {
-        // Error display during reconnect recovery is owned by fetchDynamicStep
-      })
-      .finally(() => {
-        isLoadingKbRef.current = false;
-      });
-  }, []);
-
-  // Boot backend health, Unit 1 KB, and initial Generative UI step
-  useEffect(() => {
-    let mounted = true;
-    void fetchHealth()
-      .then((h) => {
-        if (!mounted) return;
-        setBackendOnline(h.ok);
-        setBackendHealth(h);
-        return fetchUnitKb().then((kb) => {
-          if (mounted) {
-            setUnitKb(kb);
-            const firstLesson = kb.lessons[0];
-            if (firstLesson) {
-              telemetryTracker.setContext({
-                unitId: kb.unitId,
-                lessonId: firstLesson.id,
-              });
-            }
-          }
-        });
-      })
-      .catch((err) => {
-        if (mounted) {
-          const msg = toFriendlyMessage(err);
-          if (!msg) return;
-          setBackendOnline(false);
-          setBackendError(msg);
-        }
-      });
-
-    if (!isLoadingStepRef.current) {
-      void fetchDynamicStep('initial', undefined, '初始诊断');
-    }
-    return () => {
-      mounted = false;
-    };
-    // Run once on initial mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // A card can load while the catalog is unavailable, and vice versa.
+  useEffect(() => loadInitialResource(
+    async (signal) => {
+      const health = await fetchHealth(signal);
+      const kb = await fetchUnitKb(signal);
+      return { health, kb };
+    },
+    ({ health, kb }) => {
+      setBackendHealth(health);
+      setBackendOnline(health.ok);
+      setKbError(null);
+      setUnitKb(kb);
+      const firstLesson = kb.lessons[0];
+      if (firstLesson) {
+        telemetryTracker.setContext({ unitId: kb.unitId, lessonId: firstLesson.id });
+      }
+    },
+    (err) => setKbError(toFriendlyMessage(err)),
+  ), []);
 
   const openDiagnosticPrompt = useCallback(
     (params: {
@@ -520,21 +473,20 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
   fetchDynamicStepRef.current = fetchDynamicStep;
 
   useEffect(() => {
-    const handleBackendReconnected = () => {
-      setBackendError(null);
-      setBackendOnline(true);
-      if (!currentStepRef.current && !isLoadingStepRef.current) {
-        void fetchDynamicStepRef.current('initial', undefined, '初始诊断');
-        if (!unitKbRef.current) {
-          hydrateUnitKbSilently();
-        }
-      }
+    let initial: AbortController | undefined;
+    const loadMissingStep = () => {
+      if (currentStepRef.current) return;
+      initial?.abort();
+      initial = new AbortController();
+      void fetchDynamicStepRef.current('initial', undefined, '初始诊断', initial.signal);
     };
-    window.addEventListener(BACKEND_RECONNECTED_EVENT, handleBackendReconnected);
+    loadMissingStep();
+    window.addEventListener(BACKEND_RECONNECTED_EVENT, loadMissingStep);
     return () => {
-      window.removeEventListener(BACKEND_RECONNECTED_EVENT, handleBackendReconnected);
+      window.removeEventListener(BACKEND_RECONNECTED_EVENT, loadMissingStep);
+      initial?.abort();
     };
-  }, [hydrateUnitKbSilently]);
+  }, []);
 
   const activeStudentId = memorySnapshot.individualNotes.studentId;
 
@@ -990,8 +942,8 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
               knowledgeProgress={knowledgeProgress}
               stepHistory={stepHistory}
               isLoadingStep={isLoadingStep}
-              backendOnline={backendOnline}
-              backendError={backendError}
+              backendOnline={backendOnline && !kbError}
+              backendError={backendError || kbError}
               pendingAdvanceBanner={pendingAdvanceBanner}
               activeSentenceId={player.activeSentenceId}
               isPlaying={player.isPlaying}
@@ -1076,7 +1028,7 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
           engineStatus={engineStatus}
           latencySnapshot={latencySnapshot}
           activeSentenceId={player.activeSentenceId}
-          backendOnline={backendOnline}
+          backendOnline={backendOnline && !kbError}
           backendHealth={backendHealth}
           hasApiKey={Boolean(llmConfig.apiKey.trim())}
           livePerception={livePerception}
