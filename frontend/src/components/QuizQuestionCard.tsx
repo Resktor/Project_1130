@@ -2,7 +2,7 @@ import { BookOpenCheck, CheckCircle2, Eye, RotateCcw, Volume2, XCircle } from 'l
 import { useState } from 'react';
 import { memoryStore } from '../agent/memoryStore';
 import { proactiveEngine } from '../agent/proactiveEngine';
-import { revealQuizAnswerOnServer } from '../api/backendClient';
+import { revealQuizAnswerOnServer, toFriendlyMessage } from '../api/backendClient';
 import { telemetryTracker, track } from '../telemetry/tracker';
 import type { PlaybackRate, QuizQuestion, SubtitleMode } from '../types/textbook';
 import { speakEnglish } from '../utils/speechPlayer';
@@ -48,6 +48,7 @@ export function QuizQuestionCard({
   const [selectedStressWords, setSelectedStressWords] = useState<string[]>([]);
   const [isGrading, setIsGrading] = useState(false);
   const [isRevealing, setIsRevealing] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [revealedAnswer, setRevealedAnswer] = useState<{
     answerDisplayZh: string;
     explanationZh: string;
@@ -80,10 +81,17 @@ export function QuizQuestionCard({
       studentResponse = selectedStressWords;
     }
 
+    setActionError(null);
     setIsGrading(true);
     let graded: ServerGradeOutcome;
     try {
       graded = await onServerGrade(studentResponse);
+    } catch (err) {
+      const msg = toFriendlyMessage(err);
+      if (msg) {
+        setActionError(msg);
+      }
+      return;
     } finally {
       setIsGrading(false);
     }
@@ -127,10 +135,12 @@ export function QuizQuestionCard({
     setSelectedStressWords([]);
     setSubmittedResult(null);
     setRevealedAnswer(null);
+    setActionError(null);
   };
 
   const handleRevealAnswer = async () => {
     if (isRevealing || revealedAnswer) return;
+    setActionError(null);
     setIsRevealing(true);
     try {
       const res = await revealQuizAnswerOnServer({
@@ -143,6 +153,11 @@ export function QuizQuestionCard({
         answerDisplayZh: res.answerDisplayZh,
         explanationZh: res.explanationZh,
       });
+    } catch (err) {
+      const msg = toFriendlyMessage(err);
+      if (msg) {
+        setActionError(msg);
+      }
     } finally {
       setIsRevealing(false);
     }
@@ -234,6 +249,7 @@ export function QuizQuestionCard({
                     onClick={() => {
                       setSelectedSingle(opt.id);
                       setSubmittedResult(null);
+                      setActionError(null);
                     }}
                     className={`flex items-center gap-3 rounded-xl border px-4 py-3.5 text-left text-[15px] font-medium transition ${style}`}
                   >
@@ -266,6 +282,7 @@ export function QuizQuestionCard({
                   onClick={() => {
                     setSelectedSingle(opt.id);
                     setSubmittedResult(null);
+                    setActionError(null);
                   }}
                   className={`flex flex-col items-center rounded-xl border p-3 text-center transition ${style}`}
                 >
@@ -289,10 +306,11 @@ export function QuizQuestionCard({
             <input
               type="text"
               value={fillInput}
-              onChange={(e) => {
-                setFillInput(e.target.value);
-                setSubmittedResult(null);
-              }}
+                onChange={(e) => {
+                  setFillInput(e.target.value);
+                  setSubmittedResult(null);
+                  setActionError(null);
+                }}
               placeholder="在此输入英文单词..."
               className={`w-full max-w-xs rounded-xl border px-3 py-2 text-sm font-medium outline-none transition ${
                 submittedResult
@@ -317,6 +335,7 @@ export function QuizQuestionCard({
                     type="button"
                     onClick={() => {
                       setSubmittedResult(null);
+                      setActionError(null);
                       if (chosen) {
                         setSequenceOrder((prev) => prev.filter((id) => id !== opt.id));
                       } else {
@@ -365,6 +384,7 @@ export function QuizQuestionCard({
                   type="button"
                   onClick={() => {
                     setSubmittedResult(null);
+                    setActionError(null);
                     setSelectedStressWords((prev) =>
                       prev.includes(word)
                         ? prev.filter((item) => item !== word)
@@ -439,6 +459,16 @@ export function QuizQuestionCard({
           </div>
         )}
       </div>
+
+      {actionError && (
+        <p
+          role="alert"
+          data-testid={`quiz-error-${question.id}`}
+          className="mt-2.5 rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 py-2 text-xs font-medium text-rose-800"
+        >
+          {actionError}
+        </p>
+      )}
 
       {revealedAnswer && (
         <div

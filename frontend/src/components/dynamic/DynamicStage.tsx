@@ -150,11 +150,15 @@ function ListeningStage({
         onRestart={onRestartDynamicFlow}
       />
 
-      {backendError && (
-        <div className="rounded-2xl bg-rose-50 px-4 py-3 text-xs text-rose-800 ring-1 ring-rose-200/70">
-          后端连接异常：{backendError}。请确认 FastAPI 服务已启动（默认 <code>http://127.0.0.1:8000</code>），也可切到右上角「知识库」查看静态结构。
+      {backendError ? (
+        <div
+          role="alert"
+          data-testid="listening-backend-error"
+          className="rounded-2xl bg-rose-50 px-4 py-3 text-xs text-rose-800 ring-1 ring-rose-200/70"
+        >
+          {backendError}
         </div>
-      )}
+      ) : null}
 
       {/* Single Clean Main Learning Sheet */}
       {isLoadingStep && !currentStep ? (

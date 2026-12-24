@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { Camera, MessageCircle } from "lucide-react";
 import type { FaceLandmarker, PoseLandmarker } from "@mediapipe/tasks-vision";
 import { buildLlmOverride, loadLlmConfig } from "../agent/llmClient";
+import { toFriendlyMessage } from "../api/backendClient";
 import { offerLine } from "../agent/reader";
 import { limit, pose, shoulders, HandObservation, VisionObserver, type Pose } from "../agent/visionObserver";
 
@@ -505,11 +506,10 @@ export default function WritingVision(props: Props) {
         if (field) cooldown.current.set(field, performance.now() + 15000);
         stop(name + " · 仅凭姿势无法判断是否在写，先不打扰。");
       } catch (err) {
-        if (!signal.aborted)
-          offerHelp(
-            "判断请求失败 · " +
-              (err instanceof Error ? err.message : "请检查模型配置和网络"),
-          );
+        if (!signal.aborted) {
+          const msg = toFriendlyMessage(err);
+          if (msg) offerHelp("判断请求失败 · " + msg);
+        }
       }
     }
     // This path deliberately does not start a local face or pose detector.
@@ -586,8 +586,10 @@ export default function WritingVision(props: Props) {
           if (field) cooldown.current.set(field,performance.now()+15000);
           stop(explanations[result.reason] || "结合刚才的作答，先留点时间给你。");
         } catch (err) {
-          if (!signal.aborted) offerHelp("本轮没有得到看图结果 · " +
-            (err instanceof Error ? err.message : "请检查连接"));
+          if (!signal.aborted) {
+            const msg = toFriendlyMessage(err);
+            if (msg) offerHelp("本轮没有得到看图结果 · " + msg);
+          }
         }
       }
       setStatus("准备采集 3 张照片发送给 DeepSeek");

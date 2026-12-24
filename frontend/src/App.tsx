@@ -1,11 +1,16 @@
 import { BookMarked, Loader2, SlidersHorizontal } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isGlobalLlmEnabled,
   OPEN_MODEL_SETTINGS_EVENT,
   subscribeLlmConfig,
 } from './agent/llmClient';
-import { fetchUnits } from './api/backendClient';
+import {
+  BACKEND_RECONNECTED_EVENT,
+  BackendError,
+  fetchUnits,
+  isAbortLikeError,
+} from './api/backendClient';
 import { ApiSettingsModal } from './components/ApiSettingsModal';
 import {
   isRegisteredModuleType,
@@ -66,6 +71,10 @@ export function App() {
   const [activeUnitId, setActiveUnitId] = useState<string>(() => resolveInitialUnitId());
   const [isModelModalOpen, setIsModelModalOpen] = useState(false);
   const [llmEnabled, setLlmEnabled] = useState<boolean>(() => isGlobalLlmEnabled());
+  const [unitsBannerMessage, setUnitsBannerMessage] = useState<string | null>(null);
+  const [isReconnectingUnits, setIsReconnectingUnits] = useState(false);
+  const unitsReqSeqRef = useRef(0);
+  const unitsAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const onOpen = () => setIsModelModalOpen(true);
@@ -79,25 +88,72 @@ export function App() {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    void fetchUnits()
-      .then((res) => {
-        if (!active || !res.units?.length) return;
-        setUnits(res.units);
-        setActiveUnitId((prev) =>
-          res.units.some((u) => u.unitId === prev)
-            ? prev
-            : res.defaultUnitId || res.units[0].unitId,
-        );
-      })
-      .catch(() => {
-        // Keep FALLBACK_UNITS when backend is starting up
-      });
-    return () => {
-      active = false;
-    };
+  const loadUnits = useCallback(async (isManualRetry: boolean) => {
+    unitsAbortRef.current?.abort();
+    const controller = new AbortController();
+    unitsAbortRef.current = controller;
+    const seq = ++unitsReqSeqRef.current;
+
+    if (isManualRetry) {
+      setIsReconnectingUnits(true);
+    }
+
+    try {
+      const res = await fetchUnits(controller.signal);
+      if (seq !== unitsReqSeqRef.current) return;
+
+      const validUnits = Array.isArray(res?.units) ? res.units.filter((u) =>
+        typeof u?.unitId === 'string' && u.unitId.trim() &&
+        typeof u.moduleType === 'string' && u.moduleType.trim() &&
+        typeof u.code === 'string' && typeof u.title === 'string'
+      ) : [];
+      if (!validUnits.length) {
+        setUnits(FALLBACK_UNITS);
+        setUnitsBannerMessage('课程列表为空：后端没有返回可用课程，已显示本地兜底课程。');
+        return;
+      }
+
+      setUnits(validUnits);
+      setUnitsBannerMessage(null);
+      setActiveUnitId((prev) =>
+        validUnits.some((u) => u.unitId === prev)
+          ? prev
+          : res.defaultUnitId && validUnits.some((u) => u.unitId === res.defaultUnitId)
+            ? res.defaultUnitId
+            : validUnits.find((u) => u.isDefault)?.unitId ?? validUnits[0].unitId,
+      );
+      if (isManualRetry) {
+        window.dispatchEvent(new CustomEvent(BACKEND_RECONNECTED_EVENT));
+      }
+    } catch (err) {
+      if (seq !== unitsReqSeqRef.current) return;
+      if (
+        (err instanceof BackendError && err.kind === 'aborted') ||
+        isAbortLikeError(err) ||
+        (controller.signal.aborted && !(err instanceof BackendError && err.kind === 'timeout'))
+      ) {
+        return;
+      }
+      if (err instanceof BackendError && err.kind === 'timeout') {
+        setUnitsBannerMessage(err.friendlyMessage);
+        return;
+      }
+      setUnitsBannerMessage(
+        '后端未连接：课程列表暂时无法更新，已显示本地兜底课程。请确认后端服务已启动，然后重试。',
+      );
+    } finally {
+      if (seq === unitsReqSeqRef.current) {
+        setIsReconnectingUnits(false);
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    void loadUnits(false);
+    return () => {
+      unitsAbortRef.current?.abort();
+    };
+  }, [loadUnits]);
 
   const activeUnit = useMemo(
     () => units.find((u) => u.unitId === activeUnitId) ?? units[0],
@@ -169,6 +225,31 @@ export function App() {
           <span>{activeUnit.moduleType === 'speaking_dialogue' ? '外部模型配置' : '模型配置 · ' + (llmEnabled ? '模型已启用' : '本地规则')}</span>
         </button>
       </div>
+
+      {unitsBannerMessage && (
+        <div
+          role="alert"
+          data-testid="backend-disconnect-banner"
+          className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-amber-200/90 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 sm:px-6"
+        >
+          <p className="min-w-0 flex-1 leading-relaxed break-words">{unitsBannerMessage}</p>
+          <button
+            type="button"
+            disabled={isReconnectingUnits}
+            onClick={() => void loadUnits(true)}
+            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-white px-4 py-2 text-xs font-semibold text-amber-950 shadow-2xs transition hover:bg-amber-100/70 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isReconnectingUnits ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>正在连接…</span>
+              </>
+            ) : (
+              <span>重新连接</span>
+            )}
+          </button>
+        </div>
+      )}
 
       <ApiSettingsModal
         isOpen={isModelModalOpen}

@@ -1,4 +1,10 @@
-import { proxyHint, proxyRoleplay, testBackendLlm } from '../api/backendClient';
+import {
+  BackendError,
+  proxyHint,
+  proxyRoleplay,
+  testBackendLlm,
+  toFriendlyMessage,
+} from '../api/backendClient';
 import { telemetryTracker } from '../telemetry/tracker';
 import type {
   ForegroundMode,
@@ -187,10 +193,18 @@ export async function testLlmConnection(
   try {
     return await testBackendLlm(buildLlmOverride(config));
   } catch (err) {
+    if (err instanceof BackendError) {
+      const statusLabel = err.status !== null ? `（状态码 ${err.status}）` : '';
+      return {
+        ok: false,
+        latencyMs: 0,
+        message: `连接测试未通过${statusLabel}：${err.friendlyMessage || '请求已取消。'}`,
+      };
+    }
     return {
       ok: false,
       latencyMs: 0,
-      message: `后端服务未连接：${err instanceof Error ? err.message : String(err)}`,
+      message: `连接测试未通过：${toFriendlyMessage(err) || '请求已取消。'}`,
     };
   }
 }

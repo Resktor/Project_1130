@@ -20,8 +20,12 @@ import {
   type Resource,
 } from "../../components/dynamic/widgets/WritingAtomicCard";
 import {
+  BackendError,
+  isSafeChineseErrorMessage,
+  loadInitialResource,
   postExternalEvent,
   requestNextStep,
+  toFriendlyMessage,
   type NextStepPayload,
 } from "../../api/backendClient";
 import type { DynamicStep } from "../../types/agentUi";
@@ -56,6 +60,12 @@ import {
 } from "../../components/dynamic/widgets/EssayWorkshop";
 const key = "writing.social.v1";
 const phases = ["read", "story", "draft"] as const;
+function isAllowedWriting422Detail(err: BackendError): boolean {
+  const text = err.detailText;
+  return err.status === 422 && text.length <= 120 &&
+    isSafeChineseErrorMessage(text) &&
+    !/[\r\n]|http|\/[A-Za-z0-9_.-]+\/|Traceback|Exception|Error:|SQL|sqlite|token/i.test(text);
+}
 function payload(
   d: typeof empty,
   index: number,
@@ -133,6 +143,7 @@ export default function Writing() {
       return {
         ...empty,
         ...restored,
+        reading: { ...empty.reading, ...restored?.reading },
         chains: {},
         ...(restored?.cue === "done" ? { cue: "outline" } : {}),
       };
@@ -239,10 +250,10 @@ export default function Writing() {
   }, []);
 
   useEffect(() => {
-    let live = true;
-    requestNextStep(payload(d, d.step, "initial"))
-      .then((result) => {
-        if (!live) return;
+    return loadInitialResource(
+      (signal) => requestNextStep(payload(d, d.step, "initial"), signal),
+      (result) => {
+        warn("");
         render(result);
         const lines = (result.widgetProps as Resource).lines;
         set(old => old.step === 5 && /棋社|下棋|旧的社团范例/.test(old.transition) && !old.submission?.bridge
@@ -250,11 +261,9 @@ export default function Writing() {
           : old.step === 4 && /棋社|下棋|旧的社团范例/.test(old.transition) && !old.submission?.bridge
             ? { ...old, transition: lines.pass_model }
             : old);
-      })
-      .catch(() => warn("教材加载失败，请检查后端连接后刷新。"));
-    return () => {
-      live = false;
-    };
+      },
+      () => warn("教材加载失败，请检查后端连接后重试。"),
+    );
   }, []);
   useEffect(() => {
     try {
@@ -849,16 +858,14 @@ export default function Writing() {
           );
       }
     } catch (error) {
-      let message = "暂时无法获取反馈，草稿还在，请再试一次。";
-      if (error instanceof Error) {
-        try {
-          const detail = JSON.parse(
-            error.message.replace(/^HTTP \d+: /, ""),
-          ).detail;
-          if (typeof detail === "string") message = detail;
-        } catch {}
+      if (error instanceof BackendError && isAllowedWriting422Detail(error)) {
+        warn(error.detailText.trim());
+      } else {
+        const base = toFriendlyMessage(error);
+        if (base) {
+          warn(`${base}草稿还在，请再试一次。`);
+        }
       }
-      warn(message);
     } finally {
       wait(false);
     }
