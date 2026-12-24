@@ -110,6 +110,8 @@ export interface WukongHardwareStatus {
 
 export type BackendErrorKind = 'network' | 'timeout' | 'http' | 'parse' | 'aborted';
 
+export const BACKEND_RECONNECTED_EVENT = 'wukong:backend-reconnected';
+
 function mapBackendFriendlyMessage(kind: BackendErrorKind, status: number | null): string {
   if (kind === 'aborted') return '';
   if (kind === 'network') return '后端未连接，请确认服务已启动后重试。';

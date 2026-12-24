@@ -5,7 +5,11 @@ import {
   OPEN_MODEL_SETTINGS_EVENT,
   subscribeLlmConfig,
 } from './agent/llmClient';
-import { BackendError, fetchUnits } from './api/backendClient';
+import {
+  BACKEND_RECONNECTED_EVENT,
+  BackendError,
+  fetchUnits,
+} from './api/backendClient';
 import { ApiSettingsModal } from './components/ApiSettingsModal';
 import {
   isRegisteredModuleType,
@@ -70,6 +74,7 @@ export function App() {
   const [isReconnectingUnits, setIsReconnectingUnits] = useState(false);
   const unitsReqSeqRef = useRef(0);
   const unitsAbortRef = useRef<AbortController | null>(null);
+  const wasDisconnectedRef = useRef(false);
 
   useEffect(() => {
     const onOpen = () => setIsModelModalOpen(true);
@@ -103,6 +108,8 @@ export function App() {
         return;
       }
 
+      const shouldBroadcastReconnected = wasDisconnectedRef.current;
+      wasDisconnectedRef.current = false;
       setUnits(res.units);
       setUnitsBannerMessage(null);
       setActiveUnitId((prev) =>
@@ -112,6 +119,9 @@ export function App() {
             ? res.defaultUnitId
             : res.units.find((u) => u.isDefault)?.unitId ?? res.units[0].unitId,
       );
+      if (shouldBroadcastReconnected) {
+        window.dispatchEvent(new CustomEvent(BACKEND_RECONNECTED_EVENT));
+      }
     } catch (err) {
       if (seq !== unitsReqSeqRef.current) return;
       if (
@@ -121,6 +131,7 @@ export function App() {
       ) {
         return;
       }
+      wasDisconnectedRef.current = true;
       if (err instanceof BackendError && err.kind === 'timeout') {
         setUnitsBannerMessage(err.friendlyMessage);
         return;

@@ -10,6 +10,7 @@ import { memoryStore, type DualLayerMemorySnapshot } from '../../agent/memorySto
 import { proactiveEngine, type EngineStatus } from '../../agent/proactiveEngine';
 import { virtualWukongProxy } from '../../agent/robotProxy';
 import {
+  BACKEND_RECONNECTED_EVENT,
   fetchHealth,
   fetchStudentMemory,
   fetchUnitKb,
@@ -124,6 +125,23 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
   const pauseTriggeredForIdleRef = useRef<boolean>(false);
   const lastSseDistractedAtRef = useRef<number>(0);
   const distractedTimestampsRef = useRef<number[]>([]);
+  const currentStepRef = useRef<DynamicStep | null>(currentStep);
+  const viewModeRef = useRef<WorkspaceViewMode>(viewMode);
+  const isLoadingStepRef = useRef<boolean>(false);
+  const inFlightStepCountRef = useRef<number>(0);
+  const unitKbRef = useRef<UnitKnowledgeBase | null>(unitKb);
+  const isLoadingKbRef = useRef<boolean>(false);
+  const isMountedRef = useRef<boolean>(true);
+  currentStepRef.current = currentStep;
+  viewModeRef.current = viewMode;
+  unitKbRef.current = unitKb;
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const recordDistractionInWindow = useCallback(() => {
     const now = Date.now();
@@ -288,6 +306,8 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
       if (trigger !== 'distracted') {
         distractedTimestampsRef.current = [];
       }
+      inFlightStepCountRef.current += 1;
+      isLoadingStepRef.current = true;
       setIsLoadingStep(true);
       setBackendError(null);
       try {
@@ -302,6 +322,7 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
           llmOverride: buildLlmOverride(cfg),
           ...extra,
         });
+        if (!isMountedRef.current) return;
         setBackendOnline(true);
         setCurrentStep(step);
         setKnowledgeProgress(step.knowledgeProgress);
@@ -336,16 +357,49 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
           source: step.metrics.source,
         });
       } catch (err) {
+        if (!isMountedRef.current) return;
         const msg = toFriendlyMessage(err);
         if (!msg) return;
         setBackendOnline(false);
         setBackendError(msg);
       } finally {
-        setIsLoadingStep(false);
+        inFlightStepCountRef.current = Math.max(0, inFlightStepCountRef.current - 1);
+        const stillLoading = inFlightStepCountRef.current > 0;
+        isLoadingStepRef.current = stillLoading;
+        if (isMountedRef.current) {
+          setIsLoadingStep(stillLoading);
+        }
       }
     },
     [applyRobotDirective, currentStep?.stepId, unit.unitId],
   );
+
+  const hydrateUnitKbSilently = useCallback(() => {
+    if (unitKbRef.current || isLoadingKbRef.current) return;
+    isLoadingKbRef.current = true;
+    void fetchHealth()
+      .then((h) => {
+        if (!isMountedRef.current) return;
+        setBackendHealth(h);
+        return fetchUnitKb().then((kb) => {
+          if (!isMountedRef.current) return;
+          setUnitKb(kb);
+          const firstLesson = kb.lessons[0];
+          if (firstLesson) {
+            telemetryTracker.setContext({
+              unitId: kb.unitId,
+              lessonId: firstLesson.id,
+            });
+          }
+        });
+      })
+      .catch(() => {
+        // Error display during reconnect recovery is owned by fetchDynamicStep
+      })
+      .finally(() => {
+        isLoadingKbRef.current = false;
+      });
+  }, []);
 
   // Boot backend health, Unit 1 KB, and initial Generative UI step
   useEffect(() => {
@@ -377,7 +431,9 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
         }
       });
 
-    void fetchDynamicStep('initial', undefined, '初始诊断');
+    if (!isLoadingStepRef.current) {
+      void fetchDynamicStep('initial', undefined, '初始诊断');
+    }
     return () => {
       mounted = false;
     };
@@ -461,13 +517,24 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
   }, [dynamicBusy, livePerception.isSpeaking, player.isPlaying]);
 
   const fetchDynamicStepRef = useRef(fetchDynamicStep);
-  const currentStepRef = useRef(currentStep);
-  const viewModeRef = useRef(viewMode);
-  const isLoadingStepRef = useRef(isLoadingStep);
   fetchDynamicStepRef.current = fetchDynamicStep;
-  currentStepRef.current = currentStep;
-  viewModeRef.current = viewMode;
-  isLoadingStepRef.current = isLoadingStep;
+
+  useEffect(() => {
+    const handleBackendReconnected = () => {
+      setBackendError(null);
+      setBackendOnline(true);
+      if (!currentStepRef.current && !isLoadingStepRef.current) {
+        void fetchDynamicStepRef.current('initial', undefined, '初始诊断');
+        if (!unitKbRef.current) {
+          hydrateUnitKbSilently();
+        }
+      }
+    };
+    window.addEventListener(BACKEND_RECONNECTED_EVENT, handleBackendReconnected);
+    return () => {
+      window.removeEventListener(BACKEND_RECONNECTED_EVENT, handleBackendReconnected);
+    };
+  }, [hydrateUnitKbSilently]);
 
   const activeStudentId = memorySnapshot.individualNotes.studentId;
 
