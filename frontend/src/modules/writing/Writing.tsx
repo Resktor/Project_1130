@@ -20,8 +20,10 @@ import {
   type Resource,
 } from "../../components/dynamic/widgets/WritingAtomicCard";
 import {
+  BackendError,
   postExternalEvent,
   requestNextStep,
+  toFriendlyMessage,
   type NextStepPayload,
 } from "../../api/backendClient";
 import type { DynamicStep } from "../../types/agentUi";
@@ -56,6 +58,26 @@ import {
 } from "../../components/dynamic/widgets/EssayWorkshop";
 const key = "writing.social.v1";
 const phases = ["read", "story", "draft"] as const;
+function isAllowedWriting422Detail(err: BackendError): boolean {
+  if (err.status !== 422) return false;
+  const text = err.detailText.trim();
+  if (!text || /[\r\n]/.test(err.detailText) || err.detailText.length > 120) {
+    return false;
+  }
+  if (!/[\u4e00-\u9fff]/.test(text)) return false;
+  if (/http/i.test(text)) return false;
+  if (
+    /[A-Za-z]:\\|\\\\|\/[A-Za-z0-9_.-]+\/|\.(?:py|ts|tsx|js|jsx|json|sql|db|sqlite)\b/i.test(
+      text,
+    )
+  ) {
+    return false;
+  }
+  if (/Traceback|Exception|Error:|SQL|sqlite|token/i.test(text)) {
+    return false;
+  }
+  return true;
+}
 function payload(
   d: typeof empty,
   index: number,
@@ -849,16 +871,14 @@ export default function Writing() {
           );
       }
     } catch (error) {
-      let message = "暂时无法获取反馈，草稿还在，请再试一次。";
-      if (error instanceof Error) {
-        try {
-          const detail = JSON.parse(
-            error.message.replace(/^HTTP \d+: /, ""),
-          ).detail;
-          if (typeof detail === "string") message = detail;
-        } catch {}
+      if (error instanceof BackendError && isAllowedWriting422Detail(error)) {
+        warn(error.detailText.trim());
+      } else {
+        const base = toFriendlyMessage(error);
+        if (base) {
+          warn(`${base}草稿还在，请再试一次。`);
+        }
       }
-      warn(message);
     } finally {
       wait(false);
     }

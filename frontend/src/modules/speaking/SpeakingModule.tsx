@@ -152,7 +152,7 @@ function VolunteerAnswer({w, mode, teaching=false}: {
             setAnswer(event.target.value);
           }}
           placeholder={voice.listening ? '语音转写会显示在这里，也可打字回答' : disabled ? '正在回应，可以先输入下一句…' : '输入你的英文回答，按回车发送'} />
-        <button disabled={disabled || !answer.trim()}>发送回答</button>
+        <button disabled={disabled || !answer.trim()}>{w.busy ? '发送中…' : '发送回答'}</button>
       </form>
     </div>
   );
@@ -373,7 +373,7 @@ export default function SpeakingModule(_props: CourseModuleProps) {
           <div>
             <button type="button" className="welcome-secondary" onClick={()=>setRestarting(false)}>取消</button>
             <button type="button" className="welcome-primary" disabled={busy || w.checking} onClick={restartLesson}>
-              {restartMotion?'确认站稳并重开':'确认重开'}
+              {busy || w.checking ? '准备中…' : restartMotion ? '确认站稳并重开' : '确认重开'}
             </button>
           </div>
         </dialog>
@@ -521,7 +521,7 @@ export default function SpeakingModule(_props: CourseModuleProps) {
                   disabled={busy || w.checking}
                   onClick={() => {voice.toggle(false);void start()}}
                 >
-                  开始练习
+                  {busy || w.checking ? '正在准备…' : '开始练习'}
                   <ArrowRight size={18} />
                 </button>
                 {audioMode === 'robot' && (
@@ -809,10 +809,37 @@ export default function SpeakingModule(_props: CourseModuleProps) {
 
               {s.reflection ? <Reflection review={s.reflection}/> : <Reaction s={s} />}
               {lesson && !s.practicePlan && <TurnFeedback s={s}/>}
-              {lesson && <details className="lesson-review"><summary>查看我的 {lesson.answers.length} 次回应 · {lesson.repairs} 次再尝试</summary>
-                {lesson.answers.map((a,i)=><p key={i}><small>{i+1}. {a.goal} {a.revised && ' · 改对'} {a.assisted && '· 借助提示'}</small><br/>{a.text}<small className="review-note">{a.note}</small></p>)}</details>}
-              {!!lesson?.practice?.length && <details className="lesson-review"><summary>加练记录</summary>
-                {lesson.practice.map(a=><p key={a.task}>{a.text} <small>{a.note}</small></p>)}</details>}
+              {lesson && (
+                <details className="lesson-review">
+                  <summary>查看我的 {lesson.answers.length} 次回应 · {lesson.repairs} 次再尝试</summary>
+                  {lesson.answers.length > 0 ? (
+                    lesson.answers.map((a, i) => (
+                      <p key={i}>
+                        <small>{i + 1}. {a.goal} {a.revised && ' · 改对'} {a.assisted && '· 借助提示'}</small>
+                        <br />
+                        {a.text}
+                        <small className="review-note">{a.note}</small>
+                      </p>
+                    ))
+                  ) : (
+                    <p>暂无回应记录，完成一次练习后会显示在这里。</p>
+                  )}
+                </details>
+              )}
+              {lesson && Array.isArray(lesson.practice) && (lesson.practice.length > 0 || Boolean(s.practicePlan)) && (
+                <details className="lesson-review">
+                  <summary>加练记录</summary>
+                  {lesson.practice.length > 0 ? (
+                    lesson.practice.map((a) => (
+                      <p key={a.task}>
+                        {a.text} <small>{a.note}</small>
+                      </p>
+                    ))
+                  ) : (
+                    <p>暂无加练记录，完成一次练习后会显示在这里。</p>
+                  )}
+                </details>
+              )}
               <p className="welcome-result">
                 {map.routes[s.confirmedRoute].path.map((k) => (
                   <span key={k}>{map.nodes[k]}</span>
@@ -842,19 +869,19 @@ export default function SpeakingModule(_props: CourseModuleProps) {
                 <div className="welcome-done-actions">
                   {nextPlan && <button type="button" className="welcome-primary" disabled={busy || w.checking}
                     onClick={() => {voice.toggle(false);void w.practice(s.sessionId)}}>
-                    开始专项练习 · 4 次回应 <ArrowRight size={16}/>
+                    {busy || w.checking ? '正在准备…' : '开始专项练习 · 4 次回应'} <ArrowRight size={16}/>
                   </button>}
                   {!s.preview && <button
                     type="button"
                     className={nextPlan ? 'welcome-secondary' : 'welcome-primary'}
-                    disabled={busy}
+                    disabled={busy || w.checking}
                     onClick={() => {
                       w.select('');
                       void start('', undefined, true, false, guided);
                     }}
                   >
                     <RotateCcw size={16} />
-                    再来一轮
+                    {busy || w.checking ? '正在准备…' : '再来一轮'}
                   </button>}
                   <button type="button" className="welcome-secondary" onClick={()=>{voice.toggle(false);reset()}}>
                     返回入口

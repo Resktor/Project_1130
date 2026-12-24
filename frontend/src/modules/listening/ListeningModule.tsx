@@ -19,6 +19,7 @@ import {
   postExternalEvent,
   requestNextStep,
   resetStudentMemory,
+  toFriendlyMessage,
   type BackendHealth,
   type LivePerceptionState,
   type NextStepPayload,
@@ -335,7 +336,8 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
           source: step.metrics.source,
         });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = toFriendlyMessage(err);
+        if (!msg) return;
         setBackendOnline(false);
         setBackendError(msg);
       } finally {
@@ -368,8 +370,10 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
       })
       .catch((err) => {
         if (mounted) {
+          const msg = toFriendlyMessage(err);
+          if (!msg) return;
           setBackendOnline(false);
-          setBackendError(err instanceof Error ? err.message : String(err));
+          setBackendError(msg);
         }
       });
 

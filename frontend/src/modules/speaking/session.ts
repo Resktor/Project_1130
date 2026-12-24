@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { buildLlmOverride, isGlobalLlmEnabled, loadLlmConfig } from '../../agent/llmClient';
+import { toFriendlyMessage } from '../../api/backendClient';
 import { playLocalEnglishUtterance, stopSpeakingAudio } from './audio';
 
 export type Route = 'T' | 'R' | 'H';
@@ -192,13 +193,30 @@ class ApiError extends Error {
   }
 }
 
+function isSpeakingAbortError(err: unknown): boolean {
+  return (
+    (err instanceof Error && err.name === 'AbortError') ||
+    (typeof DOMException !== 'undefined' &&
+      err instanceof DOMException &&
+      err.name === 'AbortError')
+  );
+}
+
 async function api<T>(path: string, signal: AbortSignal, body?: unknown): Promise<T> {
-  const response = await fetch('/api/speaking/' + path, {
-    signal,
-    ...(body
-      ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Classroom': 'speaking' }, body: JSON.stringify(body) }
-      : {}),
-  });
+  let response: Response;
+  try {
+    response = await fetch('/api/speaking/' + path, {
+      signal,
+      ...(body
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Classroom': 'speaking' }, body: JSON.stringify(body) }
+        : {}),
+    });
+  } catch (err) {
+    if (isSpeakingAbortError(err) || signal.aborted) {
+      throw err;
+    }
+    throw new Error('口语服务未连接，请检查后端后重试。');
+  }
   if (!response.ok && [400,401,402,429,503].includes(response.status)) {
     const detail = (await response.json().catch(()=>({}))).detail;
     if (typeof detail==='string' && detail.includes('DeepSeek')) throw new ApiError(response.status,detail);
@@ -208,7 +226,14 @@ async function api<T>(path: string, signal: AbortSignal, body?: unknown): Promis
       response.status,
       response.status === 409 ? '会话已更新，请刷新本轮状态。' : '口语服务请求失败，请检查连接后重试。',
     );
-  return response.json();
+  try {
+    return (await response.json()) as T;
+  } catch (err) {
+    if (isSpeakingAbortError(err) || signal.aborted) {
+      throw err;
+    }
+    throw new Error('口语服务返回了无法识别的数据，请稍后重试。');
+  }
 }
 
 function learner() {
@@ -274,15 +299,18 @@ export function useWelcome() {
   async function connect(key='') {
     setChecking(true);
     setConnection('');
+    const activeSignal = controller.current.signal;
     try {
-      const info=await api<{model:string}>('agent/check',controller.current.signal,deepseek(key.trim()));
+      const info=await api<{model:string}>('agent/check',activeSignal,deepseek(key.trim()));
       lessonKey.current=key.trim();
       setConnection('已验证 · '+info.model);
       lessonModel.current=info.model;
       connected.current=true;
       return true;
     } catch (e) {
-      setConnection((e as Error).message);
+      if (!isSpeakingAbortError(e) && !activeSignal.aborted) {
+        setConnection(e instanceof ApiError ? e.message : toFriendlyMessage(e));
+      }
       connected.current=false;
       return false;
     } finally {
@@ -362,9 +390,11 @@ export function useWelcome() {
     setSession(undefined);
   }
 
-  const fail = (e: Error) => {
-    if (e.name !== 'AbortError') {
-      setError(e.message);
+  const fail = (e: unknown) => {
+    if (isSpeakingAbortError(e)) return;
+    const msg = e instanceof ApiError ? e.message : toFriendlyMessage(e);
+    if (msg) {
+      setError(msg);
       setQueue(null);
     }
   };
