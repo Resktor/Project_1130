@@ -12,8 +12,11 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.issue.state == 'open' &&
       contains(github.event.issue.labels.*.name, 'task') &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
-      (github.event.comment.body == '/claim' || github.event.comment.body == '/unclaim')
+      github.event.comment.user.type == 'User' &&
+      (github.event.comment.body == '/unclaim' ||
+       (github.event.comment.body == '/claim' &&
+        (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) ||
+         contains(github.event.issue.labels.*.name, 'open-claim'))))
     concurrency:
       group: claim-${{ github.event.issue.number }}
       cancel-in-progress: false
@@ -24,6 +27,7 @@ jobs:
       REPO: ${{ github.repository }}
       NUMBER: ${{ github.event.issue.number }}
       ACTOR: ${{ github.event.comment.user.login }}
+      ASSOCIATION: ${{ github.event.comment.author_association }}
       COMMAND: ${{ github.event.comment.body }}
     steps:
       - name: 核对实时负责人并处理本人请求
@@ -35,8 +39,15 @@ jobs:
           jq -e '.state == "open" and (.pull_request == null) and any(.labels[]; .name == "task")' <<< "$data" >/dev/null || exit 0
           case "$COMMAND" in
             /claim)
+              case "$ASSOCIATION" in
+                OWNER|MEMBER|COLLABORATOR) ;;
+                *)
+                  jq -e 'any(.labels[]; .name == "open-claim")' <<< "$data" >/dev/null || exit 0
+                  ;;
+              esac
               jq -e '(.assignees | length) == 0 and all(.labels[]; .name != "blocked")' <<< "$data" >/dev/null || exit 0
-              gh api --method POST "$issue/assignees" -f "assignees[]=$ACTOR" --silent
+              result=$(gh api --method POST "$issue/assignees" -f "assignees[]=$ACTOR")
+              jq -e --arg who "$ACTOR" 'any(.assignees[]; .login == $who)' <<< "$result" >/dev/null
               ;;
             /unclaim)
               jq -e --arg who "$ACTOR" 'any(.assignees[]; .login == $who)' <<< "$data" >/dev/null || exit 0
