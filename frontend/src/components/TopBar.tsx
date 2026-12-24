@@ -26,26 +26,26 @@ export function TopBar({
   onToggleDevDrawer,
 }: TopBarProps) {
   return (
-    <header className="z-30 flex min-h-16 shrink-0 items-center justify-between border-b border-[#e5e4dd] bg-white/95 px-4 py-2.5 backdrop-blur-md sm:px-6">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="z-30 flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e5e4dd] bg-white/95 px-4 py-2.5 backdrop-blur-md sm:px-6">
+      <div className="flex min-w-0 grow basis-[19rem] items-center gap-3">
         <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#116859] text-white shadow-xs sm:flex">
           <BookOpen className="h-4.5 w-4.5" />
         </div>
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="truncate text-[20px] font-bold text-[#116859]">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="whitespace-nowrap text-[20px] font-bold text-[#116859]">
             悟空伴学 · 英语听说
           </span>
           <span className="hidden text-sm text-[#d6dcd8] sm:inline">|</span>
-          <span className="hidden truncate text-xs text-[#627476] sm:inline">
+          <span className="hidden min-w-0 break-words text-xs text-[#627476] sm:inline">
             {activeUnit ? `${activeUnit.code} · ${activeUnit.title}` : 'Unit 1'}
             {activeLesson ? ` · ${activeLesson.title.split('·')[0].trim()}` : ''}
           </span>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
         {/* Clean Dual-Path Student Entry */}
-        <div className="flex items-center rounded-xl bg-[#f0efe8] p-1">
+        <div className="flex shrink-0 items-center rounded-xl bg-[#f0efe8] p-1">
           <button
             type="button"
             data-testid="view-mode-dynamic-btn"

@@ -138,3 +138,93 @@
   --text-2xl: 1.625rem;
   --text-2xl--line-height: 1.3;
 }
+
+/* The mirror is a sibling visual region, not a layer over the lesson.
+   Reserve the actual space in the scroll viewport while retaining the
+   existing mirror controls, state, and test IDs. */
+.course-module-canvas {
+  --mirror-panel-width: 304px;
+  --mirror-rail-width: 44px;
+  --mirror-dock-height: min(32dvh, 320px);
+  min-width: 0;
+}
+.course-module-canvas:has(.wukong-mirror-toggle) {
+  margin-inline-end: var(--mirror-rail-width);
+}
+.course-module-canvas:has(.wukong-mirror-panel) {
+  margin-inline-end: calc(var(--mirror-panel-width) + 24px);
+}
+.wukong-mirror-toggle {
+  inset-inline-end: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+  width: 38px;
+}
+.wukong-mirror-label {
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+}
+.wukong-mirror-panel {
+  inset-inline-end: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--mirror-panel-width);
+  max-height: min(88dvh, calc(100dvh - 64px));
+  overscroll-behavior: contain;
+}
+.wukong-mirror-header {
+  /* Opaque close control remains visible while scrolling the mirror. */
+  margin-top: -1px;
+}
+@media (max-width: 1199px) {
+  .course-module-canvas:has(.wukong-mirror-toggle) {
+    margin-inline-end: 0;
+    margin-bottom: 48px;
+  }
+  .course-module-canvas:has(.wukong-mirror-panel) {
+    margin-inline-end: 0;
+    margin-bottom: calc(var(--mirror-dock-height) + 16px);
+  }
+  .wukong-mirror-toggle {
+    inset: auto 12px 8px auto;
+    transform: none;
+    flex-direction: row;
+    width: auto;
+    height: 36px;
+    padding-block: 4px;
+  }
+  .wukong-mirror-label {
+    writing-mode: horizontal-tb;
+  }
+  .wukong-mirror-panel {
+    inset: auto 12px 8px;
+    transform: none;
+    width: auto;
+    height: var(--mirror-dock-height);
+    max-height: none;
+  }
+  .wukong-mirror-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+  }
+  .wukong-mirror-content:has(> :only-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wukong-mirror-tools {
+    margin-top: 0;
+    border-top: 0;
+    padding-top: 0;
+  }
+  .listening-player-controls {
+    justify-content: center;
+  }
+}
+@media (min-width: 1200px) and (max-width: 1400px) {
+  .course-module-canvas:has(.wukong-mirror-panel) .listening-player-controls { justify-content: center; }
+}
+@media (max-width: 600px) {
+  .wukong-mirror-content { grid-template-columns: minmax(0, 1fr); }
+}

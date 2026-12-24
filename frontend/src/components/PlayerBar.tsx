@@ -142,9 +142,9 @@ export function PlayerBar({
         </div>
 
         {/* Transport, mode, speed, and subtitle controls */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="listening-player-controls flex flex-wrap items-center justify-between gap-2.5">
           {/* Left: Playback mode toggle */}
-          <div className="order-2 flex items-center gap-1 rounded-xl border border-[#e5e4dd] bg-[#f6f5ef] p-1 sm:order-1">
+          <div className="order-2 flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#e5e4dd] bg-[#f6f5ef] p-1 sm:order-1">
             <button
               type="button"
               data-testid="mode-continuous-btn"
@@ -220,7 +220,7 @@ export function PlayerBar({
           </div>
 
           {/* Right: Speed & Subtitle selectors */}
-          <div className="order-3 flex flex-wrap items-center gap-2">
+          <div className="order-3 flex flex-wrap items-center gap-2 whitespace-nowrap">
             {/* Speed selector */}
             <div
               className="flex items-center gap-0.5 rounded-xl border border-[#e5e4dd] bg-[#f6f5ef] p-1"

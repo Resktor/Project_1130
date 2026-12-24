@@ -1,5 +1,7 @@
 .writing {
-  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   background: #f6f5ef;
   color: #1b3741;
   font: 16px/1.7 system-ui;
@@ -19,13 +21,8 @@
   align-items: center;
   gap: 10px;
 }
-html:has(.writing) {
-  scroll-padding-top: 82px;
-}
-.writing header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
+.writing > header {
+  flex-shrink: 0;
   background: white;
   border-bottom: 1px solid #e5e4dd;
   padding: 9px max(5vw, calc((100% - 1140px) / 2));
@@ -67,9 +64,12 @@ html:has(.writing) {
   margin-left: auto;
 }
 .writing .desk {
-  width: min(90%, 1140px);
-  margin: auto;
-  padding: 40px 0;
+  /* Keep scrollIntoView targets below the header, even when its controls wrap. */
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-block: 40px;
+  padding-inline: max(5%, calc((100% - 1140px) / 2));
 }
 .writing .heading {
   justify-content: space-between;
@@ -222,7 +222,7 @@ html:has(.writing) {
     display: none;
   }
   .writing .desk {
-    padding: 20px 0;
+    padding-block: 20px;
   }
   .writing nav {
     gap: 2px;
@@ -304,7 +304,7 @@ html:has(.writing) {
 }
 @media (min-width: 901px) and (max-height: 850px) {
   .writing .desk {
-    padding: 14px 0;
+    padding-block: 14px;
   }
   .writing .heading {
     margin-bottom: 12px;
@@ -468,7 +468,6 @@ html:has(.writing) {
   padding: 5px 10px;
 }
 @media (max-width: 700px) {
-  html:has(.writing) { scroll-padding-top: 135px; }
   .writing .soundOptions {
     order: 3;
     width: 100%;
@@ -500,7 +499,6 @@ html:has(.writing) {
 }
 @media (max-width: 920px) {
   .writing .soundOptions { order: 3; width: 100%; grid-template-columns: auto 1fr 44px auto; }
-  html:has(.writing) { scroll-padding-top: 144px; }
 }
 .writing .readingFields {
   display: grid;
@@ -655,9 +653,6 @@ html:has(.writing) {
 @media (min-width: 921px) and (max-width: 980px), (max-width: 700px) {
   .writing .robotBattery small { display: none; }
 }
-@media (max-width: 600px) {
-  html:has(.writing) { scroll-padding-top: 190px; }
-}
 
 .extended .roleIssue {display:block; padding:14px 16px; border-left:4px solid #bd7021; background:#fff8e6; border-radius:8px; scroll-margin:24px}
 .extended .roleIssue mark {background:#ffe5aa; color:#263d42}
@@ -688,3 +683,19 @@ html:has(.writing) {
 .writing .transferBox {max-height:88dvh;overflow:auto}
 .writing .transferBox button {margin-left:0}
 .writing .transferBox section {background:#f0f6f2;padding:14px;margin:14px 0;border-radius:12px}
+
+/* Keep narrow card controls readable when the mirror reserves a side rail. */
+.writing .columns > * { min-width: 0; }
+.writing nav button { white-space: nowrap; flex-shrink: 0; }
+.writing .writing-progress [data-testid="knowledge-progress-bar"] { min-width: 0; }
+.writing .writing-progress section button { height: auto; min-height: 2rem; flex-wrap: wrap; gap: 4px; text-align: left; }
+.writing .writing-progress section button > span:first-child { min-width: 0; max-width: 100%; }
+.writing .writing-progress section button > span:first-child > span { white-space: normal; overflow-wrap: anywhere; flex-shrink: 1; }
+.writing .writing-progress section button > span:last-child { margin-left: auto; }
+.writing .soundOptions { min-width: 0; }
+.writing header > strong, .writing header > button { flex-shrink: 0; }
+@media (min-width: 1200px) and (max-width: 1400px) {
+  .course-module-canvas:has(.wukong-mirror-panel) .writing header { padding-inline: 2%; gap: 8px; }
+  .course-module-canvas:has(.wukong-mirror-panel) .writing .soundOptions { order: 3; width: 100%; grid-template-columns: auto minmax(60px, 140px) 44px auto; justify-content: start; margin-left: 0; }
+  .course-module-canvas:has(.wukong-mirror-panel) .writing .littleQuestion > div { flex-direction: column; align-items: flex-start; }
+}

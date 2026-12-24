@@ -178,7 +178,7 @@ export function App() {
       />
 
       {/* Active Course Module Canvas */}
-      <div className="min-h-0 flex-1 overflow-y-auto bg-[#f6f5ef]">
+      <div className="course-module-canvas min-h-0 flex-1 overflow-y-auto bg-[#f6f5ef]">
         {ActiveModule ? (
           <Suspense
             fallback={
