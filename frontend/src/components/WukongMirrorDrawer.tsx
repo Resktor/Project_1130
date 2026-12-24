@@ -112,8 +112,8 @@ export interface WukongMirrorDrawerProps {
 }
 
 /**
- * Shared, lightweight right-edge floating Wukong digital mirror drawer.
- * Collapsed by default with zero layout footprint; returns null when hidden.
+ * Shared Wukong mirror with a reserved side rail or bottom dock.
+ * Collapsed by default; returns null when hidden.
  */
 export function WukongMirrorDrawer({
   preview,
@@ -150,7 +150,7 @@ export function WukongMirrorDrawer({
         aria-expanded={false}
         aria-label="展开悟空镜像面板"
         onClick={() => setOpen(true)}
-        className="fixed right-0 top-1/2 z-40 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-l-2xl border border-r-0 border-[#dcdbd2] bg-white/95 px-2.5 py-3 text-xs font-semibold text-[#1b3741] shadow-lg backdrop-blur-xs transition hover:border-[#116859]/40 hover:bg-[#e1f1e9] hover:text-[#116859]"
+        className="wukong-mirror-toggle fixed z-40 flex items-center justify-center gap-1.5 rounded-2xl border border-[#dcdbd2] bg-white/95 px-2.5 py-3 text-xs font-semibold text-[#1b3741] shadow-lg backdrop-blur-xs transition hover:border-[#116859]/40 hover:bg-[#e1f1e9] hover:text-[#116859]"
       >
         <span
           className={`h-2 w-2 rounded-full ${
@@ -158,7 +158,7 @@ export function WukongMirrorDrawer({
           }`}
         />
         <ChevronLeft className="h-3.5 w-3.5 text-[#516667]" />
-        <span className="[writing-mode:vertical-rl] tracking-widest">悟空镜像</span>
+        <span className="wukong-mirror-label tracking-widest">悟空镜像</span>
       </button>
     );
   }
@@ -168,9 +168,9 @@ export function WukongMirrorDrawer({
       data-testid="wukong-mirror-drawer"
       role="complementary"
       aria-label="悟空本地数字镜像抽屉"
-      className="fixed right-3 top-1/2 z-40 max-h-[88vh] w-[304px] -translate-y-1/2 overflow-y-auto rounded-2xl border border-[#e5e4dd] bg-white/98 p-3 shadow-2xl backdrop-blur-xs"
+      className="wukong-mirror-panel fixed z-40 overflow-y-auto rounded-2xl border border-[#e5e4dd] bg-white/98 p-3 shadow-2xl backdrop-blur-xs"
     >
-      <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#ecebe4] pb-2">
+      <div className="wukong-mirror-header sticky top-0 z-10 mb-2 flex items-center justify-between gap-2 border-b border-[#ecebe4] bg-white pb-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1b3741]">
           <Sparkles className="h-3.5 w-3.5 text-[#116859]" />
           悟空镜像
@@ -186,13 +186,14 @@ export function WukongMirrorDrawer({
         </button>
       </div>
 
-      <div className="[&>div]:mb-0 [&>div]:border-0 [&>div]:p-0 [&>div]:shadow-none">
-        <WukongMirrorWidget robot={displayRobot} subtitle={subtitle} />
+      <div className="wukong-mirror-content">
+        <div className="min-w-0 [&>div]:mb-0 [&>div]:border-0 [&>div]:p-0 [&>div]:shadow-none">
+          <WukongMirrorWidget robot={displayRobot} subtitle={subtitle} />
+        </div>
+        {children && (
+          <div className="wukong-mirror-tools min-w-0 mt-3 border-t border-[#ecebe4] pt-2.5">{children}</div>
+        )}
       </div>
-
-      {children && (
-        <div className="mt-3 border-t border-[#ecebe4] pt-2.5">{children}</div>
-      )}
     </div>
   );
 }

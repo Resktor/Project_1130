@@ -384,6 +384,12 @@ export default function SpeakingModule(_props: CourseModuleProps) {
           <strong>悟空伴学 · 情境口语</strong>
         </div>
 
+        {playing && (
+          <button type="button" className="welcome-stop" onClick={w.stop}>
+            自动演示中 · 停止 <X size={15} />
+          </button>
+        )}
+
         <div className="welcome-header-actions">
           <div className="welcome-mode-switch" role="group" aria-label="播报模式切换">
             <button
@@ -886,11 +892,6 @@ export default function SpeakingModule(_props: CourseModuleProps) {
         )}
       </div>
 
-      {playing && (
-        <button type="button" className="welcome-stop" onClick={w.stop}>
-          自动演示中 · 停止 <X size={15} />
-        </button>
-      )}
       <Mirror w={w} />
       {teaching && <Teacher w={w} close={() => explain(false)} />}
     </main>

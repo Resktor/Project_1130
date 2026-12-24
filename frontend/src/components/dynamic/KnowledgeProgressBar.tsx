@@ -45,10 +45,10 @@ export function KnowledgeProgressBar({
     <section data-testid="knowledge-progress-bar" className="space-y-2.5">
       {/* Compact frameless top status & actions row */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-0.5">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div className="flex items-center gap-2 text-xs">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex shrink-0 items-center gap-2 whitespace-nowrap text-xs">
             <span
-              className={`h-2.5 w-2.5 rounded-full ${
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                 backendOnline ? 'bg-emerald-500' : 'bg-rose-400'
               }`}
               title={backendOnline ? 'KB + Agent 后端在线' : '后端离线'}
@@ -59,7 +59,7 @@ export function KnowledgeProgressBar({
             </span>
           </div>
 
-          <div className="hidden h-2 w-36 overflow-hidden rounded-full bg-slate-200/80 sm:block md:w-48">
+          <div className="hidden h-2 w-36 min-w-12 shrink overflow-hidden rounded-full bg-slate-200/80 sm:block md:w-48">
             <div
               className="h-full rounded-full bg-gradient-to-r from-[#116859] to-emerald-500 transition-all duration-300"
               style={{ width: `${Math.max(4, avgMastery)}%` }}
@@ -73,7 +73,7 @@ export function KnowledgeProgressBar({
           )}
         </div>
 
-        {!writing && <div className="flex items-center gap-2">
+        {!writing && <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onManualNext}
