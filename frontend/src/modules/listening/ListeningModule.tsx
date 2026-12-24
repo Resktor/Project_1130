@@ -1069,27 +1069,7 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
           )}
           </div>
         </main>
-      </div>
-
-      <PlayerBar
-        isPlaying={player.isPlaying}
-        currentTimeMs={player.currentTimeMs}
-        durationMs={player.durationMs}
-        playbackRate={player.playbackRate}
-        playbackMode={player.playbackMode}
-        subtitleMode={player.subtitleMode}
-        sentences={activeLesson?.sentences ?? []}
-        onTogglePlay={player.togglePlay}
-        onPrevSentence={player.prevSentence}
-        onNextSentence={player.nextSentence}
-        onSeekToMs={(ms) => player.seekToMs(ms, 'scrubber')}
-        onChangePlaybackRate={player.setPlaybackRate}
-        onChangePlaybackMode={player.setPlaybackMode}
-        onChangeSubtitleMode={player.setSubtitleMode}
-      />
-      </div>
-
-      <TelemetryDrawer
+        <TelemetryDrawer
           isOpen={isTelemetryOpen}
           events={telemetryEvents}
           memory={memorySnapshot}
@@ -1129,6 +1109,25 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
               .catch(() => {});
           }}
         />
+      </div>
+
+      <PlayerBar
+        isPlaying={player.isPlaying}
+        currentTimeMs={player.currentTimeMs}
+        durationMs={player.durationMs}
+        playbackRate={player.playbackRate}
+        playbackMode={player.playbackMode}
+        subtitleMode={player.subtitleMode}
+        sentences={activeLesson?.sentences ?? []}
+        onTogglePlay={player.togglePlay}
+        onPrevSentence={player.prevSentence}
+        onNextSentence={player.nextSentence}
+        onSeekToMs={(ms) => player.seekToMs(ms, 'scrubber')}
+        onChangePlaybackRate={player.setPlaybackRate}
+        onChangePlaybackMode={player.setPlaybackMode}
+        onChangeSubtitleMode={player.setSubtitleMode}
+      />
+      </div>
 
       <WukongMirrorDrawer hidden={hardwareConnected}>
         {viewMode === 'dynamic' && (

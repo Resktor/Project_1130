@@ -860,10 +860,6 @@
 }
 
 .welcome-stop {
-  position: fixed;
-  left: 14px;
-  bottom: 14px;
-  z-index: 40;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -985,18 +981,6 @@
 
 .welcome-teacher > button {
   float: right;
-}
-
-.welcome [data-testid='wukong-mirror-drawer'] {
-  width: min(355px, 95vw);
-}
-
-.welcome [data-testid='wukong-mirror-drawer'] > div:first-child {
-  position: sticky;
-  top: -12px;
-  padding-top: 8px;
-  background: #ffffff;
-  z-index: 2;
 }
 
 @media (max-width: 900px) {
@@ -1175,3 +1159,12 @@
 .lesson-focus div button:hover {background:#116859;color:white}
 .lesson-focus footer {margin-top:9px;font-size:13px}
 .lesson-focus footer button {color:#405e56;text-decoration:underline;padding:6px}
+
+/* The actual lesson area narrows when the desktop mirror rail opens. */
+.welcome-columns > *, .welcome-columns-map > * { min-width: 0; }
+.welcome-header-actions > button, .welcome-mode-switch button { white-space: nowrap; flex-shrink: 0; }
+@media (min-width: 1200px) and (max-width: 1400px) {
+  .course-module-canvas:has(.wukong-mirror-panel) .welcome-desk { width: 96%; }
+  .course-module-canvas:has(.wukong-mirror-panel) .welcome-topbar { padding-inline: 16px; }
+  .course-module-canvas:has(.wukong-mirror-panel) .welcome-columns-map { gap: 14px; grid-template-columns: minmax(0, 1fr) 300px; }
+}

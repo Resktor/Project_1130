@@ -178,7 +178,7 @@ export function TelemetryDrawer({
   return (
     <aside
       data-testid="telemetry-drawer"
-      className="fixed inset-y-0 right-0 z-40 flex w-[27rem] max-w-[95vw] flex-col border-l border-slate-200 bg-white shadow-2xl"
+      className="absolute inset-y-0 right-0 z-40 flex w-[27rem] max-w-[95%] flex-col overflow-y-auto overscroll-contain border-l border-slate-200 bg-white shadow-2xl"
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
