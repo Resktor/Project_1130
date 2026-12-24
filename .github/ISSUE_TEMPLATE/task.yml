@@ -7,6 +7,7 @@ body:
     attributes:
       value: |
         请选择一个 P0 / P1 / P2 标签。指定任务请在右侧选择 Assignees，自由认领请留空。
+        如需允许外部用户使用 /claim，请维护者额外添加 open-claim 标签。
         如果依赖尚未合入，添加 blocked。请勿填写真实学生数据、令牌或配对信息。
   - type: textarea
     id: goal
