@@ -17,6 +17,7 @@ import { virtualWukongProxy } from '../../../agent/robotProxy';
 import {
   postPerceptionEvent,
   submitSpeechAttempt,
+  toFriendlyMessage,
 } from '../../../api/backendClient';
 import { telemetryTracker, track } from '../../../telemetry/tracker';
 import type {
@@ -344,7 +345,7 @@ export function ShadowingAtomicCard({
           ? '麦克风权限被拒绝：请在浏览器地址栏左侧允许本页使用麦克风，然后点击下方重试。'
           : name === 'NotFoundError'
             ? '未检测到可用麦克风设备：请插入耳机或开启电脑内置麦克风后重试。'
-            : `麦克风初始化失败：${err instanceof Error ? err.message : String(err)}`;
+            : '麦克风初始化失败，请检查设备连接与浏览器权限后重试。';
       setMicErrorZh(message);
       setPhase('mic_error');
       return null;
@@ -605,9 +606,10 @@ export function ShadowingAtomicCard({
         }
       } catch (err) {
         if (!mountedRef.current) return;
-        setLatestErrorZh(
-          `语音评测请求失败：${err instanceof Error ? err.message : String(err)}`,
-        );
+        const msg = toFriendlyMessage(err);
+        if (msg) {
+          setLatestErrorZh(`语音评测请求失败：${msg}`);
+        }
         setPhase('round_feedback');
       }
     },

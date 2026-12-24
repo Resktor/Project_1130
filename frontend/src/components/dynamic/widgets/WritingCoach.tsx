@@ -8,6 +8,7 @@ import {
   type DialogueAction,
 } from "../../../agent/writingReaction";
 import { buildLlmOverride, loadLlmConfig } from "../../../agent/llmClient";
+import { isSafeChineseErrorMessage } from "../../../api/backendClient";
 import { offerLine } from "../../../agent/reader";
 import {
   type ReactNode,
@@ -274,8 +275,8 @@ export function WritingCoach({ card }: { card: WritingCardProps }) {
         if (localReader()) return;
         fail(intent);
         comment(
-          typeof error?.detail === "string"
-            ? error.detail
+          typeof error?.detail === "string" && isSafeChineseErrorMessage(error.detail)
+            ? error.detail.trim()
             : "请求失败，请检查本机服务。",
         );
         return;
@@ -423,8 +424,8 @@ export function WritingCoach({ card }: { card: WritingCardProps }) {
             return;
           if (!res.ok || data.source !== "model") {
             reviewStatus(
-              typeof data.detail === "string"
-                ? data.detail
+              typeof data.detail === "string" && isSafeChineseErrorMessage(data.detail)
+                ? data.detail.trim()
                 : "本次未能检查，请重试。",
             );
             return;

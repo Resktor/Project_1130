@@ -350,10 +350,16 @@ export function useAudioTextbook({
     stopSpeech();
     audio.playbackRate = playbackRateRef.current;
     void Promise.resolve(audio.play()).catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err);
-      if (!message.toLowerCase().includes('abort')) {
-        setAudioError(`浏览器拒绝或中断了音频播放：${message}`);
+      const errName =
+        err instanceof Error
+          ? err.name
+          : typeof DOMException !== 'undefined' && err instanceof DOMException
+            ? err.name
+            : '';
+      if (errName === 'AbortError') {
+        return;
       }
+      setAudioError('音频未能开始播放，请再次点击播放按钮重试。');
     });
   }, []);
 

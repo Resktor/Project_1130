@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {ArrowLeftRight} from "lucide-react";
+import {toFriendlyMessage} from "../api/backendClient";
 import {empty} from "./dynamic/widgets/WritingAtomicCard";
 import {cues,headings,compose} from "./dynamic/widgets/EssayWorkshop";
 
@@ -36,7 +37,14 @@ export function ClassroomTransfer({draft,student,busy}:{draft:Draft;student:stri
   },[]);
   async function act(task:()=>Promise<void>){
     setWorking(true);report("");
-    try{await task();}catch(e){report(e instanceof Error?e.message:"操作失败，请再试一次。");}
+    try{await task();}catch(e){
+      if (e instanceof Error && e.name === "TimeoutError") {
+        report("传输请求超时，请检查本机课堂服务后重试。");
+      } else {
+        const msg = toFriendlyMessage(e);
+        if (msg) report(msg);
+      }
+    }
     finally{setWorking(false);}
   }
   function replace(next:Draft){
