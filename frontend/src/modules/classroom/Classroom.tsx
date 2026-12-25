@@ -94,6 +94,7 @@ function scrollUp() {
 
 export default function Classroom({ onSelect, records, usingModel, units, student, setStudent }: Props) {
   const [books, setBooks] = useState<Book[]>([]);
+  const [notices, setNotices] = useState<string[]>([]);
   const [bookId, setBookId] = useState(() => new URLSearchParams(location.search).get('book'));
   const [selected, setSelected] = useState<Course>();
   const [current, setCurrent] = useState<Lesson>();
@@ -129,6 +130,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
     const expired = () => {
       clearDrafts();
       setBooks([]);
+      setNotices([]);
       setStudent(null);
       setCurrent(undefined);
       setSelected(undefined);
@@ -177,7 +179,10 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
           window.history.replaceState(null, '', records ? '/?unit=records' : '/');
         }
         const data = await getCourses(abort.signal);
-        if (!abort.signal.aborted) setBooks(data.books);
+        if (!abort.signal.aborted) {
+          setBooks(data.books);
+          setNotices(data.notices ?? []);
+        }
       } catch (err) {
         if (!abort.signal.aborted) setError(toFriendlyMessage(err));
       } finally {
@@ -360,6 +365,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
               </button>
             </div>
           )}
+          {notices.length > 0 && <p className="class-alert" role="status">{notices.join(' ')}</p>}
           {busy && !books.length && (
             <div className="class-loading" role="status">
               <Loader2 className="animate-spin" size={20} />

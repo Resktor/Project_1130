@@ -9,13 +9,7 @@ from ...protocol import Id, Strict
 from ...store import dump, transaction
 from .curriculum import TARGETS
 from .planner import learn
-from .syllabus import pin
-
-TRACKS = {
-    "listening_speaking": "listening",
-    "speaking_dialogue": "speaking",
-    "writing": "writing",
-}
+from .tracks import Courses
 
 # These tables are additive and independent of v1's checksummed learning migrations.
 SCHEMA = """
@@ -64,53 +58,94 @@ class Library(Strict):
     books: list[Volume]
 
 
-def import_books(c):
-    """Import the local book index and pin content and attribution together."""
+def import_books(c, courses=None, *, strict=True):
+    """Validate before switching revisions. The offline inventory always fails closed."""
+    courses = courses or Courses()
     kb_service.load_kb.cache_clear()
-    library = Library.model_validate_json(
-        (kb_service.KB_DIR / "library.json").read_bytes()
-    )
-    units = {row["unitId"]: row for row in kb_service.list_units()}
-    seen_units, seen_books = set(), set()
-    c.execute("UPDATE course_book SET current=0 WHERE current=1")
+    issues = []
+    try:
+        library = Library.model_validate_json(
+            (kb_service.KB_DIR / "library.json").read_bytes()
+        )
+        books = [row.id for row in library.books]
+        units = [
+            chapter.unit for volume in library.books for chapter in volume.chapters
+        ]
+        if (
+            not units
+            or len(set(units)) != len(units)
+            or len(set(books)) != len(books)
+            or any(not row.chapters for row in library.books)
+        ):
+            raise ValueError("invalid book index")
+        sources = {row["unitId"]: row for row in kb_service.list_units()}
+    except (OSError, ValueError, TypeError, LookupError):
+        if strict:
+            raise
+        return ["书目暂时无法更新，仅显示本机已验证的课程。请检查教材目录后重启服务。"]
+    pending = []
     for volume_index, volume in enumerate(library.books):
-        if volume.id in seen_books or not volume.chapters:
-            raise ValueError("duplicate or empty textbook")
-        seen_books.add(volume.id)
         for chapter_index, chapter in enumerate(volume.chapters):
             unit = chapter.unit
-            if unit in seen_units or unit not in units:
-                raise ValueError("duplicate or missing textbook chapter")
-            seen_units.add(unit)
-            meta = units[unit]
-            item = {
-                **chapter.model_dump(),
-                "book": volume.model_dump(exclude={"chapters"}),
-                "position": [volume_index, chapter_index],
-            }
-            content = json.dumps(
-                pin(
-                    {**kb_service.load_kb(unit), "catalog": item},
-                    TRACKS[meta["moduleType"]],
-                ),
-                ensure_ascii=False,
-                sort_keys=True,
-                allow_nan=False,
-            )
-            version = hashlib.sha256(content.encode()).hexdigest()
-            c.execute(
-                """INSERT INTO course_book VALUES(?,?,?,?,?,?,?,1)
-                    ON CONFLICT(unit,revision) DO UPDATE SET current=1""",
+            try:
+                meta = sources[unit]
+                definition = courses.by_type[meta["moduleType"]]
+                item = {
+                    **chapter.model_dump(),
+                    "book": volume.model_dump(exclude={"chapters"}),
+                    "position": [volume_index, chapter_index],
+                }
+                raw = kb_service.load_kb(unit)
+                if raw["unitId"] != unit:
+                    raise ValueError("unit mismatch")
+                content = json.dumps(
+                    definition.prepare({**raw, "catalog": item}),
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    allow_nan=False,
+                )
+                version = hashlib.sha256(content.encode()).hexdigest()
+            except (
+                OSError,
+                ValueError,
+                TypeError,
+                LookupError,
+                AttributeError,
+                RuntimeError,
+            ):
+                if strict:
+                    raise
+                issues.append(
+                    "《" + chapter.title + "》导入失败，如有已验证的旧版将继续使用。"
+                )
+                continue
+            pending.append(
                 (
                     unit,
                     version,
                     meta["code"],
-                    TRACKS[meta["moduleType"]],
+                    definition.key,
                     chapter.title,
                     chapter.description,
                     content,
-                ),
+                )
             )
+    # Keep an existing validated revision for a failed chapter. Retire explicitly
+    # removed entries, but never erase a revision pinned to an active lesson.
+    listed = set(units)
+    for (unit,) in c.execute("SELECT unit FROM course_book WHERE current=1").fetchall():
+        if unit not in listed:
+            c.execute("UPDATE course_book SET current=0 WHERE unit=?", (unit,))
+    for row in pending:
+        c.execute(
+            "UPDATE course_book SET current=0 WHERE unit=? AND current=1", (row[0],)
+        )
+        c.execute(
+            """INSERT INTO course_book VALUES(?,?,?,?,?,?,?,1)
+            ON CONFLICT(unit,revision) DO UPDATE SET current=1""",
+            row,
+        )
+    return issues
 
 
 def book(c, unit, revision=None):
@@ -136,18 +171,18 @@ def learner(c, scope):
     )
 
 
-def summary(progress):
+def summary(progress, targets=TARGETS):
     records = progress.get("targets", {})
     return {
         "priorities": [
-            TARGETS[key].label
+            targets[key].label
             for key, r in records.items()
-            if r["priority"] and key in TARGETS
+            if r["priority"] and key in targets
         ],
         "mastered": [
-            TARGETS[key].label
+            targets[key].label
             for key, r in records.items()
-            if r["mastered"] and key in TARGETS
+            if r["mastered"] and key in targets
         ],
         "independent": sum(v["independent"] for v in records.values()),
         "attempts": sum(v["attempts"] for v in records.values()),
@@ -180,7 +215,7 @@ def last_completed(c, owner, student):
     return dict(rows)
 
 
-def directory(owner, student):
+def directory(owner, student, courses):
     with transaction() as c:
         live = sessions(c, owner, student)
         reviewed = last_completed(c, owner, student)
@@ -192,6 +227,9 @@ def directory(owner, student):
         books = {}
         for row in rows:
             unit = row["unit"]
+            definition = courses.by_key.get(row["track"])
+            if definition is None:
+                continue
             _, preferences, progress = learner(c, (owner, student, unit))
             data = dict(row)
             volume = json.loads(data.pop("metadata"))
@@ -201,7 +239,9 @@ def directory(owner, student):
                     **data,
                     "book": volume["id"],
                     "preferences": preferences,
-                    "memory": summary(progress),
+                    "memory": summary(progress, definition.targets),
+                    "track_label": definition.label,
+                    "legacy_entry": definition.legacy_entry,
                     "session": live.get(unit),
                     "review_id": reviewed.get(unit),
                 }
@@ -214,6 +254,10 @@ def scope_for(ctx):
 
 
 class TextbookMemory:
+    def __init__(self, courses):
+        self.courses = courses
+        self.notices = []
+
     def initialize(self, c):
         c.executescript(SCHEMA)
         # A process crash cannot tell whether a claimed action reached the robot.
@@ -221,7 +265,7 @@ class TextbookMemory:
         c.execute(
             "UPDATE course_dispatch SET status='unconfirmed' WHERE status='claimed'"
         )
-        import_books(c)
+        self.notices = import_books(c, self.courses, strict=False)
         # A crash before the first exercise committed leaves no resumable work.
         c.execute("""UPDATE agent_session SET status='stopped',version=version+1
                      WHERE json_extract(config,'$.skill')='textbook'
@@ -282,7 +326,7 @@ class TextbookMemory:
         }
         if snap.get("completed") and snap.get("scenario"):
             progress["last_scenario"] = snap["scenario"]
-        snap["learning"] = summary(progress)
+        snap["learning"] = summary(progress, self.courses.by_key[snap["track"]].targets)
         c.execute(
             """INSERT INTO course_student VALUES(?,?,?,1,?,?,?)
                   ON CONFLICT(owner,student,unit) DO UPDATE SET revision=revision+1,

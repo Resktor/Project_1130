@@ -1,5 +1,5 @@
 def create_runtime(
-    *, backend=None, device_factory=None, model_factory=None, store=None
+    *, courses=(), backend=None, device_factory=None, model_factory=None, store=None
 ):
     from .legacy import Classroom
     from .models import DeepSeek
@@ -8,7 +8,7 @@ def create_runtime(
     from .tools import Engine, build_registry
 
     runtime = AgentRuntime(
-        build_skills(),
+        build_skills(courses=courses),
         Engine(build_registry(backend)),
         model_factory or DeepSeek,
         store=store,

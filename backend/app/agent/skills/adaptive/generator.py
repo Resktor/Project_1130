@@ -11,8 +11,7 @@ from pydantic import Field
 
 from ...protocol import Strict
 from .curriculum import TARGETS, assess, contains, words
-from .mandatory import textbook_task
-from .materials import INTERESTS, supplement
+from .materials import INTERESTS
 
 
 class Draft(Strict):
@@ -58,8 +57,10 @@ def apply_guidance(item, advice):
     )
 
 
-def messages(track, item, choice, options, previous):
-    objective = TARGETS[item.target]
+def messages(
+    track, item, choice, options, previous, *, targets=TARGETS, restricted=False
+):
+    objective = targets[item.target]
     open_writing = track == "writing" and bool(item.anchor)
     payload = {
         "lesson": track,
@@ -79,7 +80,7 @@ def messages(track, item, choice, options, previous):
         "只输出 JSON，字段 scene 为一两句英语情境，prompt 为中文引导问题，nudge 为中文追问提示，example 为示范答案。"
         "必须围绕给定目标，禁止输出其他字段、网页、设备命令和分数。不得虚构教材数据。"
     )
-    if constrained(item):
+    if restricted or constrained(item):
         instruction = (
             '基于目标、材料、难度和学习证据，选择一种教学策略。仅返回 JSON {"strategy":"focus"}，'
             "strategy 只能是 focus（关注任务）、evidence（核对材料）或 contrast（比较差异）。"
@@ -153,20 +154,36 @@ def apply_draft(item, draft, track, level):
     return item
 
 
-async def generate(ctx, track, book, choice, options, progress):
+async def generate(ctx, definition, book, choice, options, progress):
+    track = definition.key
     if choice.required_id:
-        item = textbook_task(track, book, choice.required_id, options, ctx.snapshot)
+        item = definition.task(book, choice.required_id, options, ctx.snapshot)
     else:
-        item = supplement(track, book, choice, options, progress.get("recent", []))
-    if not choice.required_id and not assess(item, choice.level, item.example).passed:
+        item = definition.practice(book, choice, options, progress.get("recent", []))
+    if item.target != choice.target:
+        raise ValueError("course returned an unrelated exercise")
+    if (
+        not choice.required_id
+        and not definition.assess(
+            item, choice.level, item.example, item.facts.get("point")
+        ).passed
+    ):
         raise ValueError("invalid textbook exercise")
     if ctx.config["mode"] != "full":
         return item
     try:
-        constrained_task = constrained(item)
+        constrained_task = not definition.allow_free_context or constrained(item)
         async with asyncio.timeout(10):
             draft = await ctx.planner.structured(
-                messages(track, item, choice, options, ctx.snapshot["rounds"]),
+                messages(
+                    track,
+                    item,
+                    choice,
+                    options,
+                    ctx.snapshot["rounds"],
+                    targets=definition.targets,
+                    restricted=constrained_task,
+                ),
                 Guidance if constrained_task else Draft,
                 purpose="lesson_generation",
             )

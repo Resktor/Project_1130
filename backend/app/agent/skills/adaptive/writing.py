@@ -200,3 +200,22 @@ def grade_writing(item, answer):
             facts.get("corrections", {}).get(issue) or TARGETS[item.target].clue,
         )
     return Grade(True, "format_checked", feedback)
+
+
+def record_work(snapshot, text, grade):
+    step = snapshot["required_id"]
+    if step == "revise":
+        # Preserve the student's own text even when the format rubric fails.
+        snapshot.setdefault("portfolio", {})[step] = text
+        snapshot["exercise"]["facts"]["draft"] = text
+        snapshot["essay_is_draft"] = not grade.passed
+    elif grade.passed and step in {
+        "draft",
+        "outline",
+        "point",
+        "example",
+        "explain",
+        "solo",
+        "ending",
+    }:
+        snapshot.setdefault("portfolio", {})[step] = text

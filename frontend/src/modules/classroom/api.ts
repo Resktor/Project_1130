@@ -3,7 +3,8 @@ import type { Materials } from '../speaking/session';
 import { buildLlmOverride, isGlobalLlmEnabled, loadLlmConfig } from '../../agent/llmClient';
 import { BackendError, requestJson } from '../../api/backendClient';
 
-export type Track = 'listening' | 'speaking' | 'writing';
+// Server-registered course formats share the same answer controls.
+export type Track = string;
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type Interest = 'campus' | 'sports' | 'arts' | 'technology';
 export type Preferences = {
@@ -22,6 +23,8 @@ export type Course = {
   book: string;
   unit: string;
   track: Track;
+  track_label?: string;
+  legacy_entry?: boolean;
   code: string;
   title: string;
   description: string;
@@ -164,7 +167,7 @@ function generation(enabled: boolean) {
   return { use_model: true, connection: buildLlmOverride(loadLlmConfig()) };
 }
 
-export const getCourses = (signal?: AbortSignal) => send<{ books: Book[] }>('courses', undefined, signal);
+export const getCourses = (signal?: AbortSignal) => send<{ books: Book[]; notices?: string[] }>('courses', undefined, signal);
 export const getLesson = (id: string, signal?: AbortSignal) => {
   if (!/^[0-9a-f]{32}$/.test(id)) throw Error('课堂链接无效');
   return send<Lesson>('lessons/' + id, undefined, signal);

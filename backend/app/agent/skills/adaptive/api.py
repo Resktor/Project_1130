@@ -223,8 +223,12 @@ async def finish(runtime, sid, owner, job):
 
 
 @router.get("/courses")
-async def courses(owner: Owner):
-    return {"books": catalog.directory(owner, STUDENT)}
+async def courses(owner: Owner, request: Request):
+    memory = request.app.state.runtime.skills["textbook"].memory
+    return {
+        "books": catalog.directory(owner, STUDENT, memory.courses),
+        "notices": memory.notices,
+    }
 
 
 @router.post("/lessons")
@@ -242,7 +246,7 @@ async def start(body: Start, owner: Owner, request: Request):
         student=STUDENT,
         skill="textbook",
         course=body.course,
-        goal=book["title"][:160],
+        goal=book["catalog"]["title"][:160],
         mode="full" if body.use_model else "demo",
         minutes=45,
         motion="preview",

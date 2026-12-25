@@ -107,7 +107,6 @@ async def lifespan(_app: FastAPI):
         _app.state.runtime = create_runtime()
         _app.state.runtime.initialize()
     transfer.start()
-    kb_service.load_kb()
     try:
         yield
     finally:
@@ -148,12 +147,17 @@ app.add_middleware(
 
 @app.get("/api/health")
 def health():
-    kb = kb_service.load_kb()
+    try:
+        kb = kb_service.load_kb()
+        if not isinstance(kb, dict) or not isinstance(kb.get("knowledgeGraph"), list):
+            raise ValueError("chapter unavailable")
+    except (OSError, ValueError):
+        kb = {}
     evaluator = speech_evaluator.get_speech_evaluator()
     gateway = robot_gateway.get_robot_gateway()
     return {
         "ok": True,
-        "unitId": kb["unitId"],
+        "unitId": kb.get("unitId"),
         "knowledgeNodeCount": len(kb.get("knowledgeGraph", [])),
         "llmConfigured": llm_service.is_server_llm_configured(),
         "speechEvaluator": {

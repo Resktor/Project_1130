@@ -86,7 +86,9 @@ def responses(snap):
 async def clarify(ctx, question, *, consult=False):
     snap = ctx.snapshot
     options = responses(snap)
-    if re.search(r"为什么.*(学|练|做|这题)|why.*(task|exercise|study)", question, re.IGNORECASE):
+    if re.search(
+        r"为什么.*(学|练|做|这题)|why.*(task|exercise|study)", question, re.IGNORECASE
+    ):
         return options["purpose"]
     if re.search(
         r"怎么(提交|填写|回答)|要求|格式|做什么|任务|what (?:should|do|must) i do|what.*task",

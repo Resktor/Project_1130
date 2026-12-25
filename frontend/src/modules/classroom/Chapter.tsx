@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
+  BookOpen,
   Check,
   Clock3,
   Headphones,
@@ -15,11 +16,16 @@ import {
 import { Cover } from './Artwork';
 import type { Course, Preferences } from './api';
 
-const tracks = {
+const tracks: Record<string, { icon: typeof BookOpen; label: string }> = {
   listening: { icon: Headphones, label: '听说' },
   speaking: { icon: MapPin, label: '口语' },
   writing: { icon: PenLine, label: '写作' },
 };
+function courseDetails(course: Course) {
+  const visual = Object.hasOwn(tracks, course.track) ? tracks[course.track] : undefined;
+  return { icon: visual?.icon ?? BookOpen, label: course.track_label || visual?.label || '拓展' };
+}
+
 const interests = { campus: '校园生活', sports: '运动', arts: '艺术', technology: '科技' };
 export function CourseSettings({
   course,
@@ -44,7 +50,7 @@ export function CourseSettings({
   });
   const [model, setModel] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  const details = tracks[course.track];
+  const details = courseDetails(course);
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();
@@ -173,7 +179,7 @@ export function CourseCard({
   open: () => void;
   review: (id: string) => void;
 }) {
-  const details = tracks[course.track],
+  const details = courseDetails(course),
     { memory, session } = course;
   const Icon = details.icon;
   return (
@@ -243,7 +249,7 @@ export function CourseCard({
               查看上次小结
               <ArrowRight size={16} />
             </button>
-          ) : (
+          ) : course.legacy_entry !== false && (
             <button className="class-link" disabled={busy} onClick={open}>
               原版课堂
               <ArrowUpRight size={16} />

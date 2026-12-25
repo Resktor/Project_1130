@@ -16,8 +16,14 @@ DEFAULT_UNIT_ID = "unit-3"
 def _scan_kb_files() -> dict[str, Path]:
     mapping: dict[str, Path] = {}
     for path in sorted(KB_DIR.glob("*.json")):
-        with path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
+        try:
+            with path.open("r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            # One malformed document must not disable unrelated lessons.
+            continue
+        if not isinstance(data, dict):
+            continue
         uid = data.get("unitId")
         if isinstance(uid, str) and uid.strip():
             mapping[uid.strip()] = path
@@ -54,7 +60,7 @@ def list_units() -> list[dict[str, Any]]:
                 "title": str(data.get("title") or unit_id),
                 "description": str(data.get("description") or ""),
                 "moduleType": module_type,
-                "kpCount": len(data.get("knowledgeGraph", [])),
+                "kpCount": len(data["knowledgeGraph"]) if isinstance(data.get("knowledgeGraph"), list) else 0,
                 "isDefault": unit_id == DEFAULT_UNIT_ID,
             }
         )

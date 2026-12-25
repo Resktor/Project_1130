@@ -7,10 +7,11 @@ from fastapi import HTTPException
 from ...protocol import uid
 from ...skill import Skill
 from ...store import transaction
-from . import catalog, coaching, planner, syllabus
+from . import catalog, coaching, planner
 from .clarification import clarify
-from .curriculum import TARGETS, Exercise, assess
+from .curriculum import Exercise, assess
 from .generator import generate
+from .tracks import Courses
 
 
 class Textbook(Skill):
@@ -28,7 +29,10 @@ class Textbook(Skill):
         "robot.expression",
         "robot.speak",
     )
-    memory = catalog.TextbookMemory()
+
+    def __init__(self, courses=()):
+        self.courses = Courses(courses)
+        self.memory = catalog.TextbookMemory(self.courses)
 
     def validate_settings(self, settings):
         if (
@@ -40,7 +44,9 @@ class Textbook(Skill):
             raise HTTPException(422, "select a textbook and a chapter")
         with transaction() as c:
             try:
-                _, _, content = catalog.book(c, settings.course.unit)
+                track, _, content = catalog.book(c, settings.course.unit)
+                if track not in self.courses.by_key:
+                    raise LookupError("course not installed")
             except LookupError:
                 raise HTTPException(404, "教材不存在") from None
         if content["catalog"]["book"]["id"] != settings.course.book:
@@ -125,11 +131,10 @@ class Textbook(Skill):
             )
             version, _, progress = catalog.learner(c, catalog.scope_for(ctx))
         ctx.local["planned_revision"] = version
+        definition = self.courses.by_key[track]
         if "syllabus" not in snap:
-            scenario = None
-            if track == "speaking":
-                scenario = "B" if progress.get("last_scenario") == "A" else "A"
-            tasks = syllabus.required(book, track, scenario)
+            scenario = definition.scenario(progress) if definition.scenario else None
+            tasks = definition.syllabus(book, scenario)
             snap.update(
                 syllabus=tasks,
                 scenario=scenario,
@@ -141,7 +146,7 @@ class Textbook(Skill):
         )
         if not choice:
             raise HTTPException(409, "lesson complete")
-        item = await generate(ctx, track, book, choice, options, progress)
+        item = await generate(ctx, definition, book, choice, options, progress)
         snap.update(
             task=uid(),
             track=track,
@@ -160,7 +165,7 @@ class Textbook(Skill):
             level=choice.level,
             reason=choice.reason,
             feedback="",
-            target=TARGETS[choice.target].label,
+            target=definition.targets[choice.target].label,
         )
         snap.pop("example", None)
         snap.pop("outcome", None)
@@ -174,29 +179,17 @@ class Textbook(Skill):
     def evaluate(self, ctx):
         snap = ctx.snapshot
         item = Exercise.model_validate(snap["exercise"])
-        grade = self.assessment_policy(
+        definition = self.courses.by_key[snap["track"]]
+        grade = definition.assess(
             item, snap["level"], ctx.event.text, ctx.event.pointing
         )
         if grade.passed is None:
             snap["feedback"] = grade.feedback
             ctx.committed_events.append(("lesson.ungraded", {"issue": grade.issue}))
             return
-        if snap["track"] == "writing" and snap["required_id"] == "revise":
-            # A real draft belongs to its author even if the format check fails.
-            snap.setdefault("portfolio", {})["revise"] = ctx.event.text
-            snap["exercise"]["facts"]["draft"] = ctx.event.text
-            snap["essay_is_draft"] = not grade.passed
+        if definition.record:
+            definition.record(snap, ctx.event.text, grade)
         if grade.passed:
-            if snap["track"] == "writing" and snap["required_id"] in (
-                "draft",
-                "outline",
-                "point",
-                "example",
-                "explain",
-                "solo",
-                "ending",
-            ):
-                snap.setdefault("portfolio", {})[snap["required_id"]] = ctx.event.text
             outcome = (
                 "assisted"
                 if snap["assisted"]
