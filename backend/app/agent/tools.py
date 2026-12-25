@@ -200,28 +200,23 @@ def build_registry(backend=None):
     bind("lesson.get_progress", read(lambda c: c.progress()), permissions=readers)
     bind(
         "memory.get_student_profile",
-        read(lambda c: c.memories.get("profile", {})),
+        read(lambda c: c.memory.values.get("profile", {})),
         permissions=readers,
     )
     bind(
         "memory.get_learning_history",
-        read(lambda c: {"episodes": c.memories.get("episodes", [])}),
+        read(lambda c: {"episodes": c.memory.values.get("episodes", [])}),
         permissions=readers,
     )
     bind(
-        "memory.retrieve", read(lambda c: c.memories), permissions=("teacher", "skill")
+        "memory.retrieve",
+        read(lambda c: c.memory.values),
+        permissions=("teacher", "skill"),
     )
 
     def change_memory(operation):
         async def handler(args, ctx):
-            from ..speaking_agent import clean
-
-            key = "note_" + args.key
-            if operation == "store" and key in ctx.memories:
-                raise FileExistsError(key)
-            if operation == "update" and key not in ctx.memories:
-                raise KeyError(key)
-            ctx.changes[key] = None if operation == "forget" else clean(args.note)
+            ctx.memory.change_note(operation, args.key, getattr(args, "note", None))
             return {"data": {"operation": operation, "key": args.key}}
 
         return handler

@@ -1,14 +1,16 @@
 """Offline extension and isolation contracts for the reusable teaching runtime."""
 
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from app import db
 from app.agent.protocol import Event, Settings
 from app.agent.runtime import AgentRuntime
 from app.agent.skill import Skill, SkillRegistry
+from app.agent.store import transaction
 from app.agent.tools import Engine, Tool, build_registry
 
 
@@ -54,6 +56,8 @@ class Registration(unittest.TestCase):
             ("state_schema", dict, TypeError),
             ("required_tools", "a.tool", TypeError),
             ("assessment_policy", None, TypeError),
+            ("memory", object(), TypeError),
+            ("followup", "invalid", TypeError),
             ("run", lambda ctx: {}, TypeError),
         ):
             with self.subTest(key=key):
@@ -75,7 +79,10 @@ class Extension(unittest.IsolatedAsyncioTestCase):
         skills.register(Vocabulary())
         registry = build_registry()
         registry.register(Tool("vocabulary.draw", "Draw a word", get_word))
-        self.runtime = AgentRuntime(skills, Engine(registry), object)
+        self.model = Mock(
+            side_effect=AssertionError("rule-only skill requested a model")
+        )
+        self.runtime = AgentRuntime(skills, Engine(registry), self.model)
         self.runtime.initialize()
         self.addAsyncCleanup(self.runtime.shutdown)
 
@@ -101,3 +108,72 @@ class Extension(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(memory["last_vocabulary"]["completed"])
         self.assertEqual(memory["episodes"][0]["task"], "opposite")
         self.assertEqual(memory["progress"]["skill"], "vocabulary")
+        self.model.assert_not_called()
+
+    async def test_concurrent_sessions_append_to_latest_history(self):
+        runtime = self.runtime
+        settings = Settings(skill="vocabulary", student="one")
+        sessions = [runtime.create_session("owner", settings)["id"] for _ in range(2)]
+        for sid in sessions:
+            await self.wait(runtime.start(sid, "owner"))
+            await self.wait(
+                runtime.submit_event(sid, "owner", Event(type="text", text="east"))
+            )
+        previous = [{"task": str(i)} for i in range(29)]
+        with transaction() as c:
+            runtime.store.put(c, "owner", "one", "episodes", previous)
+        skill = runtime.skills["vocabulary"]
+        run = skill.run
+        gate = asyncio.Barrier(2)
+
+        async def overlap(ctx):
+            async with asyncio.timeout(3):
+                await gate.wait()
+            return await run(ctx)
+
+        with patch.object(skill, "run", overlap):
+            jobs = [
+                runtime.submit_event(sid, "owner", Event(type="text", text="north"))
+                for sid in sessions
+            ]
+            await asyncio.gather(*(self.wait(job) for job in jobs))
+        rows = runtime.memory.retrieve("owner", "one")["episodes"]
+        self.assertEqual(len(rows), 30)
+        self.assertEqual(rows[:-2], previous[1:])
+        for row in rows[-2:]:
+            self.assertEqual(row["skill"], "vocabulary")
+            self.assertEqual(row["task"], "opposite")
+            self.assertEqual(row["attempts"], 1)
+
+    async def test_bounded_dialogue_and_failed_commit_leave_state_intact(self):
+        runtime = self.runtime
+        runtime.context.max_dialogue = 2
+        settings = Settings(skill="vocabulary", student="one")
+        sid = runtime.create_session("owner", settings)["id"]
+        await self.wait(runtime.start(sid, "owner"))
+        for word in ("west", "south", "east"):
+            await self.wait(
+                runtime.submit_event(sid, "owner", Event(type="text", text=word))
+            )
+        state = runtime.get_state(sid, "owner")
+        history = state["snapshot"]["dialogue"]
+        self.assertEqual([row["text"] for row in history], ["south", "east"])
+        memory = runtime.memory.retrieve("owner", "one")
+        runtime.context.max_snapshot_bytes = 1
+        await self.wait(
+            runtime.submit_event(sid, "owner", Event(type="text", text="north")),
+            "failed",
+        )
+        self.assertEqual(runtime.get_state(sid, "owner"), state)
+        self.assertEqual(runtime.memory.retrieve("owner", "one"), memory)
+
+    async def test_unsupported_course_event_does_not_advance_lesson(self):
+        runtime = self.runtime
+        settings = Settings(skill="vocabulary", student="one")
+        sid = runtime.create_session("owner", settings)["id"]
+        await self.wait(runtime.start(sid, "owner"))
+        state = runtime.get_state(sid, "owner")
+        choice = Event(type="focus_answer", version=state["version"], text="north")
+        error = await self.wait(runtime.submit_event(sid, "owner", choice), "failed")
+        self.assertEqual(error["status"], 409)
+        self.assertEqual(runtime.get_state(sid, "owner"), state)

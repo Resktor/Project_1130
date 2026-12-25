@@ -4,8 +4,8 @@ from collections import defaultdict
 
 from fastapi import HTTPException
 
-from .. import speaking_focus
-from .personalization import extract
+from .context import ContextManager
+from .memory import MemoryManager
 from .protocol import Event, Settings, uid
 from .store import Store, dump, transaction
 
@@ -44,6 +44,8 @@ class AgentRuntime:
     def __init__(self, skills, engine, model, store=None):
         self.skills, self.engine, self.model = skills, engine, model
         self.store = store or Store()
+        self.memory = MemoryManager(self.store, skills)
+        self.context = ContextManager(self.memory)
         self.bus = EventBus()
         self.active = {}
         self.timers = {}
@@ -58,6 +60,7 @@ class AgentRuntime:
 
     def initialize(self):
         self.store.initialize()
+        self.memory.initialize()
 
     def trace(
         self,
@@ -122,7 +125,7 @@ class AgentRuntime:
         ):
             raise HTTPException(409, "incompatible previous session")
         skill = self.skills[config["skill"]]
-        if not hasattr(skill, "followup"):
+        if skill.followup is None:
             raise HTTPException(422, "followup unsupported")
         return skill.followup(previous["snapshot"], config)
 
@@ -256,18 +259,23 @@ class AgentRuntime:
                 return
         state = self.get_state(sid, owner)
 
-        previous_answers = len(extract.answers(state))
-
         async def work():
             async with asyncio.timeout(self.timeout), self.slots:
                 if event.version is not None and state["version"] != event.version:
                     raise HTTPException(409, "stale input")
-                return await run_turn(self, state, event, jid, action, role)
+                ctx = self.context.build(
+                    self,
+                    state,
+                    event,
+                    jid,
+                    human=action is not None and role in ("teacher", "student"),
+                )
+                return await run_turn(ctx, action, role), ctx
 
         task = asyncio.create_task(work(), name=event.type)
         self.active[jid] = (sid, task)
         try:
-            result, updates = await task
+            result, ctx = await task
             with transaction() as c:
                 if not c.execute(
                     """UPDATE agent_job SET status='completed',result=?
@@ -275,15 +283,12 @@ class AgentRuntime:
                     (dump(result), jid),
                 ).rowcount:
                     return
-                lesson = state["snapshot"].get("lesson")
-                if lesson:
-                    speaking_focus.persist(c, owner, lesson)
-                extract.capture(c, state, event, previous_answers, int(time.time()))
+                updated_keys = self.memory.commit(c, ctx)
                 if not c.execute(
                     """UPDATE agent_session SET version=version+1,snapshot=?,status=?,config=?
                     WHERE id=? AND version=? AND status='running'""",
                     (
-                        dump(state["snapshot"]),
+                        self.context.serialize(ctx),
                         state["status"],
                         dump(state["config"]),
                         sid,
@@ -291,20 +296,12 @@ class AgentRuntime:
                     ),
                 ).rowcount:
                     raise RuntimeError("version")
-                for key, value in updates.items():
-                    if value is None:
-                        c.execute(
-                            "DELETE FROM agent_memory WHERE owner=? AND student=? AND key=?",
-                            (owner, state["student"], key),
-                        )
-                    else:
-                        self.store.put(c, owner, state["student"], key, value)
                 for kind, data in [
                     (
                         "lesson.progress.updated",
                         result if not action else {"tool": action.tool},
                     ),
-                    ("memory.updated", list(updates)),
+                    ("memory.updated", updated_keys),
                     (
                         "agent.state.changed",
                         {"status": state["status"], "version": state["version"] + 1},

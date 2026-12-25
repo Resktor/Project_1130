@@ -4,11 +4,14 @@ import asyncio
 import json
 import time
 
+from fastapi import HTTPException
+
 from .... import speaking_agent as tutor
 from .... import speaking_api as api
-from .... import speaking_review, speaking_workshop
+from .... import speaking_focus, speaking_review, speaking_workshop
 from ...protocol import AgentDecision
 from ...skill import Skill
+from .memory import SpeakingMemory
 
 
 class SpeakingPlan(AgentDecision):
@@ -23,14 +26,32 @@ class Speaking(Skill):
     required_tools = ("robot.speak", "tablet.show_question")
     prompts = tutor.SYSTEM
     success_criteria = "地图、单位、语义与任务一致"
-    assessment_policy = tutor.evidence_check
+    assessment_policy = staticmethod(tutor.evidence_check)
     completion_conditions = "完成末轮回执"
     material = staticmethod(api.materials)
+    memory = SpeakingMemory()
+
+    def suppress_hint(self, ctx):
+        workshop = ctx.snapshot["lesson"].get("workshop", {})
+        return bool(workshop.get("focus", {}).get("card"))
+
+    def handle_auxiliary(self, ctx):
+        if ctx.event.type != "focus_answer":
+            return super().handle_auxiliary(ctx)
+        if ctx.memory.refreshed:
+            # Commit a refreshed snapshot without grading a different card.
+            return {"practice": False, "reason": "focus_changed"}
+        if ctx.snapshot.get("speaking"):
+            raise HTTPException(409, "Practice unavailable")
+        speaking_focus.respond(ctx.snapshot["lesson"], ctx.event.text)
+        return {"practice": True}
+
+    def model_context(self, ctx):
+        previous = ctx.memories.get("last_speaking", {})
+        return {"previous_speaking_weaknesses": previous.get("weaknesses", [])}
 
     @staticmethod
     def followup(previous, config):
-        from fastapi import HTTPException
-
         lesson = previous["lesson"]
         if config["scenario"] or not lesson.get("reflection"):
             raise HTTPException(
@@ -54,8 +75,8 @@ class Speaking(Skill):
                 demo=c["mode"] == "demo",
             )
             history = [prior] if prior else []
-            if c.get("previous_session_id"):
-                req, history = ctx.runtime.previous_lesson(ctx.state["owner"], c)
+            if ctx.followup is not None:
+                req, history = ctx.followup
             snap["lesson"] = api.build_session(req, history)
             if prior and req.lesson == "workshop":
                 snap["lesson"]["plan"].insert(

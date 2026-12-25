@@ -4,7 +4,6 @@ import asyncio
 import json
 import os
 import secrets
-import time
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -14,9 +13,8 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import Field, SecretStr
 
-from .. import speaking_focus
-from ..speaking_agent import clean
-from .personalization import repository as learning
+from ..privacy import clean
+from .personalization.repository import Preferences, Scope
 from .protocol import Action, Event, Id, Settings, Strict, uid
 from .store import transaction
 
@@ -307,14 +305,15 @@ async def cancel(jid: Id, a: A) -> Execution:
 Source = Literal["real", "simulated"]
 
 
+def _learning(a):
+    # v1 concepts, evidence and preferences address the original Unit 2 course.
+    return a.r.memory.for_skill("speaking")
+
+
 @router.get("/students/{student}/concepts")
 async def learning_concepts(student: Id, a: A, source: Source = "real") -> dict:
     a.student(student)
-    scope = learning.Scope(a.owner, student, source)
-    with transaction() as c:
-        concepts = learning.concepts(c, scope, int(time.time()))
-        _, items = speaking_focus.load(c, *scope)
-    return {"source": source, "concepts": concepts, "focus": items}
+    return _learning(a).concepts(Scope(a.owner, student, source))
 
 
 @router.get("/students/{student}/evidence")
@@ -326,10 +325,7 @@ async def learning_evidence(
     limit: int = Query(default=30, ge=1, le=100),
 ) -> list[dict]:
     a.student(student)
-    with transaction() as c:
-        return learning.evidence(
-            c, learning.Scope(a.owner, student, source), int(time.time()), before, limit
-        )
+    return _learning(a).evidence(Scope(a.owner, student, source), before, limit)
 
 
 @router.post("/students/{student}/evidence/{seq}/invalidate")
@@ -340,28 +336,21 @@ async def invalidate_evidence(
     source: Source = "real",
 ) -> dict:
     a.teacher()
-    with transaction() as c:
-        c.execute("BEGIN IMMEDIATE")
-        try:
-            concept = learning.invalidate(
-                c, learning.Scope(a.owner, student, source), seq, int(time.time())
-            )
-        except LookupError:
-            raise HTTPException(404, "evidence") from None
+    try:
+        concept = _learning(a).invalidate(Scope(a.owner, student, source), seq)
+    except LookupError:
+        raise HTTPException(404, "evidence") from None
     return {"concept": concept, "invalidated": True}
 
 
-class PreferenceUpdate(learning.Preferences):
+class PreferenceUpdate(Preferences):
     expected_revision: int = Field(ge=0)
 
 
 @router.get("/students/{student}/preferences")
 async def get_preferences(student: Id, a: A, source: Source = "real") -> dict:
     a.student(student)
-    with transaction() as c:
-        return learning.preferences(
-            c, learning.Scope(a.owner, student, source), int(time.time())
-        )
+    return _learning(a).preferences(Scope(a.owner, student, source))
 
 
 @router.put("/students/{student}/preferences")
@@ -369,28 +358,13 @@ async def update_preferences(
     student: Id, body: PreferenceUpdate, a: A, source: Source = "real"
 ) -> dict:
     a.student(student)
-    scope = learning.Scope(a.owner, student, source)
-    now = int(time.time())
-    with transaction() as c:
-        c.execute("BEGIN IMMEDIATE")
-        if learning.preferences(c, scope, now)["revision"] != body.expected_revision:
-            raise HTTPException(409, "stale preferences")
-        learning.save_state(
-            c,
-            scope,
-            "_settings",
-            "preference",
-            body.model_dump(exclude={"expected_revision"}),
-            now,
-            now + learning.TTL,
-        )
-        return learning.preferences(c, scope, now)
+    return _learning(a).update_preferences(Scope(a.owner, student, source), body)
 
 
 @router.get("/students/{student}/memory")
 async def memory(student: Id, a: A) -> dict:
     a.student(student)
-    return a.r.store.retrieve(a.owner, student)
+    return a.r.memory.retrieve(a.owner, student)
 
 
 @router.get("/students/{student}/profile")
@@ -421,41 +395,13 @@ async def update(
     ttl: int = Query(default=7776000, ge=1, le=31536000),
 ) -> Profile:
     a.teacher()
-    data = {
-        k: clean(v) if isinstance(v, str) else v for k, v in body.model_dump().items()
-    }
-    with transaction() as c:
-        a.r.store.put(c, a.owner, student, "profile", data, ttl)
-    return data
+    return a.r.memory.save_profile(a.owner, student, body.model_dump(), ttl)
 
 
 @router.delete("/students/{student}/memory")
 async def forget(student: Id, a: A) -> dict[str, int]:
     a.teacher()
-    with transaction() as c:
-        if c.execute(
-            "SELECT 1 FROM agent_session WHERE owner=? AND student=? AND status='running'",
-            (a.owner, student),
-        ).fetchone():
-            raise HTTPException(409, "pause sessions first")
-        total = learning.forget(c, a.owner, student)
-        total += c.execute(
-            "DELETE FROM speaking_focus_memory WHERE owner=? AND student=?",
-            (a.owner, student),
-        ).rowcount
-        # A paused session must not restore or resubmit a forgotten focus card.
-        c.execute(
-            """UPDATE agent_session SET snapshot=json_remove(snapshot,'$.lesson.workshop.focus'),
-            version=version+1 WHERE owner=? AND student=? AND json_type(snapshot,'$.lesson.workshop.focus') IS NOT NULL""",
-            (a.owner, student),
-        )
-        return {
-            "deleted": total
-            + c.execute(
-                "DELETE FROM agent_memory WHERE owner=? AND student=?",
-                (a.owner, student),
-            ).rowcount
-        }
+    return {"deleted": a.r.memory.forget(a.owner, student)}
 
 
 @router.get("/devices")

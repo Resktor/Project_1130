@@ -3,20 +3,31 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Mapping
 from inspect import iscoroutinefunction
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from fastapi import HTTPException
 from pydantic import BaseModel, TypeAdapter
 
 from .protocol import Event, Id
 
 if TYPE_CHECKING:
-    from .loop import Context
+    from .context import Context
 
 
 class LessonState(BaseModel):
     task: str
     completed: bool
     attempts: int
+
+
+@runtime_checkable
+class SkillMemory(Protocol):
+    """Optional course persistence, using the caller's SQLite transaction."""
+
+    def initialize(self, c) -> None: ...
+    def restore(self, c, ctx: "Context") -> bool: ...
+    def commit(self, c, ctx: "Context") -> None: ...
+    def forget(self, c, owner: str, student: str) -> int: ...
 
 
 class Skill(ABC):
@@ -28,12 +39,24 @@ class Skill(ABC):
     assessment_policy: Callable
     completion_conditions: str
     required_tools: tuple[str, ...] = ()
+    memory: SkillMemory | None = None
+    followup: Callable | None = None
     input_schema: type[BaseModel] = Event
     state_schema: type[BaseModel] = LessonState
 
     @abstractmethod
     async def run(self, ctx: "Context") -> dict:
         """Process one lesson event using the turn's snapshot and policy-checked tools."""
+
+    def suppress_hint(self, ctx: "Context") -> bool:
+        return False
+
+    def handle_auxiliary(self, ctx: "Context") -> dict:
+        """Handle a course-only event without advancing the main lesson."""
+        raise HTTPException(409, "unsupported course event")
+
+    def model_context(self, ctx: "Context") -> dict:
+        return {}
 
     def material(self) -> dict:
         return {}
@@ -82,4 +105,8 @@ class SkillRegistry(Mapping[str, Skill]):
             isinstance(tool, str) and tool.strip() for tool in skill.required_tools
         ):
             raise TypeError(f"{key} requires a tuple of tool names")
+        if skill.memory is not None and not isinstance(skill.memory, SkillMemory):
+            raise TypeError(f"{key} requires a complete skill memory adapter")
+        if skill.followup is not None and not callable(skill.followup):
+            raise TypeError(f"{key} requires a callable followup")
         self._skills[key] = skill

@@ -15,6 +15,7 @@ from .social import EXPRESSIONS
 from fastapi import HTTPException
 from .schemas import LlmOverride
 from .speaking_language import numeric
+from .privacy import clean
 
 
 class Decision(BaseModel):
@@ -79,10 +80,6 @@ advance 时要接着说 nextLine，从说这句台词时的角色心情选择动
 face 只选 smile, thinking, blink, clever, grin, curious, energized, reader_glasses, reflect, cool, listening_blink, surprise, determined, expectant, heart, proofread。
 gesture 只选 rest, nod, tilt, shake, arm_invite, arm_praise, left_invite, arm_hello。
 JSON 字段为 action,task,feedback,reply,memory,face,gesture。只以当前地图和任务为准。"""
-
-
-def clean(text):
-    return re.sub(r"(?i)sk-[\w-]{8,}|\S+@\S+|https?://\S+|\d{7,}", "…", text[:500])
 
 
 def can_voice_reply(s, text):

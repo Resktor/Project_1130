@@ -5,13 +5,14 @@ import time
 from contextlib import closing, contextmanager
 from typing import Protocol
 
-from .. import db, speaking_focus
-from .personalization import repository
+from .. import db
 
 
 class MemoryRepository(Protocol):
     def retrieve(self, owner, student) -> dict: ...
-    def put(self, conn, owner, student, key, value, ttl): ...
+    def get(self, conn, owner, student, key): ...
+    def put(self, conn, owner, student, key, value, ttl=90 * 86400): ...
+    def delete(self, conn, owner, student, key=None) -> int: ...
 
 
 @contextmanager
@@ -44,9 +45,6 @@ class Store:
             UPDATE agent_session SET status='paused' WHERE status='running';
             UPDATE agent_job SET status='interrupted' WHERE status IN ('pending','running');
             """)
-            repository.migrate(c)
-            speaking_focus.initialize(c)
-            repository.cleanup(c, int(time.time()))
             c.execute("DELETE FROM agent_memory WHERE expires<=?", (time.time(),))
 
     def session(self, sid, owner):
@@ -83,6 +81,23 @@ class Store:
                     (owner, student),
                 )
             }
+
+    def get(self, c, owner, student, key):
+        row = c.execute(
+            "SELECT value FROM agent_memory WHERE owner=? AND student=? AND key=? AND expires>?",
+            (owner, student, key, time.time()),
+        ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def delete(self, c, owner, student, key=None):
+        if key is None:
+            return c.execute(
+                "DELETE FROM agent_memory WHERE owner=? AND student=?", (owner, student)
+            ).rowcount
+        return c.execute(
+            "DELETE FROM agent_memory WHERE owner=? AND student=? AND key=?",
+            (owner, student, key),
+        ).rowcount
 
     def put(self, c, owner, student, key, value, ttl=90 * 86400):
         c.execute(

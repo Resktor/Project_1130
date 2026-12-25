@@ -2,8 +2,8 @@
 
 import os
 
-from ... import speaking_workshop as course
-from .repository import Assessment, Scope, record
+from .... import speaking_workshop as course
+from ...personalization.repository import Assessment, Scope, record
 
 CONCEPTS = {
     "meet": "destination.ask",
