@@ -23,6 +23,7 @@ class Textbook(Skill):
     success_criteria = "原文、地图事实或明确的语言表达要求通过本地核验"
     completion_conditions = "完成本课计划，保留需复练的知识点"
     assessment_policy = staticmethod(assess)
+    versioned_events = frozenset({"text", "voice", "point", "click", "help"})
     required_tools = (
         "tablet.show_question",
         "tablet.show_feedback",

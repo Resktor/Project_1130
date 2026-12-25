@@ -5734,7 +5734,8 @@
                 "type": "null"
               }
             ],
-            "title": "Version"
+            "title": "Version",
+            "description": "Current session version. Required for textbook text, voice, point, click and help events."
           },
           "activity": {
             "anyOf": [

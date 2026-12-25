@@ -71,7 +71,11 @@ class Event(Strict):
     text: str = Field(default="", max_length=3000)
     pointing: Literal["T", "R", "H"] | None = None
     confidence: float = Field(default=1, ge=0, le=1)
-    version: int | None = Field(default=None, ge=0)
+    version: int | None = Field(
+        default=None,
+        ge=0,
+        description="Current session version. Required for textbook text, voice, point, click and help events.",
+    )
     activity: (
         Literal[
             "editing_start",

@@ -281,7 +281,7 @@ class AgentRuntime:
     ):
         state = self.get_state(sid, owner)
         if event.type == "interrupt":
-            return self.pause(sid, owner)
+            return self.pause(sid, owner, expected_version=event.version)
         with self.store.transaction() as c:
             row = c.execute(
                 "SELECT id FROM agent_job WHERE sid=? AND event=?",
@@ -289,6 +289,11 @@ class AgentRuntime:
             ).fetchone()
             if row:
                 return self.store.job(row[0], owner)
+            if event.type in self.skills[state["config"]["skill"]].versioned_events:
+                if event.version is None:
+                    raise HTTPException(422, "请附上当前课堂版本")
+                if event.version != state["version"]:
+                    raise HTTPException(409, "课堂已更新，请重新同步")
             if state["status"] != "running" or self.closing:
                 raise HTTPException(409, "not running")
             if sid in self.bus.queues and self.bus.queues[sid].full():

@@ -48,6 +48,7 @@ class Skill(ABC):
     assessment_policy: Callable
     completion_conditions: str
     required_tools: tuple[str, ...] = ()
+    versioned_events: frozenset[str] = frozenset()
     retain_dialogue: bool = True
     memory: SkillMemory | None = None
     practice: Practice | None = None
