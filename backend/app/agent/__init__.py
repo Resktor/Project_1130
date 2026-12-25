@@ -5,10 +5,12 @@ def create_runtime(
     from .models import DeepSeek
     from .runtime import AgentRuntime
     from .skills import build_skills
+    from .store import Store
     from .tools import Engine, build_registry
 
+    store = Store() if store is None else store
     runtime = AgentRuntime(
-        build_skills(courses=courses),
+        build_skills(courses=courses, store=store),
         Engine(build_registry(backend)),
         model_factory or DeepSeek,
         store=store,

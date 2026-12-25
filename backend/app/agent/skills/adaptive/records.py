@@ -5,7 +5,7 @@ import time
 
 from fastapi import HTTPException
 
-from ...store import dump, transaction
+from ...store import dump
 from . import catalog, history, planner
 
 LESSONS = """SELECT id,status,snapshot FROM agent_session
@@ -25,7 +25,7 @@ def _targets(c, memory, unit):
 
 
 def listing(memory, scope, before=2**63 - 1, limit=40):
-    with transaction() as c:
+    with memory.store.transaction() as c:
         c.execute("BEGIN")
         targets = _targets(c, memory, scope[2])
         revision, _, progress = catalog.learner(c, scope)
@@ -84,7 +84,7 @@ def _refresh(snap, target, instance, progress, learning):
 
 
 def exclude(memory, scope, body, actor):
-    with transaction() as c:
+    with memory.store.transaction() as c:
         progress = _guard(c, scope, body.revision)
         targets = _targets(c, memory, scope[2])
         target = history.exclude(
@@ -147,9 +147,9 @@ def _purge_kv(c, scope, tasks):
         )
 
 
-def clear(scope, expected, *, include_work):
+def clear(memory, scope, expected, *, include_work):
     """Erasure is scoped to the authenticated learner. Never discard a resumable lesson."""
-    with transaction() as c:
+    with memory.store.transaction() as c:
         _guard(c, scope, expected)
         rows = c.execute(LESSONS, scope).fetchall()
         if any(row["status"] in {"created", "running", "paused"} for row in rows):

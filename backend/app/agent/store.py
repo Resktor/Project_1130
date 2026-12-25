@@ -1,23 +1,37 @@
 """Single-process writer. No transaction spans network or device I/O."""
 
 import json
+import sqlite3
 import time
-from contextlib import closing, contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager, closing, contextmanager
 from typing import Protocol
 
 from .. import db
 
 
 class MemoryRepository(Protocol):
+    def transaction(self) -> AbstractContextManager[sqlite3.Connection]: ...
     def retrieve(self, owner, student) -> dict: ...
     def get(self, conn, owner, student, key): ...
     def put(self, conn, owner, student, key, value, ttl=90 * 86400): ...
     def delete(self, conn, owner, student, key=None) -> int: ...
 
 
+class RuntimeRepository(MemoryRepository, Protocol):
+    """One transactional SQL store for the runtime, its skills and student accounts."""
+
+    def initialize(self) -> None: ...
+    def session(self, sid, owner) -> dict: ...
+    def job(self, jid, owner) -> dict: ...
+    def history(
+        self, sid, after=0, trace_id=None, event_id=None, tool_call_id=None
+    ) -> list[dict]: ...
+
+
 @contextmanager
-def transaction():
-    with closing(db.get_connection()) as conn, conn:
+def transaction(connect: Callable[[], sqlite3.Connection] | None = None):
+    with closing((connect or db.get_connection)()) as conn, conn:
         yield conn
 
 
@@ -26,8 +40,16 @@ def dump(value):
 
 
 class Store:
+    """SQLite connection factory must return a fresh connection with sqlite3.Row."""
+
+    def __init__(self, connect: Callable[[], sqlite3.Connection] | None = None):
+        self._connect = connect
+
+    def transaction(self):
+        return transaction(self._connect)
+
     def initialize(self):
-        with transaction() as c:
+        with self.transaction() as c:
             c.executescript("""
             CREATE TABLE IF NOT EXISTS agent_session(
                 id TEXT PRIMARY KEY, owner TEXT, student TEXT, status TEXT,
@@ -48,7 +70,7 @@ class Store:
             c.execute("DELETE FROM agent_memory WHERE expires<=?", (time.time(),))
 
     def session(self, sid, owner):
-        with transaction() as c:
+        with self.transaction() as c:
             row = c.execute(
                 "SELECT * FROM agent_session WHERE id=? AND owner=?", (sid, owner)
             ).fetchone()
@@ -61,7 +83,7 @@ class Store:
         }
 
     def job(self, jid, owner):
-        with transaction() as c:
+        with self.transaction() as c:
             row = c.execute(
                 """SELECT j.* FROM agent_job j JOIN agent_session s ON s.id=j.sid
                             WHERE j.id=? AND s.owner=?""",
@@ -72,7 +94,7 @@ class Store:
         return {**dict(row), "result": json.loads(row["result"] or "null")}
 
     def retrieve(self, owner, student):
-        with transaction() as c:
+        with self.transaction() as c:
             c.execute("DELETE FROM agent_memory WHERE expires<=?", (time.time(),))
             return {
                 k: json.loads(v)
@@ -106,7 +128,7 @@ class Store:
         )
 
     def history(self, sid, after=0, trace_id=None, event_id=None, tool_call_id=None):
-        with transaction() as c:
+        with self.transaction() as c:
             rows = c.execute(
                 """SELECT * FROM agent_trace WHERE sid=? AND seq>?
             AND (? IS NULL OR trace_id=?) AND (? IS NULL OR event_id=?)

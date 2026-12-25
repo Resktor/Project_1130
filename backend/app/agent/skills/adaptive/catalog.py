@@ -6,7 +6,7 @@ import time
 
 from .... import kb_service
 from ...protocol import Id, Strict
-from ...store import dump, transaction
+from ...store import Store, dump
 from . import history
 from .curriculum import TARGETS
 from .planner import due, learn
@@ -227,8 +227,9 @@ def last_completed(c, owner, student):
     return dict(rows)
 
 
-def directory(owner, student, courses):
-    with transaction() as c:
+def directory(owner, student, memory):
+    courses = memory.courses
+    with memory.store.transaction() as c:
         live = sessions(c, owner, student)
         reviewed = last_completed(c, owner, student)
         rows = c.execute("""SELECT unit,code,title,description,track,revision,
@@ -266,7 +267,8 @@ def scope_for(ctx):
 
 
 class TextbookMemory:
-    def __init__(self, courses):
+    def __init__(self, courses, *, store=None):
+        self.store = Store() if store is None else store
         self.courses = courses
         self.notices = []
 

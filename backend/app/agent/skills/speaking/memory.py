@@ -6,11 +6,14 @@ from fastapi import HTTPException
 
 from .... import speaking_focus
 from ...personalization import repository as learning
-from ...store import transaction
+from ...store import Store
 from . import evidence
 
 
 class SpeakingMemory:
+    def __init__(self, *, store=None):
+        self.store = Store() if store is None else store
+
     def initialize(self, c):
         learning.migrate(c)
         speaking_focus.initialize(c)
@@ -46,27 +49,27 @@ class SpeakingMemory:
         return total
 
     def concepts(self, scope):
-        with transaction() as c:
+        with self.store.transaction() as c:
             concepts = learning.concepts(c, scope, int(time.time()))
             _, items = speaking_focus.load(c, *scope)
         return {"source": scope.source, "concepts": concepts, "focus": items}
 
     def evidence(self, scope, before, limit):
-        with transaction() as c:
+        with self.store.transaction() as c:
             return learning.evidence(c, scope, int(time.time()), before, limit)
 
     def invalidate(self, scope, seq):
-        with transaction() as c:
+        with self.store.transaction() as c:
             c.execute("BEGIN IMMEDIATE")
             return learning.invalidate(c, scope, seq, int(time.time()))
 
     def preferences(self, scope):
-        with transaction() as c:
+        with self.store.transaction() as c:
             return learning.preferences(c, scope, int(time.time()))
 
     def update_preferences(self, scope, body):
         now = int(time.time())
-        with transaction() as c:
+        with self.store.transaction() as c:
             c.execute("BEGIN IMMEDIATE")
             if (
                 learning.preferences(c, scope, now)["revision"]

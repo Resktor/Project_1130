@@ -6,7 +6,6 @@ from fastapi import HTTPException
 
 from ...protocol import uid
 from ...skill import Skill
-from ...store import transaction
 from . import catalog, coaching, planner
 from .clarification import clarify
 from .curriculum import Exercise, assess
@@ -30,9 +29,9 @@ class Textbook(Skill):
         "robot.speak",
     )
 
-    def __init__(self, courses=()):
+    def __init__(self, courses=(), *, store=None):
         self.courses = Courses(courses)
-        self.memory = catalog.TextbookMemory(self.courses)
+        self.memory = catalog.TextbookMemory(self.courses, store=store)
 
     def validate_settings(self, settings):
         if (
@@ -42,7 +41,7 @@ class Textbook(Skill):
             or settings.previous_session_id
         ):
             raise HTTPException(422, "select a textbook and a chapter")
-        with transaction() as c:
+        with self.memory.store.transaction() as c:
             try:
                 track, _, content = catalog.book(c, settings.course.unit)
                 if track not in self.courses.by_key:
@@ -125,7 +124,7 @@ class Textbook(Skill):
     async def prepare(self, ctx):
         snap = ctx.snapshot
         options = ctx.config["course"]
-        with transaction() as c:
+        with self.memory.store.transaction() as c:
             track, revision, book = catalog.book(
                 c, options["unit"], snap.get("book_revision")
             )

@@ -26,12 +26,12 @@ def __getattr__(name):
     raise AttributeError(name)
 
 
-def build_skills(*, courses=()):
+def build_skills(*, courses=(), store=None):
     from .adaptive import Textbook
     from .speaking import Speaking
     from .writing import Writing
 
     skills = SkillRegistry()
-    for skill in (Speaking(), Writing(), Textbook(courses)):
+    for skill in (Speaking(store=store), Writing(), Textbook(courses, store=store)):
         skills.register(skill)
     return skills

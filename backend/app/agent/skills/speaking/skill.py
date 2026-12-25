@@ -30,8 +30,10 @@ class Speaking(Skill):
     assessment_policy = staticmethod(tutor.evidence_check)
     completion_conditions = "完成末轮回执"
     material = staticmethod(api.materials)
-    memory = SpeakingMemory()
     practice = SpeakingPractice()
+
+    def __init__(self, *, store=None):
+        self.memory = SpeakingMemory(store=store)
 
     def suppress_hint(self, ctx):
         workshop = ctx.snapshot["lesson"].get("workshop", {})

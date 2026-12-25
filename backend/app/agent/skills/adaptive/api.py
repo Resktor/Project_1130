@@ -22,7 +22,6 @@ from ...protocol import (
     Strict,
     uid,
 )
-from ...store import transaction
 from . import catalog, coaching, records
 from .curriculum import Exercise
 
@@ -238,7 +237,7 @@ async def finish(runtime, sid, owner, job):
 async def courses(owner: Owner, request: Request):
     memory = request.app.state.runtime.skills["textbook"].memory
     return {
-        "books": catalog.directory(owner, STUDENT, memory.courses),
+        "books": catalog.directory(owner, STUDENT, memory),
         "notices": memory.notices,
     }
 
@@ -246,7 +245,7 @@ async def courses(owner: Owner, request: Request):
 @router.post("/lessons")
 async def start(body: Start, owner: Owner, request: Request):
     runtime = request.app.state.runtime
-    with transaction() as c:
+    with runtime.store.transaction() as c:
         try:
             _, _, book = catalog.book(c, body.course.unit)
         except LookupError:
@@ -280,7 +279,7 @@ async def read(sid: Id, owner: Owner, request: Request):
     if view["status"] == "completed":
         # The next lesson recommendation reflects later evidence and exclusions.
         scope = (owner, STUDENT, view["course"]["unit"])
-        with transaction() as c:
+        with runtime.store.transaction() as c:
             _, _, progress = catalog.learner(c, scope)
         definition = runtime.skills["textbook"].courses.by_key.get(view["track"])
         if definition:
@@ -377,7 +376,7 @@ async def interact(sid: Id, body: RobotRequest, owner: Owner, request: Request):
     face = snap["robot"]["expression"]
     if face not in ("smile", "grin", "thinking"):
         raise HTTPException(409, "未确认表情")
-    with transaction() as c:
+    with runtime.store.transaction() as c:
         if not c.execute(
             """INSERT OR IGNORE INTO course_dispatch
                SELECT id, version, 'claimed' FROM agent_session
@@ -426,7 +425,7 @@ async def interact(sid: Id, body: RobotRequest, owner: Owner, request: Request):
         status = "unconfirmed"
     finally:
         # Also finalize on client cancellation. The claim is never removed.
-        with transaction() as c:
+        with runtime.store.transaction() as c:
             current = c.execute(
                 "SELECT 1 FROM agent_session WHERE id=? AND version=? AND status='running'",
                 (sid, body.version),
@@ -480,5 +479,8 @@ class Erase(Strict):
 def clear_records(unit: Id, body: Erase, owner: Owner, request: Request):
     confirm_password(request, owner, body.password)
     return records.clear(
-        (owner, STUDENT, unit), body.revision, include_work=body.scope == "chapter"
+        request.app.state.runtime.skills["textbook"].memory,
+        (owner, STUDENT, unit),
+        body.revision,
+        include_work=body.scope == "chapter",
     )

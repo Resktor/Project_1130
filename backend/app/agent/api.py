@@ -17,7 +17,6 @@ from ..privacy import clean
 from .personalization.repository import Preferences, Scope
 from .proactive import sandbox
 from .protocol import Action, Event, EvidenceExclusion, Id, Settings, Strict, uid
-from .store import transaction
 
 
 class SessionView(Strict):
@@ -465,7 +464,7 @@ async def _device_request(adapter, operation):
 @router.get("/devices")
 async def devices(a: A) -> list[dict]:
     a.teacher()
-    with transaction() as c:
+    with a.r.store.transaction() as c:
         sessions = c.execute(
             "SELECT id FROM agent_session WHERE owner=?", (a.owner,)
         ).fetchall()
@@ -505,7 +504,7 @@ async def connection(sid: Id, a: A, request: Request) -> dict:
 @router.get("/metrics")
 async def metrics(a: A) -> dict[str, int]:
     a.teacher()
-    with transaction() as c:
+    with a.r.store.transaction() as c:
         return dict(
             c.execute(
                 """SELECT kind,count(*) FROM agent_trace JOIN agent_session ON sid=id

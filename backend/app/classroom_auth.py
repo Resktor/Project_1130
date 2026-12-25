@@ -13,8 +13,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from .agent.store import transaction
-
 PREFIX = "/api/classroom"
 COOKIE = "wk_learning"
 REMEMBER = 30 * 86400
@@ -22,8 +20,8 @@ LOCAL = ("localhost", "127.0.0.1", "::1")
 PASSWORD_SLOTS = threading.BoundedSemaphore(2)
 
 
-def initialize():
-    with transaction() as c:
+def initialize(store):
+    with store.transaction() as c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS course_account(
           owner TEXT PRIMARY KEY, login TEXT UNIQUE NOT NULL, alias TEXT NOT NULL,
@@ -93,7 +91,7 @@ def token(request):
 
 
 def current(request: Request):
-    with transaction() as c:
+    with request.app.state.runtime.store.transaction() as c:
         return c.execute(
             """SELECT owner,alias FROM course_account JOIN course_login USING(owner)
                WHERE token=? AND expires>?""",
@@ -115,7 +113,7 @@ def throttle(request, name):
     peer = request.client.host if request.client else "local"
     now = int(time.time())
     buckets = ((key("client/" + peer), 30), (key("alias/" + name), 8))
-    with transaction() as c:
+    with request.app.state.runtime.store.transaction() as c:
         c.execute("DELETE FROM course_throttle WHERE until<=?", (now,))
         for bucket, limit in buckets:
             c.execute(
@@ -151,7 +149,7 @@ def password_digest(password, salt):
 
 
 def confirm_password(request, owner, password):
-    with transaction() as c:
+    with request.app.state.runtime.store.transaction() as c:
         row = c.execute(
             "SELECT login,salt,digest FROM course_account WHERE owner=?", (owner,)
         ).fetchone()
@@ -161,7 +159,7 @@ def confirm_password(request, owner, password):
     candidate = password_digest(password.get_secret_value(), row["salt"])
     if not secrets.compare_digest(candidate, row["digest"]):
         raise HTTPException(403, "密码不正确，学习记录已保留。")
-    with transaction() as c:
+    with request.app.state.runtime.store.transaction() as c:
         c.execute("DELETE FROM course_throttle WHERE bucket=?", (bucket,))
 
 
@@ -171,7 +169,7 @@ def sign_in(body, request, response, *, register):
     if not password.strip():
         raise HTTPException(422, "密码不能为空")
     bucket = throttle(request, login)
-    with transaction() as c:
+    with request.app.state.runtime.store.transaction() as c:
         row = c.execute(
             "SELECT * FROM course_account WHERE login=?", (login,)
         ).fetchone()
@@ -179,7 +177,7 @@ def sign_in(body, request, response, *, register):
     digest = password_digest(password, salt)
     now = int(time.time())
     raw = secrets.token_hex(32)
-    with transaction() as c:
+    with request.app.state.runtime.store.transaction() as c:
         if register:
             owner = "learner_" + secrets.token_hex(16)
             alias = body.alias
@@ -234,7 +232,7 @@ def login(body: Credentials, request: Request, response: Response):
 
 @router.post("/logout")
 def logout(request: Request, response: Response):
-    with transaction() as c:
+    with request.app.state.runtime.store.transaction() as c:
         c.execute("DELETE FROM course_login WHERE token=?", (token(request),))
     response.delete_cookie(
         COOKIE,

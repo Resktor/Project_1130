@@ -9,7 +9,7 @@ from .memory import MemoryManager
 from .practice import PracticeSessions
 from .proactive import ProactivePolicy
 from .protocol import Event, Settings, uid
-from .store import Store, dump, transaction
+from .store import RuntimeRepository, Store, dump
 
 
 class EventBus:
@@ -43,9 +43,17 @@ class EventBus:
 class AgentRuntime:
     timeout = 40
 
-    def __init__(self, skills, engine, model, store=None, *, device_factory=None):
+    def __init__(
+        self,
+        skills,
+        engine,
+        model,
+        store: RuntimeRepository | None = None,
+        *,
+        device_factory=None,
+    ):
         self.skills, self.engine, self.model = skills, engine, model
-        self.store = store or Store()
+        self.store = Store() if store is None else store
         self.memory = MemoryManager(self.store, skills)
         self.context = ContextManager(self.memory)
         self.practice = PracticeSessions(self.skills, self.store, self.trace)
@@ -101,7 +109,7 @@ class AgentRuntime:
             )
 
         if conn is None:
-            with transaction() as c:
+            with self.store.transaction() as c:
                 insert(c)
         else:
             insert(conn)
@@ -120,7 +128,7 @@ class AgentRuntime:
         if settings.previous_session_id:
             self.previous_lesson(owner, settings.model_dump())
         sid = uid()
-        with transaction() as c:
+        with self.store.transaction() as c:
             c.execute(
                 "INSERT INTO agent_session VALUES(?,?,?,'created',0,?,?)",
                 (sid, owner, settings.student, settings.model_dump_json(), "{}"),
@@ -162,7 +170,7 @@ class AgentRuntime:
                 + (remaining if remaining > 0 else state["config"]["minutes"] * 60),
                 speaking=False,
             )
-        with transaction() as c:
+        with self.store.transaction() as c:
             self.practice.transition(c, state, status)
             c.execute(
                 "UPDATE agent_session SET status=?,snapshot=?,version=version+1 WHERE id=?",
@@ -248,7 +256,7 @@ class AgentRuntime:
         state = self.get_state(sid, owner)
         if event.type == "interrupt":
             return self.pause(sid, owner)
-        with transaction() as c:
+        with self.store.transaction() as c:
             row = c.execute(
                 "SELECT id FROM agent_job WHERE sid=? AND event=?",
                 (sid, event.event_id),
@@ -286,7 +294,7 @@ class AgentRuntime:
     async def consume(self, sid, owner, event, jid, action, role, model_factory=None):
         from .loop import run_turn
 
-        with transaction() as c:
+        with self.store.transaction() as c:
             if not c.execute(
                 "UPDATE agent_job SET status='running' WHERE id=? AND status='pending'",
                 (jid,),
@@ -314,7 +322,7 @@ class AgentRuntime:
         self.active[jid] = (sid, task)
         try:
             result, ctx = await task
-            with transaction() as c:
+            with self.store.transaction() as c:
                 if not c.execute(
                     """UPDATE agent_job SET status='completed',result=?
                         WHERE id=? AND status='running'""",
@@ -358,7 +366,7 @@ class AgentRuntime:
                 "status": getattr(exc, "status_code", None),
                 "recovery": "progress_preserved",
             }
-            with transaction() as c:
+            with self.store.transaction() as c:
                 c.execute(
                     "UPDATE agent_job SET status=?,result=? WHERE id=? AND status='running'",
                     (status, dump(error), jid),
@@ -371,7 +379,7 @@ class AgentRuntime:
                 self.schedule(current)
             else:
                 self.unschedule(sid)
-                with transaction() as c:
+                with self.store.transaction() as c:
                     c.execute(
                         "UPDATE agent_job SET status='cancelled' WHERE sid=? AND status='pending'",
                         (sid,),
@@ -381,7 +389,7 @@ class AgentRuntime:
         info = self.store.job(jid, owner)
         if jid in self.active:
             self.active[jid][1].cancel()
-        with transaction() as c:
+        with self.store.transaction() as c:
             c.execute(
                 "UPDATE agent_job SET status='cancelled' WHERE id=? AND status IN ('pending','running')",
                 (jid,),
@@ -395,7 +403,7 @@ class AgentRuntime:
             self.unschedule(sid)
         for sid, owner in self.practice.running():
             self.pause(sid, owner)
-        with transaction() as c:
+        with self.store.transaction() as c:
             c.execute("UPDATE agent_session SET status='paused' WHERE status='running'")
             c.execute(
                 "UPDATE agent_job SET status='interrupted' WHERE status IN ('pending','running')"

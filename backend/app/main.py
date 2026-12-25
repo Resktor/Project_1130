@@ -103,8 +103,8 @@ def _map_perception_signal(req: PerceptionEventRequest) -> str | None:
 async def lifespan(_app: FastAPI):
     db.init_db()
     if not transfer.tablet:
-        classroom_auth.initialize()
         _app.state.runtime = create_runtime()
+        classroom_auth.initialize(_app.state.runtime.store)
         _app.state.runtime.initialize()
     transfer.start()
     try:

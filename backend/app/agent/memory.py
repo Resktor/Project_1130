@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from fastapi import HTTPException
 
 from ..privacy import clean
-from .store import MemoryRepository, transaction
+from .store import MemoryRepository
 
 if TYPE_CHECKING:
     from .context import Context
@@ -64,7 +64,7 @@ class MemoryManager:
         # Also support a skill registered after the runtime started. Initialization
         # is synchronous and runs once, before any turn's write transaction.
         if skill_id not in self._initialized:
-            with transaction() as c:
+            with self.store.transaction() as c:
                 skill.memory.initialize(c)
             self._initialized.add(skill_id)
         return skill.memory
@@ -96,7 +96,7 @@ class MemoryManager:
         """Refresh a course snapshot before grading or just after creating it."""
         if ctx.skill.memory is not None:
             adapter = self.for_skill(ctx.skill.skill_id)
-            with transaction() as c:
+            with self.store.transaction() as c:
                 ctx.memory.refreshed = adapter.restore(c, ctx)
             ctx.memory.adapter = adapter
 
@@ -119,13 +119,13 @@ class MemoryManager:
 
     def save_profile(self, owner, student, profile, ttl):
         data = {k: clean(v) if isinstance(v, str) else v for k, v in profile.items()}
-        with transaction() as c:
+        with self.store.transaction() as c:
             self.store.put(c, owner, student, "profile", data, ttl)
         return data
 
     def forget(self, owner, student):
         self.initialize()
-        with transaction() as c:
+        with self.store.transaction() as c:
             c.execute("BEGIN IMMEDIATE")
             if c.execute(
                 "SELECT 1 FROM agent_session WHERE owner=? AND student=? AND status='running'",

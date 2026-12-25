@@ -5,7 +5,7 @@ import time
 from fastapi import HTTPException
 
 from .proactive import sandbox
-from .store import dump, transaction
+from .store import dump
 
 
 class PracticeSessions:
@@ -42,7 +42,7 @@ class PracticeSessions:
             adapter.transition(c, state, status, time.time())
 
     def running(self, owner=None, student=None):
-        with transaction() as c:
+        with self.store.transaction() as c:
             return c.execute(
                 """SELECT id,owner FROM agent_session WHERE status='running'
                 AND json_extract(config,'$.mode')='practice'
@@ -52,7 +52,7 @@ class PracticeSessions:
 
     def recover(self):
         # Store.initialize has just paused interrupted sessions.
-        with transaction() as c:
+        with self.store.transaction() as c:
             rows = c.execute(
                 """SELECT id,owner FROM agent_session WHERE status='paused'
                 AND json_extract(config,'$.mode')='practice'
@@ -74,7 +74,7 @@ class PracticeSessions:
         skill = self.skills.get(state["config"]["skill"])
         if not skill or not skill.practice or not state["snapshot"]:
             return False
-        with transaction() as c:
+        with self.store.transaction() as c:
             before = dump(state["snapshot"])
             skill.practice.transition(c, state, status, time.time())
             after = dump(state["snapshot"])
