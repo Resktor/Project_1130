@@ -133,6 +133,38 @@ def throttle(request, name):
     return buckets[1][0]
 
 
+def password_digest(password, salt):
+    if not PASSWORD_SLOTS.acquire(blocking=False):
+        raise HTTPException(429, "请稍后再试")
+    try:
+        return hashlib.scrypt(
+            password.encode(),
+            salt=salt,
+            n=2**15,
+            r=8,
+            p=3,
+            dklen=32,
+            maxmem=64 * 1024 * 1024,
+        )
+    finally:
+        PASSWORD_SLOTS.release()
+
+
+def confirm_password(request, owner, password):
+    with transaction() as c:
+        row = c.execute(
+            "SELECT login,salt,digest FROM course_account WHERE owner=?", (owner,)
+        ).fetchone()
+    if not row:
+        raise HTTPException(401, "请重新登录")
+    bucket = throttle(request, row["login"])
+    candidate = password_digest(password.get_secret_value(), row["salt"])
+    if not secrets.compare_digest(candidate, row["digest"]):
+        raise HTTPException(403, "密码不正确，学习记录已保留。")
+    with transaction() as c:
+        c.execute("DELETE FROM course_throttle WHERE bucket=?", (bucket,))
+
+
 def sign_in(body, request, response, *, register):
     login = body.alias.casefold()
     password = body.password.get_secret_value()
@@ -144,20 +176,7 @@ def sign_in(body, request, response, *, register):
             "SELECT * FROM course_account WHERE login=?", (login,)
         ).fetchone()
     salt = row["salt"] if row else secrets.token_bytes(16)
-    if not PASSWORD_SLOTS.acquire(blocking=False):
-        raise HTTPException(429, "请稍后再试")
-    try:
-        digest = hashlib.scrypt(
-            password.encode(),
-            salt=salt,
-            n=2**15,
-            r=8,
-            p=3,
-            dklen=32,
-            maxmem=64 * 1024 * 1024,
-        )
-    finally:
-        PASSWORD_SLOTS.release()
+    digest = password_digest(password, salt)
     now = int(time.time())
     raw = secrets.token_hex(32)
     with transaction() as c:

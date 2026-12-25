@@ -71,7 +71,8 @@ def messages(
         "requirement": item.instruction,
         "material": item.facts.get("original", item.passage),
         "recent_results": [
-            {k: row[k] for k in ("target", "outcome", "issue")} for row in previous[-2:]
+            {k: row[k] for k in ("target", "outcome", "issue")}
+            for row in [r for r in previous if not r.get("excluded")][-2:]
         ],
         "textbook_task": bool(choice.required_id),
     }

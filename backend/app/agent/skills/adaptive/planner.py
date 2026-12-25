@@ -130,7 +130,7 @@ def plan(
     entry = syllabus[next_index]
     target = entry["target"]
     skill = learner.get("targets", {}).get(target, {})
-    last = rounds[-1] if rounds else {}
+    last = next((r for r in reversed(rounds) if not r.get("excluded")), {})
     weak = next(
         (
             name

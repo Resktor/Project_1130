@@ -7,6 +7,7 @@ import time
 from .... import kb_service
 from ...protocol import Id, Strict
 from ...store import dump, transaction
+from . import history
 from .curriculum import TARGETS
 from .planner import due, learn
 from .tracks import Courses
@@ -270,7 +271,7 @@ class TextbookMemory:
         self.notices = []
 
     def initialize(self, c):
-        c.executescript(SCHEMA)
+        c.executescript(SCHEMA + history.SCHEMA)
         # A process crash cannot tell whether a claimed action reached the robot.
         # Keep the unique claim and never replay it on restore.
         c.execute(
@@ -281,10 +282,17 @@ class TextbookMemory:
         c.execute("""UPDATE agent_session SET status='stopped',version=version+1
                      WHERE json_extract(config,'$.skill')='textbook'
                      AND status='paused' AND snapshot='{}'""")
-        c.execute(
-            "DELETE FROM course_evidence WHERE created<?",
-            (int(time.time()) - 90 * 86400,),
-        )
+        history.expire(c, int(time.time()) - 90 * 86400)
+
+    def records(self, scope, before, limit):
+        from .records import listing
+
+        return listing(self, scope, before, limit)
+
+    def exclude(self, scope, body, actor):
+        from .records import exclude
+
+        return exclude(self, scope, body, actor)
 
     def restore(self, c, ctx):
         revision, _, progress = learner(c, scope_for(ctx))
@@ -316,6 +324,13 @@ class TextbookMemory:
                     evidence["issue"],
                     now,
                 ),
+            )
+            history.checkpoint(
+                c,
+                scope,
+                ctx.state["id"],
+                ctx.event.event_id,
+                progress["targets"].get(evidence["target"]),
             )
             learn(progress, evidence, ctx.state["id"], now=now)
             ctx.committed_events.append(
@@ -351,7 +366,7 @@ class TextbookMemory:
 
     def forget(self, c, owner, student):
         count = 0
-        for name in ("course_student", "course_evidence"):
+        for name in ("course_student", "course_evidence", "course_checkpoint"):
             count += c.execute(
                 f"DELETE FROM {name} WHERE owner=? AND student=?", (owner, student)
             ).rowcount

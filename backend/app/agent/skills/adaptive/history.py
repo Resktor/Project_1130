@@ -1,0 +1,193 @@
+"""Reversible learning evidence. Keep the original verdict and the reason for exclusion."""
+
+import json
+import time
+
+from fastapi import HTTPException
+
+from ...store import dump
+from . import planner
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS course_checkpoint(
+  owner TEXT NOT NULL, student TEXT NOT NULL, unit TEXT NOT NULL, sid TEXT NOT NULL,
+  event_id TEXT NOT NULL, prior TEXT NOT NULL, excluded_at INTEGER,
+  reason TEXT, actor TEXT,
+  PRIMARY KEY(owner,student,unit,sid,event_id)
+);
+CREATE INDEX IF NOT EXISTS course_target_history ON course_evidence(owner,student,unit,target);
+CREATE INDEX IF NOT EXISTS course_attempts ON course_evidence(owner,student,unit,sid,instance);
+"""
+SCOPE = "owner=? AND student=? AND unit=?"
+EVIDENCE = """
+SELECT e.rowid AS seq, e.*, p.prior, p.excluded_at, p.reason, p.actor
+FROM course_evidence AS e LEFT JOIN course_checkpoint AS p
+USING(owner, student, unit, sid, event_id)
+WHERE owner=? AND student=? AND unit=?
+"""
+FINAL = {"independent", "failed", "assisted", "revised"}
+
+
+def expire(c, cutoff):
+    # A task can straddle the expiry boundary, e.g. when resumed after a break.
+    # Keep the state from *before* its first attempt, not a partly counted miss.
+    pending = c.execute(
+        """
+        SELECT e.owner,e.student,e.unit,e.sid,e.instance
+        FROM course_evidence e GROUP BY e.owner,e.student,e.unit,e.sid,e.instance
+        HAVING min(created) < ? AND max(created) >= ?""",
+        (cutoff, cutoff),
+    ).fetchall()
+    for key in pending:
+        attempts = c.execute(
+            EVIDENCE + " AND sid=? AND instance=? ORDER BY e.rowid", tuple(key)
+        ).fetchall()
+        first = next(r for r in attempts if r["created"] >= cutoff)
+        if attempts[0]["prior"] is not None:
+            checkpoint(
+                c,
+                tuple(key[:3]),
+                first["sid"],
+                first["event_id"],
+                json.loads(attempts[0]["prior"]),
+            )
+    c.execute("DELETE FROM course_evidence WHERE created<?", (cutoff,))
+    c.execute("""DELETE FROM course_checkpoint AS p WHERE NOT EXISTS(
+        SELECT 1 FROM course_evidence e WHERE e.owner=p.owner AND e.student=p.student
+        AND e.sid=p.sid AND e.event_id=p.event_id AND e.unit=p.unit)""")
+
+
+def checkpoint(c, scope, sid, event_id, previous):
+    c.execute(
+        """INSERT INTO course_checkpoint(owner,student,unit,sid,event_id,prior)
+        VALUES(?,?,?,?,?,?) ON CONFLICT(owner,student,unit,sid,event_id)
+        DO UPDATE SET prior=excluded.prior""",
+        (*scope, sid, event_id, dump(previous)),
+    )
+
+
+def apply(state, row):
+    planner.learn(
+        state,
+        {
+            "target": row["target"],
+            "outcome": row["outcome"],
+            "issue": row["issue"],
+            "item": row["variant"],
+        },
+        row["sid"],
+        now=row["created"],
+    )
+
+
+def _legacy_start(rows, index, existing):
+    # Pre-upgrade rows have no checkpoints. Only infer an empty starting state
+    # when all counters and the last independent proof can be reproduced.
+    replay = {"targets": {}}
+    before = None
+    target = rows[index]["target"]
+    for i, row in enumerate(rows):
+        if i == index:
+            before = replay["targets"].get(target, {}).copy() or None
+        if not row["excluded_at"]:
+            apply(replay, row)
+    reconstructed = replay["targets"].get(target, {})
+    for key in (
+        "errors",
+        "attempts",
+        "independent",
+        "mastered",
+        "priority",
+        "last_success",
+    ):
+        if reconstructed.get(key) != existing.get(key):
+            raise HTTPException(
+                409, "该题缺少早期记录，无法安全重算。其他学习记录已保留。"
+            )
+    return before
+
+
+def exclude(c, scope, progress, sid, instance, reason, actor):
+    """Rewind exactly one target, exclude all attempts of one task, then replay newer facts."""
+    selected = c.execute(
+        EVIDENCE + " AND sid=? AND instance=? ORDER BY e.rowid", (*scope, sid, instance)
+    ).fetchall()
+    if not selected:
+        raise HTTPException(404, "未找到这次作答")
+    if selected[-1]["outcome"] not in FINAL or any(r["excluded_at"] for r in selected):
+        raise HTTPException(409, "仅可撤销尚未排除的已判定题次")
+    target = selected[0]["target"]
+    rows = c.execute(
+        EVIDENCE + " AND target=? ORDER BY e.rowid", (*scope, target)
+    ).fetchall()
+    start = next(i for i, r in enumerate(rows) if r["seq"] == selected[0]["seq"])
+    prior = selected[0]["prior"]
+    base = (
+        _legacy_start(rows, start, progress["targets"].get(target, {}))
+        if prior is None
+        else json.loads(prior)
+    )
+    replay = {"targets": {target: base} if base else {}}
+    now = int(time.time())
+    for row in rows[start:]:
+        key = (row["sid"], row["event_id"])
+        checkpoint(c, scope, *key, replay["targets"].get(target))
+        if row["sid"] == sid and row["instance"] == instance:
+            c.execute(
+                """UPDATE course_checkpoint SET excluded_at=?,reason=?,actor=?
+                WHERE owner=? AND student=? AND unit=? AND sid=? AND event_id=?""",
+                (now, reason, actor, *scope, *key),
+            )
+        elif not row["excluded_at"]:
+            apply(replay, row)
+    state = replay["targets"].get(target)
+    if state:
+        progress["targets"][target] = state
+    else:
+        progress["targets"].pop(target, None)
+    return target
+
+
+def records(c, scope, targets, before, limit):
+    # Page by immutable ordering within a read. No raw text or account identifiers.
+    rows = c.execute(
+        EVIDENCE
+        + " AND e.rowid<? AND outcome IN ('independent','failed','assisted','revised') ORDER BY e.rowid DESC LIMIT ?",
+        (*scope, before, limit),
+    ).fetchall()
+    positions = {}
+    for sid in {r["sid"] for r in rows}:
+        saved = c.execute(
+            "SELECT snapshot FROM agent_session WHERE owner=? AND student=? AND id=?",
+            (*scope[:2], sid),
+        ).fetchone()
+        if saved:
+            counts = {True: 0, False: 0}
+            for attempt in json.loads(saved[0]).get("rounds", []):
+                required = attempt.get("required_id")
+                counts[required is not None] += 1
+                positions[(sid, attempt["instance"])] = (
+                    counts[required is not None],
+                    required,
+                )
+    return [
+        {
+            "seq": r["seq"],
+            "number": positions.get((r["sid"], r["instance"]), (None, None))[0],
+            "required_id": positions.get((r["sid"], r["instance"]), (None, None))[1],
+            "sid": r["sid"],
+            "instance": r["instance"],
+            "outcome": r["outcome"],
+            "label": targets[r["target"]].label
+            if r["target"] in targets
+            else r["target"],
+            "target": r["target"],
+            "issue": r["issue"],
+            "revision": r["revision"],
+            "created": r["created"],
+            "excluded_at": r["excluded_at"],
+            "reason": r["reason"],
+            "actor": r["actor"],
+        }
+        for r in rows
+    ]

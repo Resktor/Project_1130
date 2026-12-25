@@ -16,7 +16,7 @@ from pydantic import Field, SecretStr
 from ..privacy import clean
 from .personalization.repository import Preferences, Scope
 from .proactive import sandbox
-from .protocol import Action, Event, Id, Settings, Strict, uid
+from .protocol import Action, Event, EvidenceExclusion, Id, Settings, Strict, uid
 from .store import transaction
 
 
@@ -358,6 +358,28 @@ async def invalidate_evidence(
     except LookupError:
         raise HTTPException(404, "evidence") from None
     return {"concept": concept, "invalidated": True}
+
+
+@router.get("/students/{student}/courses/{unit}/evidence")
+async def course_history(
+    student: Id,
+    unit: Id,
+    a: A,
+    before: int = Query(default=2**63 - 1, ge=1, le=2**63 - 1),
+    limit: int = Query(default=40, ge=1, le=100),
+):
+    a.student(student)
+    return a.r.memory.for_skill("textbook").records(
+        (a.owner, student, unit), before, limit
+    )
+
+
+@router.post("/students/{student}/courses/{unit}/evidence/invalidate")
+async def exclude_course_grade(student: Id, unit: Id, body: EvidenceExclusion, a: A):
+    a.teacher()
+    return a.r.memory.for_skill("textbook").exclude(
+        (a.owner, student, unit), body, "teacher"
+    )
 
 
 class PreferenceUpdate(Preferences):

@@ -17,6 +17,13 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
 
+class EvidenceExclusion(Strict):
+    sid: Id
+    instance: Id
+    revision: int = Field(ge=1)
+    reason: Literal["grading", "recognition", "device", "accidental"]
+
+
 class CourseOptions(Strict):
     book: Id
     unit: Id

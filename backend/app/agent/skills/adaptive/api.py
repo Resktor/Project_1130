@@ -5,17 +5,25 @@ import os
 from typing import Literal
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import Field, SecretStr, model_validator
 
 from .... import llm_service, speaking_api
-from ....classroom_auth import PREFIX, ClassroomRoute, Owner
+from ....classroom_auth import PREFIX, ClassroomRoute, Owner, confirm_password
 from ....privacy import clean
 from ....schemas import LlmOverride
 from ...models import CompatibleProvider
-from ...protocol import CourseOptions, Event, Id, Settings, Strict, uid
+from ...protocol import (
+    CourseOptions,
+    Event,
+    EvidenceExclusion,
+    Id,
+    Settings,
+    Strict,
+    uid,
+)
 from ...store import transaction
-from . import catalog, coaching
+from . import catalog, coaching, records
 from .curriculum import Exercise
 
 router = APIRouter(
@@ -203,7 +211,11 @@ def visible(state):
         view["essay"] = essay
         view["essay_is_draft"] = snap.get("essay_is_draft", False)
     view["rounds"] = [
-        {"label": r["label"], "outcome": r["outcome"], "required_id": r["required_id"]}
+        {
+            "label": r["label"],
+            "outcome": "withdrawn" if r.get("excluded") else r["outcome"],
+            "required_id": r["required_id"],
+        }
         for r in snap["rounds"]
     ]
     return view
@@ -263,7 +275,17 @@ async def start(body: Start, owner: Owner, request: Request):
 
 @router.get("/lessons/{sid}")
 async def read(sid: Id, owner: Owner, request: Request):
-    return visible(lookup(request.app.state.runtime, sid, owner))
+    runtime = request.app.state.runtime
+    view = visible(lookup(runtime, sid, owner))
+    if view["status"] == "completed":
+        # The next lesson recommendation reflects later evidence and exclusions.
+        scope = (owner, STUDENT, view["course"]["unit"])
+        with transaction() as c:
+            _, _, progress = catalog.learner(c, scope)
+        definition = runtime.skills["textbook"].courses.by_key.get(view["track"])
+        if definition:
+            view["learning"] = catalog.summary(progress, definition.targets)
+    return view
 
 
 def validate_answer(item, body):
@@ -428,3 +450,35 @@ async def interact(sid: Id, body: RobotRequest, owner: Owner, request: Request):
                 conn=c,
             )
     return {"status": status, "mode": "physical"}
+
+
+@router.get("/memory/{unit}")
+def chapter_memory(
+    unit: Id,
+    owner: Owner,
+    request: Request,
+    before: int = Query(default=2**63 - 1, ge=1, le=2**63 - 1),
+    limit: int = Query(default=40, ge=1, le=100),
+):
+    memory = request.app.state.runtime.skills["textbook"].memory
+    return memory.records((owner, STUDENT, unit), before, limit)
+
+
+@router.post("/memory/{unit}/exclude")
+def exclude_grade(unit: Id, body: EvidenceExclusion, owner: Owner, request: Request):
+    memory = request.app.state.runtime.skills["textbook"].memory
+    return memory.exclude((owner, STUDENT, unit), body, "learner")
+
+
+class Erase(Strict):
+    revision: int = Field(ge=0)
+    scope: Literal["learning", "chapter"]
+    password: SecretStr = Field(min_length=8, max_length=128)
+
+
+@router.post("/memory/{unit}/clear")
+def clear_records(unit: Id, body: Erase, owner: Owner, request: Request):
+    confirm_password(request, owner, body.password)
+    return records.clear(
+        (owner, STUDENT, unit), body.revision, include_work=body.scope == "chapter"
+    )
