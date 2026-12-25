@@ -187,7 +187,12 @@ class PracticeUnavailable(Exception):
 
 def practice_item(definition, book, choice, options, progress):
     try:
-        item = definition.practice(book, choice, options, progress.get("recent", []))
+        recent = list(progress.get("recent", []))
+        prior = focus.get(progress, choice.target, choice.point).get("last_success")
+        for reference in (choice.source_item, (prior or {}).get("item")):
+            if reference and reference not in recent:
+                recent.insert(0, reference)
+        item = definition.practice(book, choice, options, recent)
         # Course callbacks can construct unvalidated model copies. Check the
         # serialized form that will actually be restored on the next turn.
         if not isinstance(item, Exercise):

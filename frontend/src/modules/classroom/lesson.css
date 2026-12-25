@@ -133,6 +133,13 @@
   font-size: 14px;
   text-align: left;
 }
+.class-routes caption {
+  padding: 8px 12px;
+  color: var(--class-accent);
+  background: #f1f2fe;
+  text-align: left;
+  font-weight: 600;
+}
 .class-routes th,
 .class-routes td {
   padding: 7px 13px;

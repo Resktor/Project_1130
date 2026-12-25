@@ -139,7 +139,7 @@ class RouteClaims(unittest.TestCase):
         self.check("choice", None, "Market Ramp is shorter and longer than Glass Hall.")
         self.check("choice", True, "Glass Hall is faster by 10 seconds.", scenario="B")
 
-    def test_practice_and_textbook_recommendations_verify_the_same_map(self):
+    def test_practice_recommendations_verify_their_own_table(self):
         recent = []
         for _ in range(2):
             item = materials.supplement(
@@ -153,8 +153,10 @@ class RouteClaims(unittest.TestCase):
             time = item.facts["metric"] == "seconds"
             name = item.facts["name"]
             word = "faster" if time else "shorter"
-            amount = "ten seconds" if time else "forty meters"
-            incorrect = "twenty seconds" if time else "ten meters"
+            metric = item.facts["metric"]
+            values = [r[metric] for r in item.facts["routes"] if not r["stairs"]]
+            amount = f"{abs(values[0] - values[1])} {metric}"
+            incorrect = "ten seconds" if time else "forty meters"
             for phrase, expected in [
                 (f"{name} is {word}.", True),
                 (f"{name} is {amount} {word}.", True),

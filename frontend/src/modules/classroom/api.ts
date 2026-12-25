@@ -71,6 +71,7 @@ export type Exercise = {
   original?: string;
   scene?: string;
   audio?: { url: string; start: number; end: number | null };
+  practice_conditions?: boolean;
   routes?: { id: Point; name: string; meters: number; seconds: number; side: string; stairs: boolean }[];
   origin: 'textbook' | 'model';
   notice: string;

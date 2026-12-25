@@ -18,9 +18,10 @@ class Plan:
     extra_index: int | None = None
     point: str = ""
     issue: str = ""
+    source_item: str = ""
 
 
-def enqueue(agenda, target, after, reason, issue, point=""):
+def enqueue(agenda, target, after, reason, issue, point="", source_item=""):
     # Never drop or replace a textbook task. A full extension budget only
     # defers reinforcement to the student's next class.
     related = [
@@ -37,6 +38,7 @@ def enqueue(agenda, target, after, reason, issue, point=""):
             "target": target,
             "after": after,
             "point": point,
+            "source_item": source_item,
             "reason": reason,
             "issue": issue,
             "done": False,
@@ -88,6 +90,7 @@ def initial_extras(syllabus, learner, *, now=None):
                 reason,
                 state.get("last_error", "review"),
                 point,
+                state.get("last_error_item", ""),
             )
     return agenda
 
@@ -110,6 +113,7 @@ def finish(agenda, choice, outcome, completed, issue):
         reason,
         issue,
         focus.identify(choice["target"], choice.get("item", "")),
+        choice.get("item", ""),
     )
 
 
@@ -157,6 +161,7 @@ def plan(
                 extra_index=index,
                 point=extra.get("point", ""),
                 issue=extra["issue"],
+                source_item=extra.get("source_item", ""),
             )
     if next_index == len(syllabus):
         return None
@@ -259,6 +264,7 @@ def _update(state, result, sid, now):
             state["relapses"] = state.get("relapses", 0) + 1
         state["errors"] += 1
         state["last_error"] = result["issue"]
+        state["last_error_item"] = result["item"]
         state["mastered"] = False
         state.update(needs_review=True, review_at=now, spacing_step=0)
         state.pop("last_success", None)
@@ -273,6 +279,7 @@ def _update(state, result, sid, now):
         if prior and prior["sid"] != sid and prior["item"] != result["item"]:
             state.update(priority=False, mastered=True, errors=0)
             state.pop("last_error", None)
+            state.pop("last_error_item", None)
             state.pop("review_at", None)
             state.pop("spacing_step", None)
         elif (

@@ -132,6 +132,10 @@ def listening(book, plan, options, recent):
 
 def speaking(book, plan, options, recent):
     key = plan.target
+    if key in ("units", "comparison"):
+        from .route_practice import generate
+
+        return generate(book, plan, options, recent)
     routes = book["routes"]
     names = book["nodes"]
     accessible = [k for k, r in routes.items() if not r["stairs"]]
@@ -189,27 +193,6 @@ def speaking(book, plan, options, recent):
                     "避开台阶和封路，告诉对方可以走哪一条路。只说开放路线的全名。",
                     name,
                     {"name": name, "other": names[other]},
-                )
-    else:
-        for scene in book["scenarios"].values():
-            metric = scene["preference"]
-            a, b = sorted(accessible, key=lambda k: routes[k][metric])
-            difference = routes[b][metric] - routes[a][metric]
-            label = "time" if metric == "seconds" else "distance"
-            if key == "units":
-                choices["gap_" + metric] = (
-                    f"What is the difference in {label} between {names[a]} and {names[b]}?",
-                    "计算两条路线的差值，只填写数字和英文单位。",
-                    f"{difference} {metric}",
-                    {"gap": difference, "unit": metric},
-                )
-            else:
-                word = "faster" if metric == "seconds" else "shorter"
-                choices["compare_" + metric] = (
-                    scene["need"] + " Which step-free route should I take?",
-                    "选出符合要求的无台阶路线。先说路线全名，再用比较级解释。",
-                    f"{names[a]} is {word} than {names[b]}.",
-                    {"name": names[a], "other": names[b], "metric": metric},
                 )
     item, (line, question, answer, extra) = select(choices, recent)
     if key == "destination":

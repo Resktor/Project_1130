@@ -210,6 +210,7 @@ def visible(state):
             for key in (
                 "original",
                 "routes",
+                "practice_conditions",
                 "map",
                 "closed",
                 "scene",

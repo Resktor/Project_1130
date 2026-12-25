@@ -6,7 +6,7 @@ Unsupported scope or ambiguity asks for clarification without recording a miss.
 
 import re
 
-from ....speaking_language import numeric
+from ....speaking_language import NUMBERS, numeric
 from .curriculum import TARGETS, Grade
 
 UNCLEAR = Grade(
@@ -21,6 +21,45 @@ NEGATIVE = re.compile(r"\b(?:not|no|never|neither|nor|cannot)\b|n't\b")
 QUANTITY = re.compile(
     r"\b(\d+)\s*(?:(?:fewer|more|less|extra|additional)\s+)?(seconds?|secs?|s|metres?|meters?|m)\b"
 )
+
+
+def grade_gap(facts, text):
+    """Parse one unsigned measurement, including spoken numbers under 100."""
+    unit = facts["unit"]
+    expected = facts["gap"]
+    if facts.get("practice_conditions"):
+        values = [r[unit] for r in facts["routes"] if not r["stairs"]]
+        if len(values) != 2 or abs(values[0] - values[1]) != expected:
+            return UNCLEAR
+    match = re.fullmatch(
+        r"(\d+|[a-z]+(?:[- ][a-z]+)?)(?:\s+|(?<=\d))(seconds?|secs?|s|metres?|meters?|m)",
+        text,
+    )
+    if not match:
+        return Grade(None, "unresolved", "请只填一个差值和英文单位。这次不计入对错。")
+    amount, suffix = match.groups()
+    if amount.isdecimal():
+        value = amount.lstrip("0") or "0"
+    else:
+        parts = amount.replace("-", " ").split()
+        first = NUMBERS.get(parts[0])
+        last = NUMBERS.get(parts[-1])
+        if first is None or (
+            len(parts) == 2 and (first < 20 or last not in range(1, 10))
+        ):
+            return Grade(
+                None, "unresolved", "我没能核对这个英文数字。可以改用数字和单位。"
+            )
+        value = str(first + (last if len(parts) == 2 else 0))
+    if (unit == "seconds") != suffix.startswith("s"):
+        return Grade(
+            False,
+            "wrong_unit",
+            "数字后面的单位和比较对象不一致。" + TARGETS["units"].clue,
+        )
+    if value != str(expected):
+        return Grade(False, "wrong_gap", "单位正确。再用较大的数减去较小的数。")
+    return Grade(True, "quantity", "差值和单位都正确。")
 
 
 def _names(text, routes):

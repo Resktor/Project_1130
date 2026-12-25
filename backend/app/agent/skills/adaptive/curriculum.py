@@ -206,22 +206,9 @@ def _speaking(item, answer):
     if key == "destination":
         return grade_destination(answer)
     elif key == "units":
-        unit = facts["unit"]
-        match = re.fullmatch(
-            r"(\d+|ten|forty)\s*(seconds?|secs?|s|metres?|meters?|m)", text
-        )
-        if match:
-            if (unit == "seconds") != match[2].startswith("s"):
-                return Grade(
-                    False,
-                    "wrong_unit",
-                    "数字后面的单位和比较对象不一致。" + TARGETS[key].clue,
-                )
-            if {"ten": "10", "forty": "40"}.get(match[1], match[1]) == str(
-                facts["gap"]
-            ):
-                return Grade(True, "quantity", "差值和单位都正确。")
-            return Grade(False, "wrong_gap", "单位正确。再用较大的数减去较小的数。")
+        from .route_claims import grade_gap
+
+        return grade_gap(facts, text)
     elif key == "comparison":
         from .route_claims import grade_route
 
