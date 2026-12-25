@@ -26,6 +26,24 @@
 - 实际启动三个独立的本地后端进程，按顺序复用同一临时库。问路课两题混用时间和距离单位。进程重启后恢复 9/20 和第 10 项第一次错答。第一节课完成 20 项教材任务，另安排 2 项加练。下次启动预排 1 项加练。跨课换题独立答对后，第三次开课保留 20 项必做且不再安排该加练。全程没有真机认领记录。
 - 本地试用与原版课堂的记忆表分开。书架按章节计算复习到期、换题复测与复发，支持排除判定、重算和按范围清理。学生及同一授权范围的教师使用教材记录专用接口，详见[学生记忆说明](student-memory.md)。
 
+### 评分与记忆复查
+
+在 `09fbea5` 重新运行了 427 项后端测试，均通过。再用临时学习账号、独立 SQLite 库和 Chrome 测试了下列反例。已有测试未覆盖这些组合，问题尚未修复。状态汇总见[仍未解决的问题](../REQUIREMENTS.md#仍未解决的问题)。
+
+| 场景 | 复现步骤和实际结果 | 复核位置 |
+|---|---|---|
+| 选点正确但说法相反 | 校园问路第 17 题，A 情境点 Glass Hall 并说 “Avoid Glass Hall.”，下一课 B 情境点 Market Ramp 并说 “Avoid Market Ramp.”。两次都得到「独立完成」，第二次后「临时改道」进入已掌握。文字和模拟语音均可复现。模拟识别每次完整返回原话，置信度为 0.98 | [必做题判分](../backend/app/agent/skills/adaptive/mandatory.py)、[路线语义判断](../backend/app/speaking_workshop.py) |
+| 同类口语评分问题 | 另在 A 情境用课堂接口分别作答。第 1 题问 “Where did you go last summer?”，第 5 题说 “Go straight away from Central Plaza.”，第 8 题选中坡道后说 “Market Ramp is nowhere near the middle path.”，第 19 题从 Student Center 经广场返回 Main Gate。四项均被写为独立正确。这些是专门构造的反例，不能用于估计总体误判率 | [询问目的地](../backend/app/agent/skills/adaptive/curriculum.py)、[方向和地标](../backend/app/speaking_workshop.py) |
+| 同一主题提前解除复练 | 第 7 题要求列出两条无台阶路线，两次回答 “Neither Market Ramp nor Glass Hall is step free.”。加练变成询问能否走楼梯。答对加练并完成其余教材题，下一课第 2 题再答对能否走楼梯，系统即将「无障碍需求」标为已掌握。记录中第 7 题仍只有错误证据 | [目标映射](../backend/app/agent/skills/adaptive/focus.py)、[口语加练](../backend/app/agent/skills/adaptive/materials.py)、[掌握判定](../backend/app/agent/skills/adaptive/planner.py) |
+| 听写证据不足 | 听说课 `lis-q3` 两次回答 `history`，随后在没有音频的加练中填 `math`。下一课原题仍填 `math`。两课网页记录到的播放事件均为零，系统已显示「听写学科名称」已掌握。现有判断能验证填词结果，无法由此确定听辨能力 | [词汇练习](../backend/app/agent/skills/adaptive/word_practice.py)、[材料播放](../frontend/src/modules/classroom/LessonMaterial.tsx)、[掌握判定](../backend/app/agent/skills/adaptive/planner.py) |
+| 受助范围过宽 | 在听说课 `voc-q2` 问「headphones 是什么意思？」后首次填对 `prepared`，被记为受助并追加 1 题。问路第 1 题插问 `seconds` 词义后也有相同结果。复核时还应保留真正讲解本题词形后的受助标记 | [插问分类](../backend/app/agent/skills/adaptive/clarification.py)、[受助标记](../backend/app/agent/skills/adaptive/skill.py) |
+
+**已验证的边界**　原有的 `prepare` 和 `gather` 串词问题已有[回归用例](../backend/tests/test_classroom_focus.py)。当前听说课定义了 17 个细分目标，其中包含旧版加练使用的词。这个数量不能代表全部词汇或所有课型的覆盖率。
+
+**主动提示待确认**　开启停顿提示后，在三组独立浏览器会话内各观察 22.5 秒。正常空闲收到一次邀请，编辑文字时没有邀请。自动收音收到静默结果后音轨已结束，页面等待重说或文字确认，也没有邀请。[计时条件](../frontend/src/modules/classroom/LessonRoom.tsx)检查整个自动收音模式是否开启。等待确认时是否再提供帮助，留待试课决定。
+
+**留待后续**　当前三章 43 项必做题中，42 项在模型模式下最多选择预设引导策略，另 1 项从限定的迎新情境中选择。该统计仅针对必做题，见[生成约束](../backend/app/agent/skills/adaptive/generator.py)。本轮不扩展生成策略，也不开展真机接入。按 [Android 启动配置](../tablet/src/main/python/tablet_agent.py)在本机加载服务，发现[服务入口](../backend/app/main.py)没有注册新书架的 14 个接口。另用本地测试客户端模拟 HTTPS 同源访问，书架返回 200，收音和真机操作均被[来源检查](../backend/app/speaking_api.py)拒绝并返回 403。没有连接物理设备、调用在线识别或变更设备权限。
+
 ### 逐项验收与复查
 
 本轮按[已确认需求](../REQUIREMENTS.md)检查现有三章。整书电子化暂缓。下表记录本地已复现的行为，未使用真实学生成绩。
