@@ -14,11 +14,16 @@ from .... import llm_service, speaking_api
 from ....classroom_auth import PREFIX, ClassroomRoute, Owner, confirm_password
 from ....privacy import clean
 from ....schemas import LlmOverride
+from ...course_protocol import (
+    ErasureResult,
+    EvidenceChange,
+    EvidenceExclusion,
+    EvidencePage,
+)
 from ...models import CompatibleProvider
 from ...protocol import (
     CourseOptions,
     Event,
-    EvidenceExclusion,
     Id,
     Settings,
     Strict,
@@ -489,7 +494,7 @@ async def interact(sid: Id, body: RobotRequest, owner: Owner, request: Request):
     return {"status": status, "mode": "physical"}
 
 
-@router.get("/memory/{unit}")
+@router.get("/memory/{unit}", response_model=EvidencePage)
 def chapter_memory(
     unit: Id,
     owner: Owner,
@@ -501,7 +506,7 @@ def chapter_memory(
     return memory.records((owner, STUDENT, unit), before, limit)
 
 
-@router.post("/memory/{unit}/exclude")
+@router.post("/memory/{unit}/exclude", response_model=EvidenceChange)
 def exclude_grade(unit: Id, body: EvidenceExclusion, owner: Owner, request: Request):
     memory = request.app.state.runtime.skills["textbook"].memory
     return memory.exclude((owner, STUDENT, unit), body, "learner")
@@ -513,7 +518,7 @@ class Erase(Strict):
     password: SecretStr = Field(min_length=8, max_length=128)
 
 
-@router.post("/memory/{unit}/clear")
+@router.post("/memory/{unit}/clear", response_model=ErasureResult)
 def clear_records(unit: Id, body: Erase, owner: Owner, request: Request):
     confirm_password(request, owner, body.password)
     return records.clear(

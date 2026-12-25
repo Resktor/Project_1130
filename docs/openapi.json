@@ -271,6 +271,60 @@
         }
       }
     },
+    "/api/classroom/lessons/{sid}/microphone": {
+      "post": {
+        "tags": [
+          "Personalized classroom"
+        ],
+        "summary": "Microphone",
+        "operationId": "microphone_api_classroom_lessons__sid__microphone_post",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Sid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__agent__skills__adaptive__voice__Listen"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One consented PCM16LE 16 kHz mono turn, at most 35 seconds",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/classroom/lessons/{sid}/robot": {
       "post": {
         "tags": [
@@ -307,6 +361,179 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/classroom/memory/{unit}": {
+      "get": {
+        "tags": [
+          "Personalized classroom"
+        ],
+        "summary": "Chapter Memory",
+        "operationId": "chapter_memory_api_classroom_memory__unit__get",
+        "parameters": [
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Unit"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "default": 9223372036854775807,
+              "title": "Before"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 40,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidencePage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/classroom/memory/{unit}/exclude": {
+      "post": {
+        "tags": [
+          "Personalized classroom"
+        ],
+        "summary": "Exclude Grade",
+        "operationId": "exclude_grade_api_classroom_memory__unit__exclude_post",
+        "parameters": [
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Unit"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceExclusion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceChange"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/classroom/memory/{unit}/clear": {
+      "post": {
+        "tags": [
+          "Personalized classroom"
+        ],
+        "summary": "Clear Records",
+        "operationId": "clear_records_api_classroom_memory__unit__clear_post",
+        "parameters": [
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Unit"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Erase"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErasureResult"
+                }
               }
             }
           },
@@ -2146,6 +2373,192 @@
         }
       }
     },
+    "/api/v1/students/{student}/courses/{unit}/evidence": {
+      "get": {
+        "tags": [
+          "Agent"
+        ],
+        "summary": "Course History",
+        "operationId": "course_history_api_v1_students__student__courses__unit__evidence_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "student",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Student"
+            }
+          },
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Unit"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "default": 9223372036854775807,
+              "title": "Before"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 40,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidencePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token"
+          },
+          "403": {
+            "description": "Insufficient permission or consent"
+          },
+          "404": {
+            "description": "Resource outside this scope or unknown"
+          },
+          "409": {
+            "description": "Session state conflict"
+          },
+          "429": {
+            "description": "Session queue full"
+          },
+          "501": {
+            "description": "Unsupported or unconfigured capability"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/students/{student}/courses/{unit}/evidence/invalidate": {
+      "post": {
+        "tags": [
+          "Agent"
+        ],
+        "summary": "Exclude Course Grade",
+        "operationId": "exclude_course_grade_api_v1_students__student__courses__unit__evidence_invalidate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "student",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Student"
+            }
+          },
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Unit"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceExclusion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token"
+          },
+          "403": {
+            "description": "Insufficient permission or consent"
+          },
+          "404": {
+            "description": "Resource outside this scope or unknown"
+          },
+          "409": {
+            "description": "Session state conflict"
+          },
+          "429": {
+            "description": "Session queue full"
+          },
+          "501": {
+            "description": "Unsupported or unconfigured capability"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/students/{student}/preferences": {
       "get": {
         "tags": [
@@ -3817,7 +4230,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Listen"
+                "$ref": "#/components/schemas/app__speaking_api__Listen"
               }
             }
           }
@@ -4689,6 +5102,139 @@
   },
   "components": {
     "schemas": {
+      "AssessmentRecord": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "required_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Id"
+          },
+          "sid": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+            "title": "Sid"
+          },
+          "instance": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+            "title": "Instance"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "independent",
+              "revised",
+              "assisted",
+              "failed"
+            ],
+            "title": "Outcome"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "issue": {
+            "type": "string",
+            "title": "Issue"
+          },
+          "revision": {
+            "type": "string",
+            "title": "Revision",
+            "description": "Pinned textbook revision, not the learner revision"
+          },
+          "created": {
+            "type": "integer",
+            "title": "Created"
+          },
+          "excluded_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluded At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "grading",
+                  "recognition",
+                  "device",
+                  "accidental"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "learner",
+                  "teacher"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "seq",
+          "number",
+          "required_id",
+          "sid",
+          "instance",
+          "outcome",
+          "label",
+          "target",
+          "issue",
+          "revision",
+          "created",
+          "excluded_at",
+          "reason",
+          "actor"
+        ],
+        "title": "AssessmentRecord"
+      },
       "Connection": {
         "properties": {
           "apiBaseUrl": {
@@ -4729,6 +5275,13 @@
             "type": "string",
             "pattern": "^[a-zA-Z0-9_-]{1,100}$",
             "title": "Unit"
+          },
+          "minutes": {
+            "type": "integer",
+            "maximum": 90.0,
+            "minimum": 5.0,
+            "title": "Minutes",
+            "default": 45
           },
           "proactive": {
             "type": "boolean",
@@ -5054,6 +5607,58 @@
         ],
         "title": "Draft"
       },
+      "Erase": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "learning",
+              "chapter"
+            ],
+            "title": "Scope"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "scope",
+          "password"
+        ],
+        "title": "Erase"
+      },
+      "ErasureResult": {
+        "properties": {
+          "cleared": {
+            "type": "boolean",
+            "title": "Cleared"
+          },
+          "works_removed": {
+            "type": "boolean",
+            "title": "Works Removed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cleared",
+          "works_removed"
+        ],
+        "title": "ErasureResult"
+      },
       "Event": {
         "properties": {
           "event_id": {
@@ -5236,6 +5841,114 @@
           "eventType"
         ],
         "title": "EventIngestRequest"
+      },
+      "EvidenceChange": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "learning": {
+            "$ref": "#/components/schemas/LearningSummary"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "learning",
+          "target"
+        ],
+        "title": "EvidenceChange"
+      },
+      "EvidenceExclusion": {
+        "properties": {
+          "sid": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+            "title": "Sid"
+          },
+          "instance": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+            "title": "Instance"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision",
+            "description": "Expected learner revision from the current evidence page"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "grading",
+              "recognition",
+              "device",
+              "accidental"
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sid",
+          "instance",
+          "revision",
+          "reason"
+        ],
+        "title": "EvidenceExclusion"
+      },
+      "EvidencePage": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "learning": {
+            "$ref": "#/components/schemas/LearningSummary"
+          },
+          "review": {
+            "$ref": "#/components/schemas/TransferReview"
+          },
+          "invitations": {
+            "$ref": "#/components/schemas/Invitations"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/AssessmentRecord"
+            },
+            "type": "array",
+            "title": "Records"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "learning",
+          "review",
+          "invitations",
+          "records",
+          "next"
+        ],
+        "title": "EvidencePage"
       },
       "Execution": {
         "properties": {
@@ -5622,6 +6335,25 @@
         ],
         "title": "Input"
       },
+      "Invitations": {
+        "properties": {
+          "offered": {
+            "type": "integer",
+            "title": "Offered"
+          },
+          "dismissed": {
+            "type": "integer",
+            "title": "Dismissed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "offered",
+          "dismissed"
+        ],
+        "title": "Invitations"
+      },
       "Invocation": {
         "properties": {
           "session_id": {
@@ -5807,25 +6539,56 @@
         ],
         "title": "LearningEvent"
       },
-      "Listen": {
+      "LearningSummary": {
         "properties": {
-          "studentId": {
-            "type": "string",
-            "title": "Studentid"
-          },
-          "version": {
+          "attempts": {
             "type": "integer",
-            "minimum": 0.0,
-            "title": "Version"
+            "title": "Attempts"
+          },
+          "independent": {
+            "type": "integer",
+            "title": "Independent"
+          },
+          "due": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Due"
+          },
+          "upcoming": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewDate"
+            },
+            "type": "array",
+            "title": "Upcoming"
+          },
+          "priorities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Priorities"
+          },
+          "mastered": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mastered"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "studentId",
-          "version"
+          "attempts",
+          "independent",
+          "due",
+          "upcoming",
+          "priorities",
+          "mastered"
         ],
-        "title": "Listen"
+        "title": "LearningSummary"
       },
       "LlmOverride": {
         "properties": {
@@ -6947,6 +7710,25 @@
         ],
         "title": "Record"
       },
+      "ReviewDate": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "at": {
+            "type": "integer",
+            "title": "At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "at"
+        ],
+        "title": "ReviewDate"
+      },
       "RobotActionDirective": {
         "properties": {
           "deviceCue": {
@@ -8037,6 +8819,41 @@
         ],
         "title": "TeacherSpeech"
       },
+      "TransferReview": {
+        "properties": {
+          "targets": {
+            "type": "integer",
+            "title": "Targets"
+          },
+          "reviewed": {
+            "type": "integer",
+            "title": "Reviewed"
+          },
+          "independent": {
+            "type": "integer",
+            "title": "Independent"
+          },
+          "relapses": {
+            "type": "integer",
+            "title": "Relapses"
+          },
+          "help_requests": {
+            "type": "integer",
+            "title": "Help Requests"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "targets",
+          "reviewed",
+          "independent",
+          "relapses",
+          "help_requests"
+        ],
+        "title": "TransferReview",
+        "description": "First graded change of task after difficulty, by concept within 90 days."
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -8226,6 +9043,74 @@
           "action"
         ],
         "title": "Turn"
+      },
+      "app__agent__skills__adaptive__voice__Listen": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Version"
+          },
+          "task": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+            "title": "Task"
+          },
+          "event_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Event Id"
+          },
+          "consent": {
+            "type": "boolean",
+            "title": "Consent"
+          },
+          "pointing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "T",
+                  "R",
+                  "H"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pointing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "task",
+          "event_id",
+          "consent"
+        ],
+        "title": "Listen"
+      },
+      "app__speaking_api__Listen": {
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "title": "Studentid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "studentId",
+          "version"
+        ],
+        "title": "Listen"
       },
       "app__writing_dialogue__Turn": {
         "properties": {

@@ -15,9 +15,10 @@ from pydantic import Field, SecretStr
 
 from ..privacy import clean
 from .adapters import preview
+from .course_protocol import EvidenceChange, EvidenceExclusion, EvidencePage
 from .personalization.repository import Preferences, Scope
 from .proactive import sandbox
-from .protocol import Action, Event, EvidenceExclusion, Id, Settings, Strict, uid
+from .protocol import Action, Event, Id, Settings, Strict, uid
 
 
 class SessionView(Strict):
@@ -360,7 +361,7 @@ async def invalidate_evidence(
     return {"concept": concept, "invalidated": True}
 
 
-@router.get("/students/{student}/courses/{unit}/evidence")
+@router.get("/students/{student}/courses/{unit}/evidence", response_model=EvidencePage)
 async def course_history(
     student: Id,
     unit: Id,
@@ -374,7 +375,10 @@ async def course_history(
     )
 
 
-@router.post("/students/{student}/courses/{unit}/evidence/invalidate")
+@router.post(
+    "/students/{student}/courses/{unit}/evidence/invalidate",
+    response_model=EvidenceChange,
+)
 async def exclude_course_grade(student: Id, unit: Id, body: EvidenceExclusion, a: A):
     a.teacher()
     return a.r.memory.for_skill("textbook").exclude(
