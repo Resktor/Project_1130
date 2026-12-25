@@ -158,6 +158,13 @@ class Adapter(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             (await api.capabilities("one", a))["capabilities"], ["get_state"]
         )
+        for receipt in ({"status": "completed"}, {"connected": "false"}):
+            with self.subTest(receipt=receipt):
+                a.r.device.return_value = MockRobotAdapter({"get_state": receipt})
+                with self.assertRaises(HTTPException) as unavailable:
+                    await api.device("one", a)
+                self.assertEqual(unavailable.exception.status_code, 503)
+        a.r.device.return_value = Minimal()
         request = SimpleNamespace(url=SimpleNamespace(path="/devices/one/disconnect"))
         with self.assertRaises(HTTPException) as error:
             await api.connection("one", a, request)
