@@ -2,13 +2,49 @@
 
 import json
 import os
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
+from app.agent import create_runtime
 from app.agent.store import transaction
 from tests.test_classroom_catalog import LISTEN, ClassroomCase
 
 
 class Generation(ClassroomCase):
+    def test_injected_provider_respects_consent_and_schema(self):
+        self.service.close()
+        model = Mock()
+        model.name = "test-provider"
+        model.max_output_tokens = 380
+        model.get_usage.return_value = {"total_tokens": 22}
+        model.structured_output = AsyncMock(return_value={"strategy": "contrast"})
+        factory = Mock(return_value=model)
+        self.enterContext(
+            patch(
+                "app.main.create_runtime", lambda: create_runtime(model_factory=factory)
+            )
+        )
+        self.connect()
+        self.start()
+        factory.assert_not_called()
+        self.turn("stop")
+        self.start(LISTEN, model={"use_model": True})
+        self.assertEqual(self.lesson["exercise"]["origin"], "model")
+        model.structured_output.assert_awaited_once()
+        self.correct()
+        self.turn("next")
+        self.assertEqual(self.lesson["exercise"]["origin"], "textbook")
+        model.structured_output.assert_awaited_once()
+        self.correct()
+        model.structured_output.return_value = {
+            "strategy": "contrast",
+            "answer": "选第三项",
+        }
+        self.turn("next", use_model=True)
+        self.assertEqual(model.structured_output.await_count, 2)
+        self.assertTrue(self.lesson["exercise"]["notice"])
+        self.assertNotIn("第三项", str(self.lesson))
+        self.provider.assert_not_called()
+
     def test_cost_or_unknown_tariff_blocks_before_call(self):
         for tariff in ("100", "0", "invalid", "NaN"):
             with (

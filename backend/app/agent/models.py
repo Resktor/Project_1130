@@ -178,7 +178,8 @@ class Planner:
         self.rounds += 1
         start = time.monotonic()
         try:
-            return await self.model.structured_output(messages, schema)
+            response = await self.model.structured_output(messages, schema)
+            return schema.model_validate(response)
         finally:
             self.ctx.log(
                 "model.called",

@@ -125,6 +125,14 @@ class ClassroomModel(CompatibleProvider):
         return dict(self.usage) or {"reported": False}
 
 
+def lesson_provider(runtime, body):
+    # A host-injected provider never receives browser credentials. Preserve
+    # explicit per-turn opt-out even if the lesson originally used a model.
+    if body.use_model and body.connection is None and runtime.classroom.model_factory:
+        return runtime.classroom.model_factory
+    return lambda: ClassroomModel(body)
+
+
 def lookup(runtime, sid, owner):
     try:
         state = runtime.get_state(sid, owner)
@@ -263,7 +271,7 @@ async def start(body: Start, owner: Owner, request: Request):
         motion="preview",
     )
     sid = runtime.create_session(owner, config)["id"]
-    job = runtime.start(sid, owner, model_factory=lambda: ClassroomModel(body))
+    job = runtime.start(sid, owner, model_factory=lesson_provider(runtime, body))
     try:
         return await finish(runtime, sid, owner, job)
     except HTTPException:
@@ -344,7 +352,7 @@ async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
             pointing=body.pointing,
         )
         result = runtime.submit_event(
-            sid, owner, event, model_factory=lambda: ClassroomModel(body)
+            sid, owner, event, model_factory=lesson_provider(runtime, body)
         )
     return await finish(runtime, sid, owner, result)
 

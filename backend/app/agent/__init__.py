@@ -16,5 +16,5 @@ def create_runtime(
         store=store,
         device_factory=device_factory,
     )
-    runtime.classroom = Classroom(runtime.engine)
+    runtime.classroom = Classroom(runtime.engine, model_factory=model_factory)
     return runtime

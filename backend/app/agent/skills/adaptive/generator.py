@@ -42,6 +42,8 @@ def constrained(item):
         or item.audio is not None
         or bool(item.facts.get("routes"))
         or item.facts.get("kind") in {"quiz", "writing"}
+        or (item.facts.get("kind") == "exchange" and item.facts.get("card") != "meet")
+        or item.target in {"units", "comparison", "detour", "access", "via"}
         or item.facts.get("gap_fill")
     )
 
