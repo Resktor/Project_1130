@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 
 
-def run(*, extension=False, races=False, voice=False):
+def run(*, extension=False, races=False, voice=False, transfer=False):
     if not (ROOT / "frontend/dist/index.html").is_file():
         raise RuntimeError("Build the frontend first.")
     with tempfile.TemporaryDirectory() as folder:
@@ -95,6 +95,8 @@ def run(*, extension=False, races=False, voice=False):
             driver = "classroomCatalog"
             if extension:
                 driver = "classroomExtension"
+            elif transfer:
+                driver = "classroomTransfer"
             elif races:
                 driver = "classroomRaces"
             elif voice:
@@ -132,5 +134,10 @@ if __name__ == "__main__":
         "--voice",
         action="store_true",
         help="Check consent and rolling preparation against a local WAV fixture.",
+    )
+    scenario.add_argument(
+        "--transfer",
+        action="store_true",
+        help="Check word-level review across lessons and new route conditions.",
     )
     run(**vars(parser.parse_args()))
