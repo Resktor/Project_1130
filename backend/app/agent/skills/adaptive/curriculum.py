@@ -172,10 +172,20 @@ def grade_destination(answer):
             "wrong_person",
             "现在是你接待新生，请问对方想去哪里，用 you 或 your 指向对方。",
         )
+    if re.search(
+        r"\b(?:where|(?:which|what) (?:building|place|room|hall|location)) "
+        r"did you (?:go|travel|head|visit|reach|get to|end up)\b",
+        text,
+    ):
+        return Grade(
+            False,
+            "past_destination",
+            "你问的是以前去过的地方。新生正在问路，请问对方现在想去哪儿。",
+        )
     # Check the addressee, question focus and travel intent together. Looking
     # for an object, or asking where someone came from, is not a destination.
     request = re.search(
-        r"\b(?:where (?:are |do |would |will |can |could |did |might )?you "
+        r"\b(?:where (?:are |do |would |will |can |could |might )?you "
         r"(?:(?:are|would|want|trying|need|like|hoping|plan|planning|going|wish|to|have|heading|please|now|on|your|way|me) ){0,6}"
         r"(?:go|going|head|headed|heading|visit|reach|bound|get to|travel|end up|take you|show you|direct you|way to)"
         r"|where (?:can|should|may|could|shall) i (?:take|lead|bring|direct|guide) you"
@@ -186,7 +196,7 @@ def grade_destination(answer):
         text,
     )
     if request and not re.search(
-        r"\b(?:from|not|never|don't|didn't|came|yesterday|last night|last week)\b"
+        r"\b(?:from|not|never|don't|didn't|came|yesterday|last|ago|did|was|were)\b"
         r"|\b(?:going|go) to (?:eat|study|sleep|buy|do|meet)\b"
         r"|\b(?:for (?:breakfast|lunch|dinner)|on vacation|usually|every day)\b",
         text,
@@ -200,7 +210,6 @@ def grade_destination(answer):
 
 
 def _speaking(item, answer):
-    text = norm(answer)
     key = item.target
     facts = item.facts
     if key == "destination":
@@ -213,23 +222,9 @@ def _speaking(item, answer):
         from .route_claims import grade_route
 
         return grade_route(facts, answer)
-    elif key == "via":
-        if (
-            contains(text, facts["name"])
-            and contains(text, facts["side"])
-            and re.search(r"\b(?:via|through|along)\b", text)
-            and not re.search(r"\b(?:not|left|never)\b", text)
-            and not contains(text, facts["wrong"])
-        ):
-            return Grade(True, "direction", "方向和路线名称相符。")
-    elif (
-        key == "detour"
-        and contains(text, facts["name"])
-        and not contains(text, facts["other"])
-        and not re.search(r"\b(?:not|closed|avoid|never)\b", text)
-    ):
-        return Grade(True, "detour", "选对了仍然开放的无台阶路线。")
-    return Grade(False, key, TARGETS[key].clue + " 再试一次。")
+    from .directions import grade_direction
+
+    return grade_direction(item, answer)
 
 
 def assess(item, level, answer, pointing=None):

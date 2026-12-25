@@ -227,12 +227,38 @@ def _accessibility(facts, text):
     return Grade(True, "verified", "路线的通行条件与地图相符。")
 
 
+def _recap(facts, text):
+    """Check the three parts of the student's request, including their priority."""
+    if not re.search(r"\bstudent cent(?:er|re)\b", text):
+        return UNCLEAR
+    if re.search(r"\bfrom (?:the )?student cent(?:er|re)\b", text):
+        return Grade(False, "direction", "学生中心是目的地。请再说一遍要去哪里。")
+    stairs = _stairs(text)
+    speed = re.search(
+        r"\b(?:fast(?:er|est)?|quick(?:er|est)?|sooner|less time|save time|hurry|late)\b",
+        text,
+    )
+    distance = re.search(
+        r"\b(?:short(?:er|est)?|less walking|walk less|less distance|closer)\b", text
+    )
+    if stairs is None or bool(speed) == bool(distance):
+        return UNCLEAR
+    metric = facts.get("metric", "seconds" if facts["scenario"] == "B" else "meters")
+    if stairs or (metric == "seconds") != bool(speed):
+        return Grade(
+            False, "preference", "请再核对新生是否方便走台阶，以及更看重用时还是距离。"
+        )
+    return Grade(True, "recap", "目的地、无台阶需求和选路偏好都说对了。")
+
+
 def grade_route(facts, answer):
     text = numeric(" ".join(answer.casefold().replace("’", "'").split())).replace(
         "-", " "
     )
     if UNCERTAIN.search(text):
         return UNCLEAR
+    if facts.get("card") == "recap":
+        return _recap(facts, text)
     if facts.get("card") in ("stairs", "options"):
         return _accessibility(facts, text)
     return _comparison(facts, text)

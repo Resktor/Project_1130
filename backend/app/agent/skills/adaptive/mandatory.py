@@ -5,6 +5,7 @@ import secrets
 from .... import speaking_workshop
 from . import word_coach
 from .curriculum import TARGETS, Exercise, Grade, grade_destination, norm
+from .directions import DIRECTIONS, grade_direction
 from .materials import INTERESTS
 from .questions import CHECKS, grade_request
 from .route_claims import grade_route
@@ -112,7 +113,7 @@ def exchange(book, card, scenario, options):
     }
     if key not in ("meet", "access", "priority", "recap"):
         facts["routes"] = route_rows(book)
-    if key == "choice":
+    if key in ("choice", "recap", "brief", "echo", "repair"):
         facts["metric"] = book["scenarios"][scenario]["preference"]
     if card["point"]:
         facts["map"] = {"nodes": book["nodes"], "routes": book["routes"]}
@@ -158,12 +159,14 @@ def grade_task(item, answer, pointing):
     }
     if item.pointing and pointing != facts["point"]:
         return Grade(False, "point", "先核对路线名称和通行条件，再选对应的路线。")
-    if key in ("time", "distance", "impact", "stairs", "options", "choice"):
+    if key in ("time", "distance", "impact", "stairs", "options", "choice", "recap"):
         return grade_route(facts, answer)
     if key == "meet":
         return grade_destination(answer)
     if key in CHECKS:
         return grade_request(key, answer)
+    if key in DIRECTIONS:
+        return grade_direction(item, answer)
     if speaking_workshop.matches(state, key, answer):
         return Grade(True, "verified", speaking_workshop.praise(state, key))
     if key == "verify":
