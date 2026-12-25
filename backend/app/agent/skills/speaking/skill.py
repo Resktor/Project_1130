@@ -12,6 +12,7 @@ from .... import speaking_focus, speaking_review, speaking_workshop
 from ...protocol import AgentDecision
 from ...skill import Skill
 from .memory import SpeakingMemory
+from .practice import SpeakingPractice
 
 
 class SpeakingPlan(AgentDecision):
@@ -30,6 +31,7 @@ class Speaking(Skill):
     completion_conditions = "完成末轮回执"
     material = staticmethod(api.materials)
     memory = SpeakingMemory()
+    practice = SpeakingPractice()
 
     def suppress_hint(self, ctx):
         workshop = ctx.snapshot["lesson"].get("workshop", {})

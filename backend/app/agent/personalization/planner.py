@@ -35,12 +35,12 @@ def next_due(timestamp: int, days: int, zone: ZoneInfo | None = None) -> int:
 class TeachingPlanner:
     @staticmethod
     def plan(performance: Performance, difficulty: str, *, priority=False) -> Plan:
-        if priority:
-            return Plan("starter", "repeated_error")
         if difficulty == "easy":
             return Plan("starter", "teacher_easy")
         if difficulty == "hard":
             return Plan("recall", "teacher_hard")
+        if priority:
+            return Plan("starter", "repeated_error")
         if performance.band == "needs_support":
             return Plan("starter", "independent_errors")
         if performance.band == "independent":

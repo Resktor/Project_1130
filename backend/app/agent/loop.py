@@ -5,6 +5,7 @@ import time
 from fastapi import HTTPException
 
 from .context import Context
+from .proactive import ProactivePolicy
 
 
 async def run_turn(ctx: Context, action, role):
@@ -44,6 +45,12 @@ async def run_turn(ctx: Context, action, role):
         return {"reason": "duration"}
     if event.type != "ready":
         ctx.manager.memory.restore(ctx)
+    if event.type == "camera" and not ctx.config["visual_consent"]:
+        raise PermissionError("consent")
+    if ctx.practice and ctx.practice.intercept(ctx):
+        return {"observed": event.type}
+    if event.type in ("activity", "offer_response", "review_answer"):
+        raise HTTPException(409, "practice required")
     if event.type == "teacher":
         snap["goal"] = event.text[:160]
         state["config"]["goal"] = snap["goal"]
@@ -63,22 +70,11 @@ async def run_turn(ctx: Context, action, role):
             {"type": event.type},
         )
         return {"observed": event.type}
-    if event.type == "camera" and not ctx.config["visual_consent"]:
-        raise PermissionError("consent")
     ctx.skill.input_schema.model_validate(event.model_dump())
     if event.type == "asr_failure":
         snap["misses"] = snap.get("misses", 0) + 1
     if event.type in ("silence", "camera", "asr_failure"):
-        if (
-            snap["speaking"]
-            or ctx.skill.suppress_hint(ctx)
-            or snap.get("offered")
-            or now < snap.get("cool_until", 0)
-            or event.type == "camera"
-            and event.text != "hand"
-            or event.type == "asr_failure"
-            and snap["misses"] < 2
-        ):
+        if not ProactivePolicy.legacy_hint(ctx, now):
             return {"suppressed": True}
         snap.update(offered=True, cool_until=now + ctx.config["cooldown"])
         tool = "lesson.provide_hint"

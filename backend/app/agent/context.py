@@ -28,10 +28,15 @@ class Context:
     followup: Any = None
     calls: int = 0
     local: dict = field(default_factory=dict)
+    committed_events: list[tuple[str, dict]] = field(default_factory=list)
 
     @property
     def config(self):
         return self.state["config"]
+
+    @property
+    def practice(self):
+        return self.skill.practice if self.config["mode"] == "practice" else None
 
     @property
     def snapshot(self):

@@ -15,6 +15,7 @@ from pydantic import Field, SecretStr
 
 from ..privacy import clean
 from .personalization.repository import Preferences, Scope
+from .proactive import sandbox
 from .protocol import Action, Event, Id, Settings, Strict, uid
 from .store import transaction
 
@@ -125,7 +126,12 @@ router = APIRouter(
 
 @router.get("/health")
 async def health() -> dict:
-    return {"ok": True, "device": "simulated", "provider": "DeepSeek"}
+    return {
+        "ok": True,
+        "device": "simulated",
+        "provider": "DeepSeek",
+        "practice": sandbox(),
+    }
 
 
 @router.get("/debug", include_in_schema=False)
@@ -337,7 +343,9 @@ async def invalidate_evidence(
 ) -> dict:
     a.teacher()
     try:
-        concept = _learning(a).invalidate(Scope(a.owner, student, source), seq)
+        scope = Scope(a.owner, student, source)
+        concept = _learning(a).invalidate(scope, seq)
+        a.r.refresh_practice(scope)
     except LookupError:
         raise HTTPException(404, "evidence") from None
     return {"concept": concept, "invalidated": True}
@@ -358,7 +366,10 @@ async def update_preferences(
     student: Id, body: PreferenceUpdate, a: A, source: Source = "real"
 ) -> dict:
     a.student(student)
-    return _learning(a).update_preferences(Scope(a.owner, student, source), body)
+    scope = Scope(a.owner, student, source)
+    value = _learning(a).update_preferences(scope, body)
+    a.r.refresh_practice(scope)
+    return value
 
 
 @router.get("/students/{student}/memory")

@@ -6,6 +6,8 @@ from fastapi import HTTPException
 
 from .context import ContextManager
 from .memory import MemoryManager
+from .practice import PracticeSessions
+from .proactive import ProactivePolicy
 from .protocol import Event, Settings, uid
 from .store import Store, dump, transaction
 
@@ -46,6 +48,7 @@ class AgentRuntime:
         self.store = store or Store()
         self.memory = MemoryManager(self.store, skills)
         self.context = ContextManager(self.memory)
+        self.practice = PracticeSessions(self.skills, self.store, self.trace)
         self.bus = EventBus()
         self.active = {}
         self.timers = {}
@@ -61,6 +64,12 @@ class AgentRuntime:
     def initialize(self):
         self.store.initialize()
         self.memory.initialize()
+        self.practice.recover()
+
+    def refresh_practice(self, scope):
+        if scope.source == "simulated":
+            for session in self.practice.refresh(scope.owner, scope.student):
+                self.schedule(session)
 
     def trace(
         self,
@@ -96,6 +105,7 @@ class AgentRuntime:
     def create_session(self, owner, settings: Settings):
         if settings.skill not in self.skills:
             raise HTTPException(422, "unsupported skill")
+        self.practice.validate(settings)
         if settings.use_legacy_profile:
             from .profile import linked
 
@@ -136,7 +146,6 @@ class AgentRuntime:
         state = self.get_state(sid, owner)
         if state["status"] not in allowed:
             raise HTTPException(409, "invalid transition")
-        self.unschedule(sid)
         snap = state["snapshot"]
         if snap and status == "paused":
             snap["remaining"] = max(0, snap["deadline"] - time.time())
@@ -148,6 +157,7 @@ class AgentRuntime:
                 speaking=False,
             )
         with transaction() as c:
+            self.practice.transition(c, state, status)
             c.execute(
                 "UPDATE agent_session SET status=?,snapshot=?,version=version+1 WHERE id=?",
                 (status, "{}" if reset else dump(state["snapshot"]), sid),
@@ -157,6 +167,7 @@ class AgentRuntime:
                 (sid,),
             )
             self.trace(sid, "agent.state.changed", {"status": status}, conn=c)
+        self.unschedule(sid)
         for target, task in list(self.active.values()):
             if target == sid:
                 task.cancel()
@@ -216,9 +227,11 @@ class AgentRuntime:
 
         delay = snap.get("deadline", time.time() + 60) - time.time()
         self.timers[sid] = [loop.call_later(max(0, delay), fire, "timer")]
-        if not snap.get("speaking") and not snap.get("offered"):
+        now = time.time()
+        check_at = ProactivePolicy.wake_at(state, now)
+        if check_at is not None and check_at < snap["deadline"]:
             self.timers[sid].append(
-                loop.call_later(state["config"]["cooldown"], fire, "silence")
+                loop.call_later(max(0.05, check_at - now), fire, "silence")
             )
 
     def submit_event(self, sid, owner, event, action=None, role="student"):
@@ -241,7 +254,17 @@ class AgentRuntime:
                 "INSERT INTO agent_job VALUES(?,?,?,'pending',NULL)",
                 (jid, sid, event.event_id),
             )
-        if event.type in ("speech_start", "voice", "text", "point"):
+        if event.type in (
+            "speech_start",
+            "voice",
+            "text",
+            "point",
+            "activity",
+            "offer_response",
+            "review_answer",
+            "focus_answer",
+            "help",
+        ):
             for target, task in self.active.values():
                 if target == sid and task.get_name() == "silence":
                     task.cancel()
@@ -284,6 +307,8 @@ class AgentRuntime:
                 ).rowcount:
                     return
                 updated_keys = self.memory.commit(c, ctx)
+                if ctx.practice and not action:
+                    ctx.practice.commit(c, ctx, time.time())
                 if not c.execute(
                     """UPDATE agent_session SET version=version+1,snapshot=?,status=?,config=?
                     WHERE id=? AND version=? AND status='running'""",
@@ -297,6 +322,7 @@ class AgentRuntime:
                 ).rowcount:
                     raise RuntimeError("version")
                 for kind, data in [
+                    *ctx.committed_events,
                     (
                         "lesson.progress.updated",
                         result if not action else {"tool": action.tool},
@@ -352,6 +378,8 @@ class AgentRuntime:
         self.closing = True
         for sid in list(self.timers):
             self.unschedule(sid)
+        for sid, owner in self.practice.running():
+            self.pause(sid, owner)
         with transaction() as c:
             c.execute("UPDATE agent_session SET status='paused' WHERE status='running'")
             c.execute(

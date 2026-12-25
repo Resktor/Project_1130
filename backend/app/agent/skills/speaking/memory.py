@@ -23,9 +23,11 @@ class SpeakingMemory:
 
     def commit(self, c, ctx):
         speaking_focus.persist(c, ctx.state["owner"], ctx.snapshot["lesson"])
-        evidence.capture(
+        seq = evidence.capture(
             c, ctx.state, ctx.event, ctx.local["answer_count"], int(time.time())
         )
+        if seq:
+            ctx.committed_events.append(("learning.updated", {"seq": seq}))
 
     def forget(self, c, owner, student):
         total = learning.forget(c, owner, student)
@@ -35,9 +37,10 @@ class SpeakingMemory:
         ).rowcount
         # Paused and stopped sessions must not reintroduce a forgotten card.
         c.execute(
-            """UPDATE agent_session SET snapshot=json_remove(snapshot,'$.lesson.workshop.focus'),
+            """UPDATE agent_session SET snapshot=json_remove(snapshot,'$.lesson.workshop.focus','$.coach'),
             version=version+1 WHERE owner=? AND student=? AND json_extract(config,'$.skill')='speaking'
-            AND json_type(snapshot,'$.lesson.workshop.focus') IS NOT NULL""",
+            AND (json_type(snapshot,'$.lesson.workshop.focus') IS NOT NULL
+            OR json_type(snapshot,'$.coach') IS NOT NULL)""",
             (owner, student),
         )
         return total

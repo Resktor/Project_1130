@@ -30,6 +30,15 @@ class SkillMemory(Protocol):
     def forget(self, c, owner: str, student: str) -> int: ...
 
 
+@runtime_checkable
+class Practice(Protocol):
+    """Optional local coaching. Writes use the same transaction as the lesson."""
+
+    def intercept(self, ctx: "Context") -> bool: ...
+    def commit(self, c, ctx: "Context", now: float) -> None: ...
+    def transition(self, c, state: dict, status: str, now: float) -> None: ...
+
+
 class Skill(ABC):
     skill_id: str
     description: str
@@ -40,6 +49,7 @@ class Skill(ABC):
     completion_conditions: str
     required_tools: tuple[str, ...] = ()
     memory: SkillMemory | None = None
+    practice: Practice | None = None
     followup: Callable | None = None
     input_schema: type[BaseModel] = Event
     state_schema: type[BaseModel] = LessonState
@@ -107,6 +117,8 @@ class SkillRegistry(Mapping[str, Skill]):
             raise TypeError(f"{key} requires a tuple of tool names")
         if skill.memory is not None and not isinstance(skill.memory, SkillMemory):
             raise TypeError(f"{key} requires a complete skill memory adapter")
+        if skill.practice is not None and not isinstance(skill.practice, Practice):
+            raise TypeError(f"{key} requires a complete practice adapter")
         if skill.followup is not None and not callable(skill.followup):
             raise TypeError(f"{key} requires a callable followup")
         self._skills[key] = skill

@@ -20,7 +20,7 @@ class Strict(BaseModel):
 class Settings(Strict):
     student: Id
     skill: Id = "speaking"
-    mode: Literal["full", "quick", "demo"] = "full"
+    mode: Literal["full", "quick", "demo", "practice"] = "full"
     scenario: Literal["A", "B"] | None = None
     goal: str = Field(default="", max_length=160)
     minutes: int = Field(default=20, ge=1, le=90)
@@ -38,6 +38,9 @@ class Event(Strict):
         "text",
         "voice",
         "focus_answer",
+        "activity",
+        "offer_response",
+        "review_answer",
         "speech_start",
         "speech_end",
         "click",
@@ -59,9 +62,41 @@ class Event(Strict):
     pointing: Literal["T", "R", "H"] | None = None
     confidence: float = Field(default=1, ge=0, le=1)
     version: int | None = Field(default=None, ge=0)
+    activity: (
+        Literal[
+            "editing_start",
+            "editing_end",
+            "hidden",
+            "foreground",
+            "playback_start",
+            "playback_end",
+            "quiet_on",
+            "quiet_off",
+        ]
+        | None
+    ) = None
+    offer_id: Id | None = None
+    response: Literal["shown", "accepted", "dismissed", "quiet"] | None = None
 
     @model_validator(mode="after")
     def validate_payload(self):
+        offer = self.type in ("offer_response", "review_answer")
+        if (
+            (self.activity is not None) != (self.type == "activity")
+            or (self.offer_id is not None) != offer
+            or (self.response is not None) != (self.type == "offer_response")
+        ):
+            raise ValueError("invalid coaching payload")
+        if offer or self.type == "activity":
+            if (
+                self.version is None
+                or self.pointing is not None
+                or self.confidence != 1
+                or bool(self.text) != (self.type == "review_answer")
+            ):
+                raise ValueError("version and matching coaching data required")
+            if len(self.text) > 100:
+                raise ValueError("review answer too long")
         if self.type == "focus_answer" and (not self.text or self.version is None):
             raise ValueError("practice choice and version required")
         if self.type in ("text", "voice", "teacher") and not self.text:
