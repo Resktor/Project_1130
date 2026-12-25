@@ -53,16 +53,29 @@ class ClassroomRoute(APIRoute):
                 origins.add(f"http://{host}:5173")  # Vite's same-origin API proxy
             if (
                 request.headers.get("x-classroom")
-                != ("speaking" if request.url.path.endswith("/robot") else "learning")
+                != (
+                    "speaking"
+                    if request.url.path.endswith(("/robot", "/microphone"))
+                    else "learning"
+                )
                 or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
                 or (origin is not None and origin not in origins)
                 or (request.url.scheme != "https" and host not in LOCAL)
             ):
-                raise HTTPException(403, "请从本机或 HTTPS 课堂页面访问")
+                raise HTTPException(
+                    403,
+                    "请从本机或 HTTPS 课堂页面访问",
+                    headers={"Cache-Control": "no-store"},
+                )
             try:
                 response = await handler(request)
             except RequestValidationError:
-                raise HTTPException(422, "请检查输入的内容") from None
+                raise HTTPException(
+                    422, "请检查输入的内容", headers={"Cache-Control": "no-store"}
+                ) from None
+            except HTTPException as exc:
+                exc.headers = {**(exc.headers or {}), "Cache-Control": "no-store"}
+                raise
             response.headers["Cache-Control"] = "no-store"
             return response
 

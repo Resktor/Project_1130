@@ -22,7 +22,7 @@ from ...protocol import (
     Strict,
     uid,
 )
-from . import catalog, coaching, records
+from . import catalog, coaching, records, voice
 from .curriculum import Exercise
 
 router = APIRouter(
@@ -212,6 +212,9 @@ def visible(state):
         },
     }
     view["exercise"]["can_read"] = can_read(snap)
+    view["exercise"]["can_listen"] = state["status"] == "running" and voice.available(
+        snap
+    )
     if state["status"] == "completed" and (
         essay := snap.get("portfolio", {}).get("revise")
     ):
@@ -325,6 +328,10 @@ def validate_answer(item, body):
 async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
     runtime = request.app.state.runtime
     state = lookup(runtime, sid, owner)
+    if body.action not in ("pause", "stop", "quiet_on") and voice.in_use(
+        runtime.store, sid
+    ):
+        raise HTTPException(409, "请先停止收音")
     if body.action in ("pause", "resume", "stop"):
         if state["version"] != body.version:
             raise HTTPException(409, "课堂已更新")
@@ -355,6 +362,15 @@ async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
             sid, owner, event, model_factory=lesson_provider(runtime, body)
         )
     return await finish(runtime, sid, owner, result)
+
+
+@router.post(
+    "/lessons/{sid}/microphone",
+    responses={200: {"content": {"application/octet-stream": {}}}},
+)
+def microphone(sid: Id, body: voice.Listen, owner: Owner, request: Request):
+    speaking_api.check_origin(request)
+    return voice.capture(request, lookup(request.app.state.runtime, sid, owner), body)
 
 
 class RobotRequest(Strict):
@@ -388,8 +404,9 @@ async def interact(sid: Id, body: RobotRequest, owner: Owner, request: Request):
         if not c.execute(
             """INSERT OR IGNORE INTO course_dispatch
                SELECT id, version, 'claimed' FROM agent_session
-               WHERE id=? AND version=? AND status='running'""",
-            (sid, body.version),
+               WHERE id=? AND version=? AND status='running'
+               AND NOT EXISTS(SELECT 1 FROM course_capture WHERE sid=? AND active=1)""",
+            (sid, body.version, sid),
         ).rowcount:
             raise HTTPException(409, "本轮已有真机操作，请勿重复发送")
     identifier = uid()

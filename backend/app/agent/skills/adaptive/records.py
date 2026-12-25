@@ -162,7 +162,12 @@ def clear(memory, scope, expected, *, include_work):
                 tasks.add(snap["task"])
                 tasks.update(r["instance"] for r in snap["rounds"])
             if include_work:
-                for table in ("agent_trace", "agent_job", "course_dispatch"):
+                for table in (
+                    "agent_trace",
+                    "agent_job",
+                    "course_dispatch",
+                    "course_capture",
+                ):
                     c.execute(f"DELETE FROM {table} WHERE sid=?", (sid,))
                 c.execute("DELETE FROM agent_session WHERE id=?", (sid,))
             elif snap:

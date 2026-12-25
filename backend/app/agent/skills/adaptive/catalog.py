@@ -7,7 +7,7 @@ import time
 from .... import kb_service
 from ...protocol import Id, Strict
 from ...store import Store, dump
-from . import history
+from . import history, voice
 from .curriculum import TARGETS
 from .planner import due, learn
 from .tracks import Courses
@@ -273,7 +273,7 @@ class TextbookMemory:
         self.notices = []
 
     def initialize(self, c):
-        c.executescript(SCHEMA + history.SCHEMA)
+        c.executescript(SCHEMA + history.SCHEMA + voice.SCHEMA)
         # A process crash cannot tell whether a claimed action reached the robot.
         # Keep the unique claim and never replay it on restore.
         c.execute(
@@ -284,7 +284,9 @@ class TextbookMemory:
         c.execute("""UPDATE agent_session SET status='stopped',version=version+1
                      WHERE json_extract(config,'$.skill')='textbook'
                      AND status='paused' AND snapshot='{}'""")
-        history.expire(c, int(time.time()) - 90 * 86400)
+        cutoff = int(time.time()) - 90 * 86400
+        history.expire(c, cutoff)
+        c.execute("DELETE FROM course_capture WHERE started<?", (cutoff,))
 
     def records(self, scope, before, limit):
         from .records import listing
