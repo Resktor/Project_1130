@@ -1,8 +1,6 @@
 """Built-in course composition. Core code depends on agent.skill only."""
 
 from ..skill import LessonState, Skill, SkillRegistry
-from .speaking import Speaking, SpeakingPlan
-from .writing import Writing
 
 __all__ = [
     "LessonState",
@@ -15,7 +13,23 @@ __all__ = [
 ]
 
 
+def __getattr__(name):
+    # Retain the original package imports without eagerly loading both courses.
+    if name in ("Speaking", "SpeakingPlan"):
+        from . import speaking
+
+        return getattr(speaking, name)
+    if name == "Writing":
+        from .writing import Writing
+
+        return Writing
+    raise AttributeError(name)
+
+
 def build_skills():
+    from .speaking import Speaking
+    from .writing import Writing
+
     skills = SkillRegistry()
     for skill in (Speaking(), Writing()):
         skills.register(skill)

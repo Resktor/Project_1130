@@ -1,6 +1,10 @@
 """Offline extension and isolation contracts for the reusable teaching runtime."""
 
 import asyncio
+import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -45,6 +49,44 @@ class Vocabulary(Skill):
 
 
 class Registration(unittest.TestCase):
+    def test_independent_skill_process_does_not_load_classroom_or_hardware(self):
+        # Use a clean interpreter. Other tests also exercise the combined classroom.
+        child = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                """
+import json, sys, unittest
+from tests.test_agent_modularity import Extension
+case = Extension("test_new_skill_and_tool_without_builtin_courses")
+result = unittest.TextTestRunner().run(case)
+if not result.wasSuccessful():
+    raise SystemExit(1)
+print(json.dumps([name for name in sys.modules if name.startswith("app.")]))
+""",
+            ],
+            cwd=Path(__file__).resolve().parents[1],
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=20,
+        )
+        modules = json.loads(child.stdout)
+        self.assertIn("app.agent.loop", modules)
+        self.assertIn("app.agent.adapters", modules)
+        forbidden = (
+            "app.speaking_",
+            "app.writing_",
+            "app.social",
+            "app.workshop",
+            "app.agent.skills.speaking",
+            "app.agent.skills.writing",
+            "app.usb_robot",
+            "app.wifi_robot",
+            "app.wukong_transport",
+        )
+        self.assertEqual([name for name in modules if name.startswith(forbidden)], [])
+
     def test_reject_duplicates_and_invalid_metadata_before_session(self):
         skills = SkillRegistry()
         skills.register(Vocabulary())
@@ -177,3 +219,35 @@ class Extension(unittest.IsolatedAsyncioTestCase):
         error = await self.wait(runtime.submit_event(sid, "owner", choice), "failed")
         self.assertEqual(error["status"], 409)
         self.assertEqual(runtime.get_state(sid, "owner"), state)
+
+
+class SharedConfiguration(unittest.IsolatedAsyncioTestCase):
+    async def test_runtime_and_original_classroom_share_the_same_provider_settings(
+        self,
+    ):
+        from fastapi import HTTPException
+
+        from app import deepseek, speaking_agent
+        from app.agent.models import DeepSeek
+        from app.schemas import LlmOverride
+
+        self.assertIs(speaking_agent.credentials, deepseek.credentials)
+        provider = DeepSeek()
+        self.assertEqual(provider.url, speaking_agent.BASE)
+        self.assertEqual(provider.name, speaking_agent.MODELS[0])
+        with patch.dict(
+            os.environ,
+            WUKONG_SPEAKING_KEYCHAIN="0",
+            DEEPSEEK_API_KEY="offline-fixture",
+            DEEPSEEK_BASE_URL=deepseek.BASE,
+        ):
+            with patch("app.deepseek.subprocess.run") as helper:
+                self.assertEqual(
+                    await provider.headers(),
+                    {"Authorization": "Bearer offline-fixture"},
+                )
+                helper.assert_not_called()
+            override = LlmOverride(apiBaseUrl="https://invalid.example")
+            with self.assertRaises(HTTPException) as denied:
+                await speaking_agent.credentials(override)
+            self.assertEqual(denied.exception.status_code, 400)

@@ -8,7 +8,7 @@ from typing import Protocol
 
 import httpx
 
-from .. import speaking_agent
+from .. import deepseek
 from .protocol import AgentDecision
 
 
@@ -111,16 +111,14 @@ class CompatibleProvider:
 class DeepSeek(CompatibleProvider):
     def __init__(self):
         super().__init__(
-            speaking_agent.BASE,
+            deepseek.BASE,
             None,
-            speaking_agent.MODELS[0],
+            deepseek.MODELS[0],
             {"chat", "structured_output", "tool_call", "stream", "health_check"},
         )
 
     async def headers(self):
-        return {
-            "Authorization": "Bearer " + (await speaking_agent.credentials(None)).apiKey
-        }
+        return {"Authorization": "Bearer " + (await deepseek.credentials(None)).apiKey}
 
     async def request(self, messages, **options):
         return await super().request(messages, thinking={"type": "disabled"}, **options)

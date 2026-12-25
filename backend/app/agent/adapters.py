@@ -6,8 +6,6 @@ from typing import Literal, Protocol
 
 import httpx
 
-from .. import speaking_mic, speaking_robot
-
 
 class RobotAdapter(Protocol):
     simulated: bool
@@ -77,10 +75,14 @@ class WukongRobotAdapter:
             or directive["device"].get("directiveId") != directive["directiveId"]
         ):
             raise PermissionError("missing claim")
+        from .. import speaking_robot
+
         return await asyncio.to_thread(speaking_robot.perform, directive)
 
     @staticmethod
     def listen(current):
+        from .. import speaking_mic
+
         return speaking_mic.microphone(current)
 
     async def execute(self, name, params):
