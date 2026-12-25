@@ -325,6 +325,60 @@
         }
       }
     },
+    "/api/classroom/lessons/{sid}/prepare-voice": {
+      "post": {
+        "tags": [
+          "Personalized classroom"
+        ],
+        "summary": "Prepare Voice",
+        "description": "Pre-synthesize upcoming textbook lines. Does not claim or play a device.",
+        "operationId": "prepare_voice_api_classroom_lessons__sid__prepare_voice_post",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Sid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preparation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prepared"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/classroom/lessons/{sid}/robot": {
       "post": {
         "tags": [
@@ -7368,6 +7422,50 @@
           "expected_revision"
         ],
         "title": "PreferenceUpdate"
+      },
+      "Preparation": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Version"
+          },
+          "online_voice": {
+            "type": "boolean",
+            "title": "Online Voice"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "online_voice"
+        ],
+        "title": "Preparation"
+      },
+      "Prepared": {
+        "properties": {
+          "ready": {
+            "type": "integer",
+            "title": "Ready"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "stopped": {
+            "type": "boolean",
+            "title": "Stopped",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ready",
+          "total"
+        ],
+        "title": "Prepared"
       },
       "Profile": {
         "properties": {

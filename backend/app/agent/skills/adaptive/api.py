@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import Field, SecretStr, model_validator
 
-from .... import llm_service, speaking_api
+from .... import llm_service, speaking_api, speaking_cache
 from ....classroom_auth import PREFIX, ClassroomRoute, Owner, confirm_password
 from ....privacy import clean
 from ....schemas import LlmOverride
@@ -29,7 +29,7 @@ from ...protocol import (
     Strict,
     uid,
 )
-from . import catalog, coaching, records, voice
+from . import catalog, coaching, narration, records, voice
 from .curriculum import Exercise
 
 router = APIRouter(
@@ -400,6 +400,15 @@ def microphone(sid: Id, body: voice.Listen, owner: Owner, request: Request):
     return voice.capture(request, lookup(request.app.state.runtime, sid, owner), body)
 
 
+@router.post("/lessons/{sid}/prepare-voice")
+async def prepare_voice(
+    sid: Id, body: narration.Preparation, owner: Owner, request: Request
+) -> narration.Prepared:
+    """Pre-synthesize upcoming textbook lines. Does not claim or play a device."""
+    state = lookup(request.app.state.runtime, sid, owner)
+    return await narration.prepare(request, state, body)
+
+
 class RobotRequest(Strict):
     version: int = Field(ge=0)
     channel: Literal["face", "voice"]
@@ -445,7 +454,7 @@ async def interact(sid: Id, body: RobotRequest, owner: Owner, request: Request):
         "sessionId": sid,
         "allowSpeech": speak,
         "utteranceEn": snap["exercise"]["passage"] if speak else "",
-        "speechRate": 0.85,
+        "speechRate": speaking_cache.LESSON_RATE,
         "expression": face,
         "gesture": "rest",
         "motionConfirmed": False,
