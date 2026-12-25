@@ -163,10 +163,27 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
     await original.waitFor();
     assert.match(await original.innerText(), /340 m/);
     assert.match(await original.innerText(), /270 s/);
+    // Exercise the actual desktop tablet preview as well as browser resizing.
+    const task = await page.locator('.exercise-question h3').innerText();
+    await page.goto(url + '/tablet.html');
+    const tablet = page.frameLocator('iframe[title="悟空英语课堂"]');
+    await click('继续 Unit 2', tablet);
+    const draft = tablet.getByLabel('我的英文回答');
+    await draft.fill('Glass Hall');
+    for (const [control, width] of [
+      ['切换竖屏', 768],
+      ['切换横屏', 1024],
+    ]) {
+      await click(control);
+      assert.equal(await tablet.locator('body').evaluate((el) => el.clientWidth), width);
+      assert.equal(await tablet.locator('.exercise-question h3').innerText(), task);
+      assert.equal(await draft.inputValue(), 'Glass Hall');
+      assert.match(await tablet.locator('.lesson-progress strong').innerText(), /教材 10 \/ 20/);
+    }
     assert.deepEqual(blocked, []);
     assert.deepEqual(errors, []);
     console.log(
-      'PASS tablet taps and rotation, word explanation and offer, independent retest, 11+1 then 11+0, new table, reload and return to the textbook',
+      'PASS tablet taps and rotation, /tablet.html resume, word explanation and offer, independent retest, 11+1 then 11+0, new table, reload and return to the textbook',
     );
   } catch (err) {
     if (dir) await page.screenshot({ path: join(dir, 'failure.png'), fullPage: true });

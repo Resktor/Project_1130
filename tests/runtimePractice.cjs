@@ -8,7 +8,7 @@ const auth = {Authorization: 'Bearer ' + token}
 ;(async () => {
   const browser = await chromium.launch({channel:'chrome'})
   try {
-    const page = await browser.newPage({viewport:{width:1240,height:820}})
+    const page = await browser.newPage({viewport:{width:1024,height:768}})
     const errors = [], writes = []
     page.on('pageerror', e => errors.push(e.message))
     page.on('request', req => {
@@ -79,7 +79,7 @@ const auth = {Authorization: 'Bearer ' + token}
     const grades = await get('students/practice/evidence?source=simulated')
     assert.ok(JSON.stringify(grades).includes('assisted_correct'))
     assert.ok(!JSON.stringify(grades).includes('Where are you going'))
-    await page.setViewportSize({width:375,height:812})
+    await page.setViewportSize({width:768,height:1024})
     await page.click('#quiet')
     await text('#quiet','退出安静')
     await page.click('#routes button:last-child')
@@ -91,7 +91,7 @@ const auth = {Authorization: 'Bearer ' + token}
     await text('#saved','已保存')
     await text('#coachPlan','主动提示已关闭')
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true)
-    if (process.env.PRACTICE_MOBILE) await page.screenshot({path:process.env.PRACTICE_MOBILE,fullPage:true})
+    if (process.env.PRACTICE_PORTRAIT) await page.screenshot({path:process.env.PRACTICE_PORTRAIT,fullPage:true})
     await page.click('#controls button:nth-child(2)')
     await text('#state','paused')
     await page.click('#controls button:nth-child(3)')
@@ -102,6 +102,6 @@ const auth = {Authorization: 'Bearer ' + token}
     assert.equal(writes.length,count)
     assert.equal(await page.locator('#coach').evaluate(el=>el.inert),true)
     assert.deepEqual(errors,[])
-    console.log('PASS local opt-in, real timer, display receipt, assistance, draft privacy, phone, preferences, pause, replay')
+    console.log('PASS local opt-in, real timer, display receipt, assistance, draft privacy, tablet portrait, preferences, pause, replay')
   } finally { await browser.close() }
 })().catch(error=>{console.error(error);process.exitCode=1})
