@@ -7730,6 +7730,28 @@
         ],
         "title": "ReadingAnswers"
       },
+      "Recognition": {
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+            "title": "Task"
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task",
+          "confidence"
+        ],
+        "title": "Recognition"
+      },
       "Record": {
         "properties": {
           "seq": {
@@ -9133,6 +9155,16 @@
               }
             ],
             "title": "Pointing"
+          },
+          "recognition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recognition"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -9164,6 +9196,11 @@
           "consent": {
             "type": "boolean",
             "title": "Consent"
+          },
+          "auto_submit": {
+            "type": "boolean",
+            "title": "Auto Submit",
+            "default": false
           },
           "pointing": {
             "anyOf": [

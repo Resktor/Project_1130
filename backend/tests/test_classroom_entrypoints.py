@@ -81,6 +81,23 @@ class Entrypoints(ClassroomCase):
         self.assertEqual(self.snap()["rounds"], [])
         self.assertEqual(self.snap()["task"], self.lesson["task"])
 
+    def test_voice_needs_explicit_confidence_even_with_a_valid_version(self):
+        self.start()
+        self.authorize("student")
+        answer = self.snap()["exercise"]["example"]
+        version = self.lesson["version"]
+        for fields in ({}, {"confidence": 0.89}):
+            self.finish(self.event("voice", text=answer, version=version, **fields))
+            current = self.client.get(self.url).json()
+            self.assertIn("没有听清", current["feedback"])
+            self.assertFalse(current["graded"])
+            self.assertEqual(current["attempts"], 0)
+            self.assertEqual(self.chapters()[1]["memory"]["attempts"], 0)
+            version = current["version"]
+        self.finish(self.event("voice", text=answer, version=version, confidence=0.9))
+        self.assertEqual(self.client.get(self.url).json()["outcome"], "independent")
+        self.assertEqual(self.chapters()[1]["memory"]["attempts"], 1)
+
     def create_session(self, unit=SPEAK, student="learner"):
         response = self.client.post(
             "/api/v1/sessions",

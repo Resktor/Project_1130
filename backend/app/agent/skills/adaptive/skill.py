@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from ...protocol import uid
 from ...skill import Skill
-from . import catalog, coaching, focus, planner
+from . import catalog, coaching, focus, planner, voice
 from .clarification import clarify
 from .curriculum import Exercise, assess
 from .generator import PracticeUnavailable, generate
@@ -34,6 +34,7 @@ class Textbook(Skill):
     def __init__(self, courses=(), *, store=None):
         self.courses = Courses(courses)
         self.memory = catalog.TextbookMemory(self.courses, store=store)
+        self.voice_turns = voice.VoiceTurns()
 
     def validate_settings(self, settings):
         if (
@@ -138,7 +139,7 @@ class Textbook(Skill):
             snap["help_count"] = snap.get("help_count", 0) + 1
             self.observe(ctx, "support", "help")
         elif event.type in ("text", "voice") and not snap["graded"]:
-            if event.confidence < 0.7:
+            if not voice.confident(snap, event):
                 snap["feedback"] = "没有听清，请再说一次或改用文字。这次不计入对错。"
             else:
                 self.evaluate(ctx)

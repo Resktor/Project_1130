@@ -74,9 +74,12 @@ class Turn(Generation):
     ]
     answer: str = Field(default="", max_length=3000)
     pointing: Literal["T", "R", "H"] | None = None
+    recognition: voice.Recognition | None = None
 
     @model_validator(mode="after")
     def check_answer(self):
+        if self.recognition and self.action != "answer":
+            raise ValueError("speech recognition is only valid for an answer")
         if self.pointing and self.action != "answer":
             raise ValueError("route only with an answer")
         if (self.action in ("answer", "ask")) != bool(self.answer):
@@ -225,6 +228,8 @@ def visible(state):
     view["exercise"]["can_listen"] = state["status"] == "running" and voice.available(
         snap
     )
+    if view["exercise"]["can_listen"]:
+        view["exercise"]["auto_submit_confidence"] = voice.AUTO_CONFIDENCE
     if state["status"] == "completed" and (
         essay := snap.get("portfolio", {}).get("revise")
     ):
@@ -347,10 +352,11 @@ def validate_answer(item, body):
 async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
     runtime = request.app.state.runtime
     state = lookup(runtime, sid, owner)
-    if body.action not in ("pause", "stop", "quiet_on") and voice.in_use(
-        runtime.store, sid
-    ):
-        raise HTTPException(409, "请先停止收音")
+    await voice.await_release(runtime.store, sid, body.action)
+    if body.recognition:
+        if await request.is_disconnected():
+            raise HTTPException(409, "学生话轮已结束")
+        runtime.skills["textbook"].voice_turns.authorize(state, body)
     if body.action in ("pause", "resume", "stop"):
         if state["version"] != body.version:
             raise HTTPException(409, "课堂已更新")
@@ -375,7 +381,8 @@ async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
         event = Event(
             event_id=body.event_id,
             version=body.version,
-            type=kind,
+            type="voice" if body.recognition else kind,
+            confidence=body.recognition.confidence if body.recognition else 1,
             text=text,
             pointing=body.pointing,
         )
