@@ -180,21 +180,33 @@ def apply_draft(item, draft, track, level, *, interest="campus"):
     return item
 
 
+class PracticeUnavailable(Exception):
+    """An unissued optional exercise failed its local course contract."""
+
+
+def practice_item(definition, book, choice, options, progress):
+    try:
+        item = definition.practice(book, choice, options, progress.get("recent", []))
+        if (
+            item.target != choice.target
+            or not definition.assess(
+                item, choice.level, item.example, item.facts.get("point")
+            ).passed
+        ):
+            raise ValueError("invalid practice exercise")
+        return item
+    except Exception as exc:
+        raise PracticeUnavailable from exc
+
+
 async def generate(ctx, definition, book, choice, options, progress):
     track = definition.key
     if choice.required_id:
         item = definition.task(book, choice.required_id, options, ctx.snapshot)
     else:
-        item = definition.practice(book, choice, options, progress.get("recent", []))
+        item = practice_item(definition, book, choice, options, progress)
     if item.target != choice.target:
         raise ValueError("course returned an unrelated exercise")
-    if (
-        not choice.required_id
-        and not definition.assess(
-            item, choice.level, item.example, item.facts.get("point")
-        ).passed
-    ):
-        raise ValueError("invalid textbook exercise")
     if ctx.config["mode"] != "full":
         return item
     try:

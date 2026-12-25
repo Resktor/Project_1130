@@ -10,7 +10,7 @@ from ...skill import Skill
 from . import catalog, coaching, planner
 from .clarification import clarify
 from .curriculum import Exercise, assess
-from .generator import generate
+from .generator import PracticeUnavailable, generate
 from .tracks import Courses
 
 
@@ -167,18 +167,57 @@ class Textbook(Skill):
                 mandatory_total=len(tasks),
                 extras=planner.initial_extras(tasks, progress),
             )
-        choice = planner.plan(
-            snap["syllabus"],
-            snap["extras"],
-            progress,
-            snap["rounds"],
-            remaining=snap["deadline"] - time.time(),
-            prerequisites=definition.prerequisites,
-            changing=ctx.event.type == "click" and ctx.event.text == "change",
-        )
-        if not choice:
-            raise HTTPException(409, "lesson complete")
-        item = await generate(ctx, definition, book, choice, options, progress)
+        changing = ctx.event.type == "click" and ctx.event.text == "change"
+        notice = ""
+        # Each retry removes exactly one unissued extra from this lesson.
+        # The target's learning state and all mandatory steps stay intact.
+        while True:
+            choice = planner.plan(
+                snap["syllabus"],
+                snap["extras"],
+                progress,
+                snap["rounds"],
+                remaining=snap["deadline"] - time.time(),
+                prerequisites=definition.prerequisites,
+                changing=changing,
+            )
+            if not choice:
+                if (
+                    notice
+                    and snap["mandatory_done"] == snap["mandatory_total"]
+                    and all(row["done"] for row in snap["extras"])
+                ):
+                    snap["exercise"]["notice"] = notice
+                    snap.update(
+                        completed=True,
+                        extra_total=len(snap["extras"]),
+                        total=snap["mandatory_total"] + len(snap["extras"]),
+                    )
+                    return
+                raise HTTPException(409, "lesson complete")
+            try:
+                item = await generate(ctx, definition, book, choice, options, progress)
+                item.notice = notice + item.notice
+                break
+            except PracticeUnavailable:
+                if choice.extra_index is None:
+                    raise
+                ctx.committed_events.append(
+                    (
+                        "lesson.practice_unavailable",
+                        {
+                            "target": choice.target,
+                            "recovery": "keep" if changing else "defer",
+                        },
+                    )
+                )
+                if changing:
+                    snap["exercise"]["notice"] = (
+                        "暂时无法换题，已保留本题。可以继续回答或跳过这道加练。"
+                    )
+                    return
+                snap["extras"].pop(choice.extra_index)
+                notice = "部分加练暂时不可用，已保留复习记录。教材进度不受影响。"
         # A prerequisite affects scaffolding, never the text or answer key.
         for key, label in definition.prerequisites.get(choice.target, ()):
             if progress["targets"].get(key, {}).get("priority"):

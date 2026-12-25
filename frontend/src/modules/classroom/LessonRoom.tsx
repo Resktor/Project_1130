@@ -56,6 +56,11 @@ function Summary({ lesson, home, records }: { lesson: Lesson; home: () => void; 
           {lesson.book_title}　/　{lesson.title}　·　教材 {lesson.mandatory_done} 项，另加练{' '}
           {lesson.extra_total} 项
         </p>
+        {lesson.exercise.notice && (
+          <p role="status" className="class-note">
+            {lesson.exercise.notice}
+          </p>
+        )}
         {lesson.essay && (
           <details className="essay-review" open>
             <summary>{lesson.essay_is_draft ? '我的作文草稿 · 格式仍需修改' : '我的作文'}</summary>

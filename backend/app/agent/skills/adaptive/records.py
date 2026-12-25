@@ -59,7 +59,7 @@ def _refresh(snap, target, instance, progress, learning):
     state = progress["targets"].get(target, {})
     # Already displayed practice stays in place. Only withdraw pending work
     # that no longer has supporting evidence. Retain the exact active index.
-    current = snap.get("extra_index")
+    current = snap.get("extra_index") if not snap["graded"] else None
     active = snap["extras"][current] if current is not None else None
     if not (
         state.get("priority")

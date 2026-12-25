@@ -3,8 +3,9 @@
 import json
 import os
 import shutil
+from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from app import kb_service
 from app.agent import create_runtime
@@ -90,6 +91,100 @@ class Extension(ClassroomCase):
             patch.object(kb_service, "KB_PATH", self.kb / "unit1_kb.json")
         )
         self.addCleanup(kb_service.load_kb.cache_clear)
+
+    def install(self, definition, *, second=False):
+        if second:
+            path = self.kb / "vocabulary.json"
+            content = json.loads(path.read_text())
+            content["words"].append({"id": "short", "word": "short", "answer": "long"})
+            path.write_text(json.dumps(content))
+        self.enterContext(
+            patch(
+                "app.main.create_runtime", lambda: create_runtime(courses=[definition])
+            )
+        )
+        self.connect()
+        self.start("demo-vocabulary")
+
+    def fail_first(self):
+        self.turn("answer", "west")
+        self.turn("answer", "east")
+        self.assertEqual(self.lesson["extra_total"], 1)
+        self.assertEqual(self.lesson["mandatory_done"], 1)
+
+    def test_optional_failure_continues_required_sequence_and_preserves_review(self):
+        broken = Mock(side_effect=ValueError("private practice failure"))
+        self.install(replace(VOCABULARY, practice=broken), second=True)
+        self.fail_first()
+        self.turn("next")
+        broken.assert_called_once()
+        self.assertEqual(self.lesson["required_id"], "short")
+        self.assertIn("加练", self.lesson["exercise"]["notice"])
+        self.assertNotIn("private", str(self.lesson))
+        self.assertEqual(self.lesson["extra_total"], 0)
+        self.assertEqual(self.lesson["mandatory_done"], 1)
+        self.assertFalse(self.lesson["graded"])
+        self.turn("skip", expected=409)
+        self.correct()
+        self.assertEqual(self.lesson["status"], "completed")
+        self.assertEqual(
+            [r["required_id"] for r in self.lesson["rounds"]], ["south", "short"]
+        )
+        self.assertEqual(self.lesson["learning"]["attempts"], 2)
+        self.start("demo-vocabulary")
+        self.assertEqual(self.lesson["extra_total"], 1)
+        self.assertEqual(self.lesson["learning"]["priorities"], ["方向反义词"])
+
+    def test_invalid_last_extra_is_deferred_without_a_phantom_answer(self):
+        invalid = word({"id": "invalid", "word": "east", "answer": "wrong"}).model_copy(
+            update={"target": "other"}
+        )
+        self.install(replace(VOCABULARY, practice=Mock(return_value=invalid)))
+        self.fail_first()
+        self.turn("next")
+        self.assertEqual(self.lesson["status"], "completed")
+        self.assertEqual(self.lesson["total"], 1)
+        self.assertEqual(self.lesson["extra_total"], 0)
+        self.assertEqual(self.lesson["outcome"], "failed")
+        self.assertEqual(len(self.lesson["rounds"]), 1)
+        self.assertEqual(self.lesson["learning"]["attempts"], 1)
+        self.assertIn("加练", self.lesson["exercise"]["notice"])
+        self.assertEqual(self.chapters()[-1]["review_id"], self.lesson["id"])
+
+    def test_failed_replacement_keeps_the_visible_exercise_skippable(self):
+        practice = Mock(
+            side_effect=[
+                word({"id": "east", "word": "east", "answer": "west"}),
+                RuntimeError(),
+            ]
+        )
+        self.install(replace(VOCABULARY, practice=practice))
+        self.fail_first()
+        self.turn("next")
+        task = self.lesson["task"]
+        self.turn("change")
+        self.assertEqual(self.lesson["task"], task)
+        self.assertIn("换题", self.lesson["exercise"]["notice"])
+        self.turn("skip")
+        self.assertEqual(self.lesson["status"], "completed")
+        self.assertEqual(self.lesson["learning"]["attempts"], 1)
+
+    def test_required_task_failure_keeps_its_checkpoint(self):
+        build = Mock(
+            side_effect=[
+                word({"id": "south", "word": "south", "answer": "north"}),
+                ValueError(),
+                word({"id": "short", "word": "short", "answer": "long"}),
+            ]
+        )
+        self.install(replace(VOCABULARY, task=build), second=True)
+        self.correct()
+        before = self.snap()
+        self.turn("next", expected=409)
+        self.assertEqual(self.snap(), before)
+        self.turn("next")
+        self.assertEqual(self.lesson["required_id"], "short")
+        self.assertEqual(self.lesson["mandatory_done"], 1)
 
     def test_registered_course_end_to_end(self):
         with self.assertRaises(ValueError):
