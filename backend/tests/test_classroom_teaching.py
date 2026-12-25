@@ -1,6 +1,7 @@
 """Student-facing regressions, using synthetic answers and isolated storage."""
 
 from app.agent.skills.adaptive import curriculum, planner
+from app.agent.skills.adaptive.questions import grade_request
 from app.agent.store import transaction
 from tests.test_classroom_catalog import ClassroomCase
 
@@ -22,6 +23,8 @@ class Teaching(ClassroomCase):
             "Where are you from?",
             "Where can I go for lunch?",
             "Where do you go to eat?",
+            "Where do you go for lunch?",
+            "Where will you be tomorrow?",
             "Where is my book?",
             "Where are they going?",
         ):
@@ -31,6 +34,64 @@ class Teaching(ClassroomCase):
         self.turn("answer", "Hi! Which campus building are you trying to reach?")
         self.assertEqual(self.lesson["outcome"], "independent")
         self.assertEqual(self.chapters()[1]["memory"]["priorities"], [])
+
+    def test_other_questions_require_the_right_objective(self):
+        for key, valid, off_topic in [
+            (
+                "access",
+                "Would a flight of stairs be a problem for you?",
+                "Where are the stairs?",
+            ),
+            ("access", "Are you OK with steps?", "How many steps are there?"),
+            (
+                "access",
+                "Would you prefer a step-free route?",
+                "Can you count the steps?",
+            ),
+            (
+                "priority",
+                "Which matters more, getting there earlier or walking less?",
+                "What time is it?",
+            ),
+            (
+                "priority",
+                "Would you rather save time or walk less?",
+                "Do you prefer tea or coffee?",
+            ),
+            ("priority", "Are you in a hurry?", "What is your favorite short story?"),
+            (
+                "switch",
+                "Which way to the Student Centre?",
+                "How big is the Student Center?",
+            ),
+            ("follow", "I can't use the stairs. Is there a ramp?", "No stairs?"),
+            (
+                "details",
+                "How many minutes will it take?",
+                "How many suitcases are there?",
+            ),
+            ("details", "How far is it from here?", "What time is it?"),
+        ]:
+            with self.subTest(key=key, valid=valid):
+                self.assertTrue(grade_request(key, valid).passed)
+                self.assertIsNone(grade_request(key, off_topic).passed)
+        self.start()
+        self.correct()
+        self.turn("next")
+        self.turn("answer", "Where are the stairs?")
+        self.assertEqual(self.lesson["attempts"], 0)
+        self.assertFalse(self.lesson["graded"])
+        self.turn("answer", "Would a flight of stairs be a problem for you?")
+        self.turn("next")
+        self.turn("answer", "What time is it?")
+        self.turn("answer", "Do you prefer tea or coffee?")
+        self.assertEqual(self.lesson["learning"]["attempts"], 2)
+        self.assertFalse(self.lesson["graded"])
+        self.turn(
+            "answer", "Which matters more, getting there earlier or walking less?"
+        )
+        self.assertEqual(self.lesson["outcome"], "independent")
+        self.assertEqual(self.lesson["extra_total"], 0)
 
     def test_unresolved_intent_does_not_become_a_weakness(self):
         self.start()

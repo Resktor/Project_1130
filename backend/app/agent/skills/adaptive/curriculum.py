@@ -136,7 +136,9 @@ def grade_destination(answer):
     text = " ".join(words(answer))
     text = re.sub(r"\byou're\b", "you are", text)
     text = re.sub(r"\byou'd\b", "you would", text)
-    if contains(text, "when") and not contains(text, "where"):
+    if contains(text, "when") and not re.search(
+        r"\b(?:where|destination|which|what place)\b", text
+    ):
         return Grade(
             False,
             "where_when",
@@ -155,8 +157,8 @@ def grade_destination(answer):
     # for an object, or asking where someone came from, is not a destination.
     request = re.search(
         r"\b(?:where (?:are |do |would |will |can |could |did |might )?you "
-        r"(?:(?:are|would|want|trying|need|like|hoping|planning|going|wish|to|have|heading|please|now|on|your|way|me) ){0,6}"
-        r"(?:go|going|headed|heading|visit|reach|bound|get to|travel|be|end up|take you|show you|direct you|way to)"
+        r"(?:(?:are|would|want|trying|need|like|hoping|plan|planning|going|wish|to|have|heading|please|now|on|your|way|me) ){0,6}"
+        r"(?:go|going|head|headed|heading|visit|reach|bound|get to|travel|end up|take you|show you|direct you|way to)"
         r"|where (?:can|should|may|could|shall) i (?:take|lead|bring|direct|guide) you"
         r"|(?:what|which|where)(?:'s| is| would be)? your (?:next |final |intended )?destination"
         r"|(?:what|which) (?:[a-z]+ ){0,3}(?:building|place|destination|location|department|room|office|hall|part of campus) "
@@ -166,7 +168,8 @@ def grade_destination(answer):
     )
     if request and not re.search(
         r"\b(?:from|not|never|don't|didn't|came|yesterday|last night|last week)\b"
-        r"|\b(?:going|go) to (?:eat|study|sleep|buy|do|meet)\b",
+        r"|\b(?:going|go) to (?:eat|study|sleep|buy|do|meet)\b"
+        r"|\b(?:for (?:breakfast|lunch|dinner)|on vacation|usually|every day)\b",
         text,
     ):
         return Grade(True, "destination", "问到了新生想去的地方。")
