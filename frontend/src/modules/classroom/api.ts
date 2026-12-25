@@ -205,15 +205,15 @@ export const dispatch = (lesson: Lesson, voice: boolean) =>
     online_voice: voice,
   });
 
-export const outcomes: Record<Outcome | 'miss', string> = {
+export const outcomes: Record<Outcome, string> = {
   independent: '独立完成',
   revised: '自行修正',
   assisted: '受助完成',
   failed: '仍需练习',
   skipped: '已跳过',
   withdrawn: '判定已排除',
-  miss: '未完成 · 首次错答',
 };
+export const evidenceLabels = { ...outcomes, miss: '未完成 · 首次错答' };
 
 export type Exclusion = 'grading' | 'recognition' | 'device' | 'accidental';
 export type Evidence = {

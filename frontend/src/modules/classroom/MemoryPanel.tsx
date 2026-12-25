@@ -5,7 +5,7 @@ import {
   clearMemory,
   excludeGrade,
   getEvidence,
-  outcomes,
+  evidenceLabels,
   type ChapterHistory,
   type Course,
   type Evidence,
@@ -144,7 +144,7 @@ export function MemoryPanel({ course, close }: { course: Course; close: (changed
         (chosen ? (
           <section>
             <p>
-              {chosen.label}　·　{position(chosen)}　·　{outcomes[chosen.outcome]}
+              {chosen.label}　·　{position(chosen)}　·　{evidenceLabels[chosen.outcome]}
             </p>
             <p>这题的所有尝试都将退出复习计算。原判定和排除原因会保留，教材进度不变。操作无法撤回。</p>
             <label>
@@ -247,7 +247,7 @@ export function MemoryPanel({ course, close }: { course: Course; close: (changed
                   <div>
                     <strong>{row.label}</strong>
                     <span>
-                      {position(row)} · {outcomes[row.outcome]}
+                      {position(row)} · {evidenceLabels[row.outcome]}
                     </span>
                     <time>{new Date(row.created * 1000).toLocaleString('zh-CN')}</time>
                   </div>

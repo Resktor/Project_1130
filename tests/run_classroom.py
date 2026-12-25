@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 
 
-def run(*, extension=False):
+def run(*, extension=False, races=False):
     if not (ROOT / "frontend/dist/index.html").is_file():
         raise RuntimeError("Build the frontend first.")
     with tempfile.TemporaryDirectory() as folder:
@@ -90,13 +90,13 @@ def run(*, extension=False):
                     time.sleep(0.1)
             else:
                 raise RuntimeError("server timeout")
+            driver = "classroomCatalog"
+            if extension:
+                driver = "classroomExtension"
+            elif races:
+                driver = "classroomRaces"
             subprocess.run(
-                [
-                    "node",
-                    "tests/classroomExtension.cjs"
-                    if extension
-                    else "tests/classroomCatalog.cjs",
-                ],
+                ["node", f"tests/{driver}.cjs"],
                 cwd=ROOT,
                 env=dict(os.environ, LESSON_URL=url, CLASSROOM_EXAMPLES=str(fixture)),
                 check=True,
@@ -113,9 +113,15 @@ def run(*, extension=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument(
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument(
         "--extension",
         action="store_true",
         help="Exercise a registered test-only vocabulary chapter.",
     )
-    run(extension=parser.parse_args().extension)
+    scenario.add_argument(
+        "--races",
+        action="store_true",
+        help="Test stale tabs and delayed classroom actions.",
+    )
+    run(**vars(parser.parse_args()))

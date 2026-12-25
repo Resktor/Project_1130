@@ -15,17 +15,8 @@ import {
   Sparkles,
   Trophy,
 } from 'lucide-react';
-import { BackendError, toFriendlyMessage } from '../../api/backendClient';
-import {
-  dispatch,
-  getLesson,
-  submitTurn,
-  outcomes,
-  type Action,
-  type Lesson,
-  type Outcome,
-  type Point,
-} from './api';
+import { useLessonTurns } from './useLessonTurns';
+import { outcomes, type Lesson, type Outcome, type Point } from './api';
 import { Companion } from './Artwork';
 import { LessonMaterial } from './LessonMaterial';
 import { LessonCoach } from './LessonCoach';
@@ -131,34 +122,19 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
   const [localSave, setLocalSave] = useState<boolean>();
   const [point, setPoint] = useState<Point>();
   const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [error, setError] = useState('');
-  const [receipt, setReceipt] = useState('');
   const field = useRef<HTMLTextAreaElement>(null);
-  const locked = useRef(false);
   const stop = useRef<HTMLDialogElement>(null);
-  const live = useRef(true);
   const { exercise, task, graded, status } = lesson;
   const required = !!lesson.required_id;
   const ready = completeInput(exercise, draft) && (!exercise.pointing || !!point);
   const coreIndex = lesson.mandatory_done + (required && !graded ? 1 : 0);
 
   useEffect(() => {
-    live.current = true;
-    return () => {
-      live.current = false;
-    };
-  }, []);
-  useEffect(() => {
     document.querySelector('.course-module-canvas')?.scrollTo({ top: 0 });
   }, [task, status]);
-  useEffect(() => {
-    setReceipt('');
-  }, [lesson.version]);
 
   function show(next: Lesson) {
-    if (!live.current) return;
     if (next.task !== task || next.graded || next.status === 'stopped') {
       clearDrafts(lesson);
       setLocalSave(undefined);
@@ -176,42 +152,16 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
     update(next);
   }
 
-  async function act(action: Action, text = '', consult = false) {
-    if (locked.current) return;
-    const silent = action === 'invite';
-    locked.current = true;
-    if (!silent) setBusy(true);
-    setError('');
-    try {
-      const next = await submitTurn(lesson, action, text, action === 'answer' ? point : undefined, consult);
-      show(next);
-      if (next.status === 'running' && action === 'answer' && !next.graded) {
-        requestAnimationFrame(() => {
-          field.current?.focus();
-          field.current?.select();
-        });
-      }
-    } catch (err) {
-      if (!live.current) return;
-      if (err instanceof BackendError && err.status === 409) {
-        try {
-          const fresh = await getLesson(lesson.id);
-          show(fresh);
-          if (!silent)
-            setError(
-              fresh.version === lesson.version
-                ? '本次操作未完成，请稍后重试。'
-                : '已同步最新进度。请核对当前题目后继续。',
-            );
-        } catch (refreshError) {
-          setError(toFriendlyMessage(refreshError));
-        }
-      } else if (!silent) setError(toFriendlyMessage(err));
-    } finally {
-      locked.current = false;
-      if (!silent) setBusy(false);
-    }
-  }
+  const { busy, inviting, error, receipt, conflict, acceptUpdate, act, interact } = useLessonTurns(
+    lesson,
+    point,
+    show,
+    () =>
+      requestAnimationFrame(() => {
+        field.current?.focus();
+        field.current?.select();
+      }),
+  );
 
   const actionRef = useRef(act);
   actionRef.current = act;
@@ -257,24 +207,6 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
       for (const name of events) document.removeEventListener(name, arm);
     };
   }, [lesson, editing, playing, busy, draft, point, error, graded, status]);
-
-  async function interact(voice: boolean) {
-    if (locked.current || playing || editing || receipt || lesson.quiet) return;
-    locked.current = true;
-    setBusy(true);
-    setReceipt('正在等待悟空回执…');
-    try {
-      const result = await dispatch(lesson, voice);
-      setReceipt(
-        result.status === 'completed' ? '悟空已完成。' : '未确认执行结果，请检查设备。你可以继续答题。',
-      );
-    } catch {
-      setReceipt('未收到真机确认。本轮不会重发，当前进度已保留。');
-    } finally {
-      locked.current = false;
-      setBusy(false);
-    }
-  }
 
   if (status === 'completed') return <Summary lesson={lesson} home={home} records={records} />;
   if (status === 'paused')
@@ -394,6 +326,11 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
           {error && (
             <p className="class-alert" role="alert">
               {error}
+              {conflict && (
+                <button type="button" className="class-link" onClick={acceptUpdate}>
+                  同步进度
+                </button>
+              )}
             </p>
           )}
           {graded ? (
@@ -450,7 +387,7 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
                       key={lesson.version}
                       lesson={lesson}
                       point={point}
-                      disabled={busy || playing || (exercise.pointing && !point)}
+                      disabled={busy || inviting || playing || (exercise.pointing && !point)}
                       replacing={!!draft.trim()}
                       useText={(text) => {
                         setDraft(text);
@@ -497,8 +434,10 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
           playing={playing}
           editing={editing}
           receipt={receipt}
-          blocked={!!receipt}
-          interact={(voice) => void interact(voice)}
+          blocked={!!receipt || inviting}
+          interact={(voice) => {
+            if (!playing && !editing) void interact(voice);
+          }}
         />
       </div>
       <dialog ref={stop} className="course-setup" aria-label="提前结束课程">

@@ -1,0 +1,141 @@
+import { useEffect, useRef, useState } from 'react';
+import { BackendError, toFriendlyMessage } from '../../api/backendClient';
+import { dispatch, getLesson, submitTurn, type Action, type Lesson, type Point } from './api';
+
+type Intent = { action: Action; text: string; point?: Point; consult: boolean };
+
+export function useLessonTurns(
+  lesson: Lesson,
+  point: Point | undefined,
+  show: (next: Lesson) => void,
+  retry: () => void,
+) {
+  const [busy, setBusy] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [error, setError] = useState('');
+  const [receipt, setReceipt] = useState('');
+  const [conflict, setConflict] = useState<Lesson>();
+  const locked = useRef<'invite' | 'user' | null>(null);
+  const queued = useRef<Intent | null>(null);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      queued.current = null;
+    };
+  }, []);
+  useEffect(() => setReceipt(''), [lesson.version]);
+
+  function synchronize(next: Lesson, silent: boolean) {
+    if (!live.current) return;
+    // Do not clear or move a draft to a different question behind the learner's back.
+    if (
+      !lesson.graded &&
+      lesson.status === 'running' &&
+      (next.task !== lesson.task || next.graded || next.status === 'stopped')
+    ) {
+      setConflict(next);
+      setError('课堂已在其他页面更新。请先复制需要保留的内容，再同步进度。');
+      return;
+    }
+    show(next);
+    if (!silent)
+      setError(
+        next.version === lesson.version
+          ? '本次操作未完成，请稍后重试。'
+          : '已同步最新进度，输入已保留。请核对当前题目后继续。',
+      );
+  }
+
+  async function act(action: Action, text = '', consult = false) {
+    if (conflict || !live.current) return;
+    let intent: Intent = { action, text, point: action === 'answer' ? point : undefined, consult };
+    if (locked.current) {
+      // Idle offers keep the input enabled. Accept one explicit action while
+      // the offer is outstanding and immediately disable duplicate submissions.
+      if (locked.current === 'invite' && action !== 'invite' && !queued.current) {
+        queued.current = intent;
+        setBusy(true);
+      }
+      return;
+    }
+    const silent = action === 'invite';
+    locked.current = silent ? 'invite' : 'user';
+    if (silent) setInviting(true);
+    else setBusy(true);
+    setError('');
+    let current = lesson;
+    try {
+      if (silent) {
+        const offer = await submitTurn(lesson, 'invite');
+        if (!live.current) return;
+        if (
+          offer.id !== lesson.id ||
+          offer.task !== lesson.task ||
+          offer.version !== lesson.version + 1 ||
+          !offer.invitation ||
+          offer.status !== 'running' ||
+          offer.graded
+        ) {
+          synchronize(offer, !queued.current);
+          return;
+        }
+        show(offer);
+        if (!queued.current) return;
+        current = offer;
+        intent = queued.current;
+        locked.current = 'user';
+      }
+      const next = await submitTurn(current, intent.action, intent.text, intent.point, intent.consult);
+      if (!live.current) return;
+      show(next);
+      if (next.status === 'running' && intent.action === 'answer' && !next.graded) retry();
+    } catch (err) {
+      if (!live.current) return;
+      if (err instanceof BackendError && err.status === 409) {
+        try {
+          const fresh = await getLesson(lesson.id);
+          synchronize(fresh, silent && !queued.current);
+        } catch (refreshError) {
+          if (live.current) setError(toFriendlyMessage(refreshError));
+        }
+      } else if (!silent || queued.current) setError(toFriendlyMessage(err));
+    } finally {
+      queued.current = null;
+      locked.current = null;
+      if (live.current) {
+        setBusy(false);
+        setInviting(false);
+      }
+    }
+  }
+
+  async function interact(voice: boolean) {
+    // Physical commands must always come from a fresh explicit click.
+    if (locked.current || conflict || receipt || lesson.quiet) return;
+    locked.current = 'user';
+    setBusy(true);
+    setReceipt('正在等待悟空回执…');
+    try {
+      const result = await dispatch(lesson, voice);
+      setReceipt(
+        result.status === 'completed' ? '悟空已完成。' : '未确认执行结果，请检查设备。你可以继续答题。',
+      );
+    } catch {
+      setReceipt('未收到真机确认。本轮不会重发，当前进度已保留。');
+    } finally {
+      locked.current = null;
+      setBusy(false);
+    }
+  }
+
+  function acceptUpdate() {
+    if (!conflict) return;
+    setConflict(undefined);
+    setError('');
+    show(conflict);
+  }
+
+  return { busy: busy || !!conflict, inviting, error, receipt, conflict, acceptUpdate, act, interact };
+}
