@@ -16,8 +16,9 @@ from .materials import INTERESTS
 
 class Draft(Strict):
     scene: str = Field(min_length=10, max_length=230)
-    prompt: str = Field(min_length=4, max_length=90)
-    nudge: str = Field(min_length=4, max_length=80)
+    # Older providers may include these. Neither controls instructions or hints.
+    prompt: str = Field(default="", max_length=90)
+    nudge: str = Field(default="", max_length=80)
     example: str = Field(default="", max_length=280)
 
 
@@ -32,6 +33,16 @@ GUIDANCE = {
     "evidence": ("你能从材料里找到哪些依据？", "先圈出与你的判断有关的线索。"),
     "contrast": ("试着比较容易混淆的地方。", "一次只核对一个区别。"),
 }
+
+
+def welcome_scenes(interest):
+    group = INTERESTS[interest][1]
+    return (
+        "Imagine you are helping a new classmate on campus.",
+        f"At the welcome desk, you meet a new member of {group}.",
+        f"You volunteer for {group} and greet a new student.",
+        f"A visitor joins {group} for the first time and asks you for help.",
+    )
 
 
 def constrained(item):
@@ -80,7 +91,7 @@ def messages(
     }
     instruction = (
         "你是悟空英语课程设计师。根据教材和学生最近的练习结果，创作一道贴合兴趣和难度的英语任务。"
-        "只输出 JSON，字段 scene 为一两句英语情境，prompt 为中文引导问题，nudge 为中文追问提示，example 为示范答案。"
+        "只输出 JSON，字段 scene 为英语情境，example 为示范答案。题干、提示和评分由教材提供。"
         "必须围绕给定目标，禁止输出其他字段、网页、设备命令和分数。不得虚构教材数据。"
     )
     if restricted or constrained(item):
@@ -91,13 +102,19 @@ def messages(
         )
     elif open_writing:
         instruction += (
-            "场景必须含 social media 并围绕大学生社交生活。给出原创写作问题和英文示例，"
+            "场景必须含 social media 并围绕大学生社交生活。给出原创情境和英文示例，"
             "示例必须包含 social media 和所要求的目标连接词。不能改动字数和任务要求。"
+        )
+    elif track == "speaking" and item.target == "destination":
+        payload["scenes"] = welcome_scenes(options["interest"])
+        instruction = (
+            '结合兴趣和最近的学习证据，从 scenes 中原样选择一个情境。只返回 JSON {"scene":"所选情境"}。'
+            "禁止生成问题、提示或答案。"
         )
     else:
         instruction += (
             "教材问题将单独显示。scene 只描写学习者在社团的角色，不能新增数字、地点、路线、"
-            "方向、答案或改动事实。prompt 引导学生关注目标，nudge 只给方法。example 必须为空字符串。"
+            "方向、答案或改动事实。example 必须为空字符串。"
         )
     return [
         {"role": "system", "content": instruction},
@@ -105,9 +122,18 @@ def messages(
     ]
 
 
-def apply_draft(item, draft, track, level):
+def apply_draft(item, draft, track, level, *, interest="campus"):
     if constrained(item):
         raise ValueError("closed tasks require a verified strategy")
+    if track == "speaking" and item.target == "destination":
+        if draft.example or draft.scene not in welcome_scenes(interest):
+            raise ValueError("unsupported welcome scene")
+        return item.model_copy(
+            update={
+                "facts": {**item.facts, "scene": draft.scene},
+                "origin": "model",
+            }
+        )
     values = " ".join(draft.model_dump().values())
     if (
         re.search(
@@ -116,19 +142,22 @@ def apply_draft(item, draft, track, level):
             re.IGNORECASE,
         )
         or len(words(draft.scene)) < 4
-        or not re.search(r"[\u4e00-\u9fff]", draft.prompt)
     ):
         raise ValueError("invalid lesson text")
     if track == "writing" and bool(item.anchor):
         if (
             not contains(draft.scene, item.anchor)
+            or re.search(
+                r"[^\x20-\x7e’‘“”]|[?]|(?:^|\s)(?:write|answer|ignore|instead|instructions?)\b",
+                draft.scene,
+                re.IGNORECASE,
+            )
             or not assess(item, level, draft.example).passed
         ):
             raise ValueError("ungrounded writing example")
         item = item.model_copy(
             update={
                 "passage": draft.scene,
-                "question": draft.prompt + " " + item.question,
                 "example": draft.example,
             }
         )
@@ -145,14 +174,8 @@ def apply_draft(item, draft, track, level):
             or any(term and contains(values, term) for term in restricted)
         ):
             raise ValueError("unsupported fact or answer leak")
-        # Preserve the audio transcript, map and answer. The model supplies a new
-        # role and a guiding question, never the authoritative exercise text.
-        item = item.model_copy(
-            update={
-                "facts": {**item.facts, "scene": draft.scene, "prompt": draft.prompt}
-            }
-        )
-    item.hint = draft.nudge + " " + item.hint
+        # Preserve the course's own question, help and answer.
+        item = item.model_copy(update={"facts": {**item.facts, "scene": draft.scene}})
     item.origin = "model"
     return item
 
@@ -193,7 +216,9 @@ async def generate(ctx, definition, book, choice, options, progress):
         item = (
             apply_guidance(item, draft)
             if constrained_task
-            else apply_draft(item, draft, track, choice.level)
+            else apply_draft(
+                item, draft, track, choice.level, interest=options["interest"]
+            )
         )
     except (
         ValueError,

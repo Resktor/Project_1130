@@ -5,11 +5,53 @@ import os
 from unittest.mock import AsyncMock, Mock, patch
 
 from app.agent import create_runtime
+from app.agent.skills.adaptive.generator import welcome_scenes
 from app.agent.store import transaction
 from tests.test_classroom_catalog import LISTEN, ClassroomCase
 
 
 class Generation(ClassroomCase):
+    def test_destination_rejects_conflicts_and_ignores_provider_instructions(self):
+        self.provider.side_effect = None
+        for scene, expected in [
+            ("A new student needs help before a meeting.", "textbook"),
+            ("Ask a new student when she is leaving.", "textbook"),
+            (welcome_scenes("arts")[1], "textbook"),
+            (welcome_scenes("sports")[1], "model"),
+        ]:
+            with self.subTest(scene=scene):
+                draft = {
+                    "scene": scene,
+                    "prompt": "先问她什么时候出发，用 When 开头。",
+                    "nudge": "用 When are you leaving? 询问出发时间。",
+                    "example": "",
+                }
+                self.provider.return_value = (json.dumps(draft), "fixture", 23)
+                self.start(model={"use_model": True}, interest="sports")
+                exercise = self.lesson["exercise"]
+                self.assertEqual(exercise["origin"], expected)
+                self.assertEqual(bool(exercise["notice"]), expected == "textbook")
+                self.assertNotIn("出发", str(exercise))
+                self.assertIn("哪里", exercise["question"])
+                self.turn("help")
+                self.assertIn("where", self.lesson["feedback"])
+                self.assertNotIn("出发", self.lesson["feedback"])
+                self.turn("answer", "Where are you going?")
+                self.assertEqual(self.lesson["outcome"], "assisted")
+                self.assertEqual(self.lesson["learning"]["priorities"], [])
+                self.turn("stop")
+
+    def test_model_can_select_a_personalized_welcome_without_prose(self):
+        self.provider.side_effect = None
+        scene = welcome_scenes("technology")[2]
+        self.provider.return_value = (json.dumps({"scene": scene}), "fixture", 16)
+        self.start(model={"use_model": True}, interest="technology")
+        self.assertEqual(self.lesson["exercise"]["scene"], scene)
+        self.assertIn("robotics", scene)
+        self.assertIn(scene, str(self.provider.await_args.args[0]))
+        self.correct()
+        self.assertEqual(self.lesson["outcome"], "independent")
+
     def test_injected_provider_respects_consent_and_schema(self):
         self.service.close()
         model = Mock()
