@@ -3,7 +3,7 @@
 import json
 import time
 
-from app.agent.skills.adaptive import planner
+from app.agent.skills.adaptive import history, planner
 from app.agent.store import dump, transaction
 from tests.test_classroom_catalog import LISTEN, URL, ClassroomCase
 
@@ -128,6 +128,34 @@ class UpgradeFocus(ClassroomCase):
         )
         self.start(LISTEN)
         self.assertEqual(self.lesson["mandatory_done"], 0)
+
+    def test_old_failure_across_retention_boundary_retains_priority_and_one_grade(self):
+        self.old_data()
+        with transaction() as c:
+            # Only the second attempt survived the previous cleanup. The old
+            # checkpoint covers the whole task, including the expired miss.
+            c.execute("UPDATE course_evidence SET created=0 WHERE outcome='miss'")
+            history.expire(c, int(time.time()) - 90 * 86400)
+        evidence = self.history()
+        self.restart()
+        data = self.records()
+        self.assertEqual(data["learning"]["priorities"], ["prepare 的过去式"])
+        self.assertEqual(self.snap()["repeat_errors"], 2)
+        self.assertEqual(data["learning"]["attempts"], 6)
+        self.assertEqual(self.history(), evidence)
+        failed = data["records"][0]
+        change = self.client.post(
+            f"{URL}/memory/{LISTEN}/exclude",
+            json={
+                "sid": failed["sid"],
+                "instance": failed["instance"],
+                "reason": "grading",
+                "revision": data["revision"],
+            },
+        )
+        self.assertEqual(change.status_code, 200, change.text)
+        self.assertEqual(self.records()["learning"]["attempts"], 5)
+        self.assertFalse(self.records()["learning"]["priorities"])
 
     def test_partial_old_evidence_cannot_overwrite_the_unresolved_group(self):
         self.old_data()

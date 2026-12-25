@@ -23,11 +23,12 @@ def _recover(c, scope, group, current):
     base = _partition(prior)
     replay = {"targets": {group: base} if base else {}}
     checkpoints = []
+    seen_misses = set()
     for row in rows:
         previous = replay["targets"].get(group)
         checkpoints.append(deepcopy(previous))
         if row["excluded_at"] is None:
-            history.apply(replay, row)
+            history.apply(replay, row, seen_misses)
     result = replay["targets"].get(group, {})
     if not result or any(
         result.get(k) != current.get(k) for k in ("attempts", "independent")

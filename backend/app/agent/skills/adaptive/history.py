@@ -117,31 +117,43 @@ def checkpoint(c, scope, sid, event_id, previous):
     )
 
 
-def apply(state, row):
-    planner.learn(
-        state,
-        {
-            "target": row["target"],
-            "outcome": row["outcome"],
-            "issue": row["issue"],
-            "item": row["variant"],
-        },
-        row["sid"],
-        now=row["created"],
-    )
+def apply(state, row, seen_misses):
+    event = {
+        "target": row["target"],
+        "outcome": row["outcome"],
+        "issue": row["issue"],
+        "item": row["variant"],
+    }
+    key = row["sid"], row["instance"]
+    if row["outcome"] == "miss":
+        seen_misses.add(key)
+    elif (
+        row["outcome"] == "failed"
+        and key not in seen_misses
+        and row["prior"] is not None
+        and json.loads(row["prior"]) != INCOMPLETE
+    ):
+        # The textbook skill only emits 'failed' on the second explicit error.
+        # After expiry the checkpoint precedes BOTH attempts. Restore the
+        # counter only, without creating an evidence row or a second grade.
+        planner.learn(
+            state, {**event, "outcome": "miss"}, row["sid"], now=row["created"]
+        )
+    planner.learn(state, event, row["sid"], now=row["created"])
 
 
 def _legacy_start(rows, index, existing):
     # Pre-upgrade rows have no checkpoints. Only infer an empty starting state
     # when all counters and the last independent proof can be reproduced.
     replay = {"targets": {}}
+    seen_misses = set()
     before = None
     target = rows[index]["target"]
     for i, row in enumerate(rows):
         if i == index:
             before = deepcopy(replay["targets"].get(target))
         if not row["excluded_at"]:
-            apply(replay, row)
+            apply(replay, row, seen_misses)
     reconstructed = replay["targets"].get(target, {})
     for key in (
         "errors",
@@ -191,6 +203,7 @@ def exclude(c, scope, progress, sid, instance, reason, actor):
     if prior is None or ("points" in existing and "points" not in (base or {})):
         base = _legacy_start(rows, start, existing)
     replay = {"targets": {target: base} if base else {}}
+    seen_misses = set()
     now = int(time.time())
     for row in rows[start:]:
         key = (row["sid"], row["event_id"])
@@ -202,7 +215,7 @@ def exclude(c, scope, progress, sid, instance, reason, actor):
                 (now, reason, actor, *scope, *key),
             )
         elif not row["excluded_at"]:
-            apply(replay, row)
+            apply(replay, row, seen_misses)
     state = replay["targets"].get(target)
     if state:
         progress["targets"][target] = state
