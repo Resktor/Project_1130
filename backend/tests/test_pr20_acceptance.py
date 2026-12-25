@@ -89,6 +89,18 @@ class BeforeMerge(ClassroomCase):
     def test_02_time_control(self):
         self.check_time("Glass Hall is ten seconds faster than Market Ramp.")
 
+    def test_02_uncertain_comparison_has_no_learning_evidence(self):
+        self.start()
+        self.reach("time")
+        before = self.memory()
+        self.turn("answer", "Is Glass Hall 10 seconds faster?")
+        self.assertFalse(self.lesson["graded"])
+        self.assertEqual(self.lesson["attempts"], 0)
+        self.assertIn("不计入", self.lesson["feedback"])
+        after = self.memory()
+        self.assertEqual(before["records"], after["records"])
+        self.assertEqual(before["learning"], after["learning"])
+
     def check_contradiction(self, task, text):
         self.start()
         self.reach(task)

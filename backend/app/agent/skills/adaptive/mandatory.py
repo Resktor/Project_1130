@@ -1,12 +1,12 @@
 """Unabridged bank questions and guided oral exchanges, with original answer keys."""
 
-import re
 import secrets
 
 from .... import speaking_workshop
 from .curriculum import TARGETS, Exercise, Grade, grade_destination, norm
 from .materials import INTERESTS
 from .questions import CHECKS, grade_request
+from .route_claims import grade_route
 
 
 def quiz(book, key):
@@ -155,16 +155,8 @@ def grade_task(item, answer, pointing):
     }
     if item.pointing and pointing != facts["point"]:
         return Grade(False, "point", "先核对路线名称和通行条件，再选对应的路线。")
-    if item.target == "units":
-        seconds = key == "time" or (key == "impact" and facts["scenario"] == "B")
-        if re.search(
-            r"\b(?:10|ten)\s*(?:metres?|meters?|m)\b"
-            if seconds
-            else r"\b(?:40|forty)\s*(?:seconds?|secs?|s)\b",
-            answer,
-            re.IGNORECASE,
-        ):
-            return Grade(False, "wrong_unit", TARGETS[item.target].clue)
+    if key in ("time", "distance", "impact", "stairs", "options"):
+        return grade_route(facts, answer)
     if key == "meet":
         return grade_destination(answer)
     if key in CHECKS:
