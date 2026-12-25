@@ -156,8 +156,12 @@ class AgentRuntime:
     def get_state(self, sid, owner):
         return self.store.session(sid, owner)
 
-    def _transition(self, sid, owner, status, allowed, reset=False):
+    def _transition(
+        self, sid, owner, status, allowed, reset=False, *, expected_version=None
+    ):
         state = self.get_state(sid, owner)
+        if expected_version is not None and state["version"] != expected_version:
+            raise HTTPException(409, "课堂已更新，请重新同步")
         if state["status"] not in allowed:
             raise HTTPException(409, "invalid transition")
         snap = state["snapshot"]
@@ -172,10 +176,22 @@ class AgentRuntime:
             )
         with self.store.transaction() as c:
             self.practice.transition(c, state, status)
-            c.execute(
-                "UPDATE agent_session SET status=?,snapshot=?,version=version+1 WHERE id=?",
-                (status, "{}" if reset else dump(state["snapshot"]), sid),
+            # A correction can commit on a worker thread after the snapshot read.
+            # Losing the race must also roll back practice changes and keep jobs alive.
+            updated = c.execute(
+                """UPDATE agent_session SET status=?,snapshot=?,version=version+1
+                   WHERE id=? AND owner=? AND version=? AND status=?""",
+                (
+                    status,
+                    "{}" if reset else dump(snap),
+                    sid,
+                    owner,
+                    state["version"],
+                    state["status"],
+                ),
             )
+            if not updated.rowcount:
+                raise HTTPException(409, "课堂已更新，请重新同步")
             c.execute(
                 "UPDATE agent_job SET status='cancelled' WHERE sid=? AND status IN ('pending','running')",
                 (sid,),
@@ -193,18 +209,28 @@ class AgentRuntime:
             sid, owner, Event(type="ready"), model_factory=model_factory
         )
 
-    def pause(self, sid, owner):
-        return self._transition(sid, owner, "paused", ["running"])
+    def pause(self, sid, owner, *, expected_version=None):
+        return self._transition(
+            sid, owner, "paused", ["running"], expected_version=expected_version
+        )
 
-    def resume(self, sid, owner):
-        state = self._transition(sid, owner, "running", ["paused"])
+    def resume(self, sid, owner, *, expected_version=None):
+        state = self._transition(
+            sid, owner, "running", ["paused"], expected_version=expected_version
+        )
         if not state["snapshot"]:
             return self.submit_event(sid, owner, Event(type="ready"))
         self.schedule(state)
         return state
 
-    def stop(self, sid, owner):
-        return self._transition(sid, owner, "stopped", ["created", "paused", "running"])
+    def stop(self, sid, owner, *, expected_version=None):
+        return self._transition(
+            sid,
+            owner,
+            "stopped",
+            ["created", "paused", "running"],
+            expected_version=expected_version,
+        )
 
     def reset(self, sid, owner):
         return self._transition(

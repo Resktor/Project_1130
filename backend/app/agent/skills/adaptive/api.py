@@ -344,7 +344,9 @@ async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
             raise HTTPException(409, "课堂已更新")
         if body.action == "resume" and not state["snapshot"]:
             raise HTTPException(409, "请重新选择课程")
-        result = getattr(runtime, body.action)(sid, owner)
+        result = getattr(runtime, body.action)(
+            sid, owner, expected_version=body.version
+        )
     else:
         kind = {"answer": "text", "help": "help"}.get(body.action, "click")
         text = ""

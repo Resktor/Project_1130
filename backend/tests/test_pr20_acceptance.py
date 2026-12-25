@@ -150,14 +150,28 @@ class BeforeMerge(ClassroomCase):
         self.check_assistance(manual=True)
 
     def test_04_pause_cannot_overwrite_exclusion(self):
+        self.check_concurrent_correction("pause")
+
+    def test_04_resume_cannot_overwrite_exclusion(self):
+        self.check_concurrent_correction("resume")
+
+    def test_04_stop_cannot_overwrite_exclusion(self):
+        self.check_concurrent_correction("stop")
+
+    def test_04_correction_after_request_check_before_runtime_check(self):
+        self.check_concurrent_correction("pause", hold_read=1)
+
+    def check_concurrent_correction(self, action, hold_read=2):
         self.fail_destination()
+        if action == "resume":
+            self.turn("pause")
         runtime = app.state.runtime
         memory = runtime.skills["textbook"].memory
         entry = self.memory()
         record = entry["records"][0]
-        pause_body = {
+        request = {
             "event_id": uid(),
-            "action": "pause",
+            "action": action,
             "version": self.lesson["version"],
         }
         correction = {
@@ -176,7 +190,7 @@ class BeforeMerge(ClassroomCase):
 
         def exclude(*args, **kwargs):
             entered.set()
-            self.assertTrue(ready.wait(5), "The pause did not read its snapshot.")
+            self.assertTrue(ready.wait(5), "The transition did not read its snapshot.")
             try:
                 return orig_exclude(*args, **kwargs)
             finally:
@@ -185,11 +199,11 @@ class BeforeMerge(ClassroomCase):
         def read(*args, **kwargs):
             state = orig_get(*args, **kwargs)
             reads.append(state["version"])
-            if len(reads) == 2:
+            if len(reads) == hold_read:
                 ready.set()
                 self.assertTrue(
                     finished.wait(5),
-                    "Correction did not commit before the pause write.",
+                    "Correction did not commit before the transition.",
                 )
             return state
 
@@ -202,14 +216,16 @@ class BeforeMerge(ClassroomCase):
                 self.client.post, f"{URL}/memory/{SPEAK}/exclude", json=correction
             )
             self.assertTrue(entered.wait(5))
-            pause = self.client.post(self.url + "/turns", json=pause_body)
+            transition = self.client.post(self.url + "/turns", json=request)
             self.assertTrue(
                 ready.is_set(),
                 "Update the barrier if the transition read path has changed.",
             )
             self.assertEqual(future.result(timeout=7).status_code, 200)
-        self.assertIn(pause.status_code, (200, 409))
+        self.assertEqual(transition.status_code, 409)
+        original_status = self.lesson["status"]
         self.lesson = self.client.get(self.url).json()
+        self.assertEqual(self.lesson["status"], original_status)
         data = self.memory()
         self.assertTrue(data["records"][0]["excluded_at"])
         self.assertEqual(data["learning"]["priorities"], [])
