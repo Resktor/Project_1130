@@ -155,7 +155,7 @@ def clear(memory, scope, expected, *, include_work):
     with memory.store.transaction() as c:
         _guard(c, scope, expected)
         rows = c.execute(LESSONS, scope).fetchall()
-        if any(row["status"] in {"created", "running", "paused"} for row in rows):
+        if any(row["status"] in {"running", "paused"} for row in rows):
             raise HTTPException(409, "本章还有未结束的课堂，请先完成或结束课堂。")
         tasks = set()
         for row in rows:

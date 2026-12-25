@@ -64,6 +64,9 @@ class Skill(ABC):
         if settings.course is not None:
             raise HTTPException(422, "this skill does not accept a textbook")
 
+    def validate_activation(self, c, state: dict) -> None:
+        """Optional guard inside the start/resume write transaction. No external I/O."""
+
     def suppress_hint(self, ctx: "Context") -> bool:
         return False
 

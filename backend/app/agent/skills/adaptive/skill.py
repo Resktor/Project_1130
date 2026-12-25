@@ -53,6 +53,31 @@ class Textbook(Skill):
         if content["catalog"]["book"]["id"] != settings.course.book:
             raise HTTPException(404, "本书没有该章节")
 
+    def validate_activation(self, c, state):
+        # New sessions must also respect paused work. If an older database
+        # has duplicate paused sessions, the learner can resume any one of them.
+        other = c.execute(
+            """SELECT id FROM agent_session
+               WHERE owner=? AND student=? AND id<>?
+                 AND json_extract(config,'$.skill')='textbook'
+                 AND json_extract(config,'$.course.unit')=?
+                 AND (status='running' OR (status='paused' AND ?='created'))
+               ORDER BY (status='running') DESC, rowid LIMIT 1""",
+            (
+                state["owner"],
+                state["student"],
+                state["id"],
+                state["config"]["course"]["unit"],
+                state["status"],
+            ),
+        ).fetchone()
+        if other:
+            raise HTTPException(
+                409,
+                "本章已有课堂，请先继续或结束原课堂。",
+                headers={"X-Existing-Session": other["id"]},
+            )
+
     def suppress_hint(self, ctx):
         return True
 

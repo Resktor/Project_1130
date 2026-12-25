@@ -226,10 +226,13 @@ def sessions(c, owner, student):
             json_extract(snapshot,'$.mandatory_total') AS mandatory_total,
             json_extract(snapshot,'$.extra_total') AS extra_total FROM agent_session
             WHERE owner=? AND student=? AND json_extract(config,'$.skill')='textbook'
-            AND status IN ('running','paused') ORDER BY rowid""",
+            AND status IN ('running','paused') ORDER BY (status='running') DESC, rowid""",
         (owner, student),
     )
-    return {row["unit"]: dict(row) for row in rows}
+    by_unit = {}
+    for row in rows:
+        by_unit.setdefault(row["unit"], []).append(dict(row))
+    return by_unit
 
 
 def last_completed(c, owner, student):
@@ -264,6 +267,7 @@ def directory(owner, student, memory):
             data = dict(row)
             volume = json.loads(data.pop("metadata"))
             current = books.setdefault(volume["id"], {**volume, "chapters": []})
+            lessons = live.get(unit, [])
             current["chapters"].append(
                 {
                     **data,
@@ -272,7 +276,8 @@ def directory(owner, student, memory):
                     "memory": summary(progress, definition.targets),
                     "track_label": definition.label,
                     "legacy_entry": definition.legacy_entry,
-                    "session": live.get(unit),
+                    "session": lessons[0] if lessons else None,
+                    "other_sessions": lessons[1:],
                     "review_id": reviewed.get(unit),
                 }
             )

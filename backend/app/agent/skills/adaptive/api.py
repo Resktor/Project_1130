@@ -281,8 +281,8 @@ async def start(body: Start, owner: Owner, request: Request):
         motion="preview",
     )
     sid = runtime.create_session(owner, config)["id"]
-    job = runtime.start(sid, owner, model_factory=lesson_provider(runtime, body))
     try:
+        job = runtime.start(sid, owner, model_factory=lesson_provider(runtime, body))
         return await finish(runtime, sid, owner, job)
     except HTTPException:
         if not runtime.get_state(sid, owner)["snapshot"]:

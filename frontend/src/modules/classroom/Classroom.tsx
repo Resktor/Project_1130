@@ -418,7 +418,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
                     course={course}
                     records={records}
                     busy={busy}
-                    select={() => void open(course)}
+                    select={(session) => void open({ ...course, session })}
                     open={() => onSelect(course.unit)}
                     review={(id) => void review(id)}
                     memoryDetails={() => setHistory(course)}

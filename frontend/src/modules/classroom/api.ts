@@ -20,6 +20,13 @@ export type Book = {
   subtitle: string;
   chapters: Course[];
 };
+type OngoingLesson = {
+  id: string;
+  status: string;
+  mandatory_done: number | null;
+  mandatory_total: number | null;
+  extra_total: number | null;
+};
 export type Course = {
   book: string;
   unit: string;
@@ -40,13 +47,8 @@ export type Course = {
     due?: string[];
     upcoming?: { label: string; at: number }[];
   };
-  session: {
-    id: string;
-    status: string;
-    mandatory_done: number | null;
-    mandatory_total: number | null;
-    extra_total: number | null;
-  } | null;
+  session: OngoingLesson | null;
+  other_sessions?: OngoingLesson[];
   review_id: string | null;
 };
 export type Outcome = 'independent' | 'revised' | 'assisted' | 'failed' | 'skipped' | 'withdrawn';

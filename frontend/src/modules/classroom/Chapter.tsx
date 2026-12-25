@@ -192,7 +192,7 @@ export function CourseCard({
   course: Course;
   records: boolean;
   busy: boolean;
-  select: () => void;
+  select: (lesson: Course['session']) => void;
   open: () => void;
   review: (id: string) => void;
   memoryDetails: () => void;
@@ -268,8 +268,25 @@ export function CourseCard({
             查看与管理记忆
           </button>
         )}
+        {session && !!course.other_sessions?.length && (
+          <details className="memory-results">
+            <summary>本章另有 {course.other_sessions.length} 节未完成课堂</summary>
+            {session.status === 'running' && <p>请先暂停当前课堂，再切换到其他进度。</p>}
+            {course.other_sessions.map((other, index) => (
+              <button
+                key={other.id}
+                className="class-link"
+                disabled={busy || session.status === 'running'}
+                onClick={() => select(other)}
+              >
+                继续课堂 {index + 2} · 已完成 {other.mandatory_done ?? 0} /{' '}
+                {other.mandatory_total ?? course.required_count} 项
+              </button>
+            ))}
+          </details>
+        )}
         <div className="book-actions">
-          <button className="class-primary" disabled={busy} onClick={select}>
+          <button className="class-primary" disabled={busy} onClick={() => select(session)}>
             {session ? '继续学习' : '开始学习'}
             <ArrowRight size={17} />
           </button>

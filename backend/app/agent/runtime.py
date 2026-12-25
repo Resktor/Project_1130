@@ -192,6 +192,8 @@ class AgentRuntime:
             )
             if not updated.rowcount:
                 raise HTTPException(409, "课堂已更新，请重新同步")
+            if status == "running":
+                self.skills[state["config"]["skill"]].validate_activation(c, state)
             c.execute(
                 "UPDATE agent_job SET status='cancelled' WHERE sid=? AND status IN ('pending','running')",
                 (sid,),
