@@ -264,7 +264,13 @@ const credentials = randomBytes(18).toString('base64url');
         for (const [j, role] of sample.split(',').entries())
           await page.locator('.answer-fields select').nth(j).selectOption(role);
       } else if (key === 'revise') {
-        assert.equal(await page.getByLabel('我的四段作文').inputValue(), sample);
+        const essay = page.getByLabel('我的四段作文');
+        assert.equal(await essay.inputValue(), sample);
+        const edited = sample + ' My own wording.';
+        await essay.fill(edited);
+        await page.reload();
+        assert.equal(await essay.inputValue(), edited);
+        await essay.fill(sample);
         await shot('essay');
       } else await answer.fill(sample);
       await submit();
@@ -273,6 +279,7 @@ const credentials = randomBytes(18).toString('base64url');
     await page.getByText('本次学习小结', { exact: true }).waitFor();
     assert.equal(await page.locator('.lesson-summary li').count(), 12);
     await page.getByText('导出全文', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => Object.keys(sessionStorage).some((k) => k.startsWith('wk.classroom.draft.'))), false);
     await click('返回课程目录');
     await page.getByTestId('learning-records').click();
     await click('查看上次小结', page.getByTestId('course-unit-3'));

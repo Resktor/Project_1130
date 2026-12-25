@@ -1,3 +1,4 @@
+import { clearDrafts } from './drafts';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -126,6 +127,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
   }
   useEffect(() => {
     const expired = () => {
+      clearDrafts();
       setBooks([]);
       setStudent(null);
       setCurrent(undefined);
@@ -156,7 +158,10 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
         if (abort.signal.aborted) return;
         setStudent(alias);
         setChecking(false);
-        if (!alias) return;
+        if (!alias) {
+          clearDrafts();
+          return;
+        }
         const id = new URLSearchParams(location.search).get('lesson');
         if (id) {
           try {

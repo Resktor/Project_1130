@@ -201,6 +201,7 @@ def visible(state):
         essay := snap.get("portfolio", {}).get("revise")
     ):
         view["essay"] = essay
+        view["essay_is_draft"] = snap.get("essay_is_draft", False)
     view["rounds"] = [
         {"label": r["label"], "outcome": r["outcome"], "required_id": r["required_id"]}
         for r in snap["rounds"]

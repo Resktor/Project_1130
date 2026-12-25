@@ -181,6 +181,11 @@ class Textbook(Skill):
             snap["feedback"] = grade.feedback
             ctx.committed_events.append(("lesson.ungraded", {"issue": grade.issue}))
             return
+        if snap["track"] == "writing" and snap["required_id"] == "revise":
+            # A real draft belongs to its author even if the format check fails.
+            snap.setdefault("portfolio", {})["revise"] = ctx.event.text
+            snap["exercise"]["facts"]["draft"] = ctx.event.text
+            snap["essay_is_draft"] = not grade.passed
         if grade.passed:
             if snap["track"] == "writing" and snap["required_id"] in (
                 "draft",
@@ -190,7 +195,6 @@ class Textbook(Skill):
                 "explain",
                 "solo",
                 "ending",
-                "revise",
             ):
                 snap.setdefault("portfolio", {})[snap["required_id"]] = ctx.event.text
             outcome = (

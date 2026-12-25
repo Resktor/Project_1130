@@ -65,3 +65,29 @@ class Teaching(ClassroomCase):
             [(a["target"], a["done"]) for a in agenda],
             [("units", True), ("access", False)],
         )
+
+    def test_under_length_revision_stays_available_as_a_draft(self):
+        self.start("unit-3")
+        for _ in range(11):
+            self.correct()
+            self.turn("next")
+        self.assertEqual(self.lesson["required_id"], "revise")
+        draft = "Social media shapes daily life.\n\nIt connects friends.\n\nIt can distract us.\n\nWe should be careful."
+        self.turn("answer", draft)
+        self.assertEqual(self.client.get(self.url).json()["exercise"]["draft"], draft)
+        final = draft + " I will add more details."
+        self.turn("answer", final)
+        self.assertEqual(self.lesson["outcome"], "failed")
+        self.turn("next")
+        self.complete()
+        review = self.client.get(self.url).json()
+        self.assertEqual(review["essay"], final)
+        self.assertTrue(review["essay_is_draft"])
+        self.assertEqual(review["rounds"][11]["outcome"], "failed")
+        with transaction() as c:
+            self.assertFalse(
+                any(
+                    "add more details" in row[0]
+                    for row in c.execute("SELECT detail FROM agent_trace")
+                )
+            )

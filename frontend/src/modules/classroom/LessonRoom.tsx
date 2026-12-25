@@ -1,3 +1,4 @@
+import { clearDrafts, readDraft, saveDraft } from './drafts';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -64,14 +65,14 @@ function Summary({ lesson, home, records }: { lesson: Lesson; home: () => void; 
         </p>
         {lesson.essay && (
           <details className="essay-review" open>
-            <summary>我的作文</summary>
+            <summary>{lesson.essay_is_draft ? '我的作文草稿 · 格式仍需修改' : '我的作文'}</summary>
             <p lang="en">{lesson.essay}</p>
             <a
               className="class-link"
               href={'data:text/plain;charset=utf-8,' + encodeURIComponent(lesson.essay)}
-              download="我的英语作文.txt"
+              download={lesson.essay_is_draft ? '英语作文草稿.txt' : '我的英语作文.txt'}
             >
-              导出全文
+              {lesson.essay_is_draft ? '导出草稿' : '导出全文'}
             </a>
           </details>
         )}
@@ -114,9 +115,8 @@ function Summary({ lesson, home, records }: { lesson: Lesson; home: () => void; 
 type Props = { lesson: Lesson; update: (lesson: Lesson) => void; home: () => void; records: boolean };
 
 export function LessonRoom({ lesson, update, home, records }: Props) {
-  const [draft, setDraft] = useState(() =>
-    lesson.exercise.response === 'essay' ? (lesson.exercise.draft ?? '') : '',
-  );
+  const [draft, setDraft] = useState(() => readDraft(lesson));
+  const [localSave, setLocalSave] = useState<boolean>();
   const [point, setPoint] = useState<Point>();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -147,12 +147,16 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
 
   function show(next: Lesson) {
     if (!live.current) return;
+    if (next.task !== task || next.graded || next.status === 'stopped') {
+      clearDrafts(lesson);
+      setLocalSave(undefined);
+    }
     if (next.status === 'stopped') {
       home();
       return;
     }
     if (next.task !== task) {
-      setDraft(next.exercise.response === 'essay' ? (next.exercise.draft ?? '') : '');
+      setDraft(readDraft(next));
       setPoint(undefined);
       setEditing(false);
     }
@@ -401,12 +405,21 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
               <AnswerInput
                 item={exercise}
                 value={draft}
-                onChange={setDraft}
+                onChange={(value) => {
+                  setDraft(value);
+                  if (lesson.track === 'writing' && ['essay', 'text', 'fields'].includes(exercise.response))
+                    setLocalSave(saveDraft(lesson, value));
+                }}
                 field={field}
                 busy={busy}
                 writing={lesson.track === 'writing'}
                 listen={lesson.track === 'listening'}
               />
+              {localSave !== undefined && (
+                <p className="class-note" role="status">
+                  {localSave ? '未提交的编辑暂存在本标签页，退出登录时清除。' : '浏览器无法暂存编辑，请先提交再刷新。'}
+                </p>
+              )}
               <div className="exercise-actions">
                 <div className="action-tools">
                   <button

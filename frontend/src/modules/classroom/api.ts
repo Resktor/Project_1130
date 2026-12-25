@@ -1,3 +1,4 @@
+import { clearDrafts } from './drafts';
 import type { Materials } from '../speaking/session';
 import { buildLlmOverride, isGlobalLlmEnabled, loadLlmConfig } from '../../agent/llmClient';
 import { BackendError, requestJson } from '../../api/backendClient';
@@ -82,6 +83,7 @@ export type Lesson = {
   extra_total: number;
   required_id: string | null;
   essay?: string;
+  essay_is_draft?: boolean;
   reason: string;
   target: string;
   exercise: Exercise;
@@ -125,6 +127,7 @@ export const SESSION_EXPIRED = 'classroom.expired';
 export const ACCOUNT_CHANGED = 'classroom.changed';
 
 export function notifyAccountChange() {
+  clearDrafts();
   // Invalidate stale views in other tabs. No identifier or credential is sent.
   if (typeof BroadcastChannel === 'undefined') return;
   const channel = new BroadcastChannel(ACCOUNT_CHANGED);
