@@ -4,6 +4,8 @@
 
 基线为 `c9ddf46`，开发分支为 `refactor/agent-skill-boundaries`。本次把课程判断移出 Runtime 和 Loop，拆分内置技能，统一管理课堂上下文、通用记忆与课程记忆提交。入口和示例见[运行手册](agent-runtime.md)。
 
+**验收状态**　下表记录已有用例的结果。2026-12-25 补充检查又复现了[五项待修复问题](#待修复问题的复现与验收)，涉及收音、评分、跨课复练和课程扩展。
+
 | 验证 | 结果 | 核对方式 |
 |---|---|---|
 | 后端回归 | 主分支基线 253 项，`34e47ed` 时 342 项，`01006a6` 时 399 项，`09fbea5` 时 427 项，本轮 459 项通过 | Python 3.12，临时 SQLite，包含独立进程、并发、取消、语音准备、口语收音和失败恢复。另从 Git 归档运行一键检查，构建产物与浏览器测试版本一致 |
@@ -49,15 +51,85 @@
 
 **留待后续**　当前三章 43 项必做题中，42 项在模型模式下最多选择预设引导策略，另 1 项从限定的迎新情境中选择。该统计仅针对必做题，见[生成约束](../backend/app/agent/skills/adaptive/generator.py)。本轮不扩展生成策略，也不开展真机接入。按 [Android 启动配置](../tablet/src/main/python/tablet_agent.py)在本机加载服务，发现[服务入口](../backend/app/main.py)没有注册新书架的 14 个接口。另用本地测试客户端模拟 HTTPS 同源访问，书架返回 200，收音和真机操作均被[来源检查](../backend/app/speaking_api.py)拒绝并返回 403。没有连接物理设备、调用在线识别或变更设备权限。
 
+### 待修复问题的复现与验收
+
+在 `018b037` 上，459 个后端测试和 7 组浏览器回归通过。以下补充场景仍可复现，尚未通过修复验收。优先级建议见[未解决问题清单](../REQUIREMENTS.md#仍未解决的问题)。
+
+每组从临时账号和独立 SQLite 开始，跨课使用同一账号，其余题按教材示例作答。浏览器使用平板视口、静音流、模拟识别和本地教材录音。未使用真实学生数据、在线服务或实体设备。下列反例用于回归检查，不能据此估算课堂误判率。
+
+**已写入记忆的误判**　按[记忆管理说明](student-memory.md#怎样核对和纠正记录)核实具体题次后可排除判定，操作不可撤回。临时账号排除误判后，「追问时间和距离」的掌握标记撤销，已完成的教材题保留。另一组排除词形判定后，下一课恢复了 1 项对应加练。
+
+#### 等待确认时重新收音
+
+在「校园问路与指引」开启本课自动收音，答完第 1 题。第 2 题模拟未听到语音，确认音轨已停止，页面出现「再说一次」和「确认提交」。分别检查以下操作。
+
+| 操作 | 实测结果 |
+|---|---|
+| 在等待页静置 2 秒 | 累计收音请求保持 2 次，只有第 1 题提交过 |
+| 只点「给我提示」，或插问「seconds 是什么意思？」后收起面板 | 同一题发出第 3 次收音请求。提示场景下，随后送入置信度 0.97 的新片段，系统自动提交、记为受助并追加 1 题。原静默片段未评分 |
+| 另用置信度 0.49 的转写进入确认页，点提示后清空文字并移开焦点 | 点提示后转写还在，确认和重说按钮消失。清空文字并移开焦点后重新收音 |
+| 先点「关闭自动收音」，再点提示并打字提交 | 收音请求数保持不变，只记录 1 次手动提交，可在修复前临时使用 |
+
+**修复验收（R12）**　[收音状态](../frontend/src/modules/classroom/useLessonListening.ts)应在同一题的求助和编辑期间保留确认入口。收音请求数和答案数均不得增加。点「再说一次」只开启一次新收音，确认文字只提交一次。另测正常高置信度回答仍可免点击提交。
+
+#### 问路课误判意图和推荐路线
+
+连续完成 A、B 两个情境。下列五句在两课均被判为独立正确。第 2、3 题另用置信度 0.98 的模拟语音提交，转写与输入一致，误判相同。第二课「向导问路」和「追问时间和距离」显示已掌握。
+
+| 题次与目标 | 被误判为正确的回答 | 应继续接受的对照回答 |
+|---|---|---|
+| 2　询问能否走台阶 | Can you take a photo of the stairs? | Can you use the stairs with that suitcase? |
+| 3　询问路线偏好 | Which train is faster, the short one or the long one? | Would you prefer to arrive sooner or walk less? |
+| 13　问怎么去学生中心 | How do I get from the Student Center to the Main Gate? | How do I get from the Main Gate to the Student Center? |
+| 14　说明要避开台阶并问路 | I can't use the step-free route. Which path can I take? | I need a step-free route. Which path can I take? |
+| 15　追问步行用时 | How long is the English class? | How long does it take to walk to the Student Center? |
+
+第 11 题另测两次「比较正确、推荐错误」的回答。A 要求少走路，回答 `Although Market Ramp is shorter than Glass Hall, I recommend Glass Hall.`。B 要求更快，回答 `Although Glass Hall is faster than Market Ramp, I recommend Market Ramp.`。两次都获得独立正确，第二课「比较路线」显示已掌握。
+
+第 9 题回答 `Glass Hall is ten seconds faster than Market Ramp. Actually, Market Ramp is faster.` 时，第二句推翻了第一句，系统仍反馈「路线、比较方向和差值都正确」。
+
+**修复验收（R05、R06、A03）**　[问句评分](../backend/app/agent/skills/adaptive/questions.py)要核对动作、对象、起终点和否定范围。[路线评分](../backend/app/agent/skills/adaptive/route_claims.py)要分别核对比较事实和最终推荐。明确错误应指出原因，含义不明时先澄清且不记错。以上反例均不得计为独立正确或用于跨课掌握，右列对照仍应通过。
+
+#### 时间题提前解除距离复练
+
+1. 完成问路课 A。进入 B 后，第 10 题连续两次回答 `Glass Hall is forty meters shorter than Market Ramp.`。实际是远 40 米，系统已记录 `campus_distance` 的两次方向错误。跳过只要求数字和单位的加练。
+2. 独立答对 B 第 18 题「改道多花 10 秒」，完成本课。再次进入 A，第 9 题前仍有 1 项待做的距离加练。
+3. 第 9 题独立答对「Glass Hall 快 10 秒」。此时还没复测哪条路更远，`units` 的错误计数已归零，待做加练变为 0。第 10 题原题仍出现，页面提示「这个知识点已掌握」。
+
+**修复验收（R06、R10、A05）**　检查[课表归组](../backend/app/agent/skills/adaptive/syllabus.py)、[距离加练](../backend/app/agent/skills/adaptive/route_practice.py)和[掌握判定](../backend/app/agent/skills/adaptive/planner.py)。答对时间差或只说对米数时，距离方向仍是重点。换一组路线数据，独立说对哪条更远并达到同一错点的跨课复测条件后，才撤下未展示的对应加练。每课保留 20 项教材必做。
+
+#### 词形练习漏记答案线索
+
+在「校园晨间与阅读社团」第 6 题 `voc-q2` 连续两次错填 `prepare`，确认「prepare 的过去式」成为重点。用不同测试账号分别复现以下路径。
+
+| 路径 | 实测结果 |
+|---|---|
+| 第一课在加练独立答对。下一课先完整播放含 `Our teacher prepared a fun story about space travel.` 的原音，再填 `prepared` | 客户端播放 3.84 秒，提交未带播放标记。系统记为独立完成，解除重点并撤下加练 |
+| 第一课在加练连点三次提示，看到 `prepared` 后连续换题四次回到原句，再答对 | 受助标记已重置，系统记为独立完成。下一课答对原题后解除重点。先答错一次再换回同一句也会漏算先前尝试 |
+
+**修复验收（R06、R07、A04、A05）**　核对[教材播放](../frontend/src/modules/classroom/LessonMaterial.tsx)与[换题和评分](../backend/app/agent/skills/adaptive/skill.py)。原音直接给出词形时，保留当题成绩，不能据此确认独立掌握。听辨题必需的原音仍可作为听辨依据。换回同一句时，已看答案后答对计受助，先答错再自行改对计自行修正。无提示的新句子仍可用于独立复测。
+
+#### 扩展课复用目标标识时判定不一致
+
+使用[方向反义词示例](../backend/tests/test_classroom_extensions.py)，只替换课程目标表、课表、原题和加练使用的目标标识。保留同一评分函数，每组用新库。第一课对 `south` 依次错答 `west`、`east`，加练对 `east` 独立答对 `west`。第二课对 `south` 独立答对 `north`。
+
+| 目标标识 | 相同四条证据产生的结果 | 待做加练 |
+|---|---|---|
+| `opposite`、`comparison` | 方向反义词已掌握 | 0 |
+| `access` | 新记录显示「旧记录待复核」 | 1 |
+| `destination` | 方向反义词仍为重点 | 1 |
+
+**修复验收（模块职责清楚）**　[目标映射](../backend/app/agent/skills/adaptive/focus.py)和[掌握证据](../backend/app/agent/skills/adaptive/evidence.py)应遵循所属课程的定义。四组词汇课均应显示已掌握、待做加练为 0。内置问路课仍按原有无障碍和目的地规则验收。
+
 ### 逐项验收与复查
 
-本轮按[已确认需求](../REQUIREMENTS.md)检查现有三章。整书电子化暂缓。下表记录本地已复现的行为，未使用真实学生成绩。
+下表保留按[已确认需求](../REQUIREMENTS.md)检查现有三章时的用例结果。整书电子化暂缓。检查使用模拟学生数据。有关组合操作和跨课表现的例外，见[补充复查](#待修复问题的复现与验收)。
 
 | 范围 | 本地观察 | 可复查的测试 |
 |---|---|---|
 | R01、R09 登录选课 | 选书、选章、断网重试、退出后旧凭证失效，同账号重新登录后可续课。其他账号看不到本人的记录 | [浏览器](../tests/classroomCatalog.cjs)、[账号与课程](../backend/tests/test_classroom_catalog.py) |
 | R02、R10 动态备课与必做题 | 听说 11、口语 20、写作 12 项全部保留。先修关系、时长、错因和偏好影响加练或提示，教材顺序不变。模型不能用生成文本暗示错误选项，预算不足时回到本地材料 | [生成](../backend/tests/test_classroom_generation.py)、[教学](../backend/tests/test_classroom_teaching.py) |
-| R03、R04、R05 课堂调整 | 问路接受多种有效问法。询问自己、无关问句与无法判定的表达不能冒充正确答案。插问词义不推进主课。低置信度转写可核对，未确认不提交 | [口语、插问和收音](../tests/classroomExtension.cjs)、[收音授权](../backend/tests/test_classroom_voice.py) |
+| R03、R04、R05 课堂调整 | 问路接受多种有效问法。原用例中询问自己、无关问句与无法判定的表达均未计为正确。插问词义不推进主课。单次收音的低置信度转写可核对，未确认不提交 | [口语、插问和收音](../tests/classroomExtension.cjs)、[收音授权](../backend/tests/test_classroom_voice.py) |
 | R06、R07 跨课记忆 | 同类错误聚合，受助不直接掌握。跨课换题独立通过后撤掉未展示的常规加练。误判可排除并重算，旧记录不足时拒绝猜测。刷新可恢复作文，未达标修订仍能回看 | [重算与清理](../backend/tests/test_classroom_memory.py)、[书架](../tests/classroomCatalog.cjs) |
 | R08 悟空互动 | 模拟单次收音、失焦和断流，未重新同意不再收音。过期回执、缺失通道、设备状态不明和重试均受保护，学生仍可用平板继续 | [设备](../backend/tests/test_classroom_devices.py)、[语音](../backend/tests/test_classroom_voice.py) |
 | R11 选课后准备语音 | 未开课和未授权时无语音请求。开课后只提前准备所选路线的 4 句必做台词。前进一项只新增一句，缓存命中时播放不再次合成 | [预合成与播放](../backend/tests/test_classroom_narration.py)、[浏览器](../tests/classroomVoice.cjs) |
