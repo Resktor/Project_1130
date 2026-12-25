@@ -8,7 +8,12 @@
 
 ## 一、纯 Node 算法测试（无需浏览器与后端，2 个）
 
-直接 `node tests/<文件名>` 即可运行，无网络和硬件依赖：
+这两项脚本直接导入前端 TypeScript 源文件，无网络和硬件依赖。Node 22.16 可这样运行。
+
+```sh
+node --experimental-strip-types tests/writingReaction.mjs
+node --experimental-strip-types tests/writingVision.mjs
+```
 
 - `writingReaction.mjs`：写作反馈动作映射规则
 - `writingVision.mjs`：写作姿态/视线观察判定逻辑
@@ -27,7 +32,7 @@
 
 ### Unit 2 · 情境口语（10 个）
 - `speakingWelcome.cjs`：迎新服务台快速练习全流程与顶栏统一模型配置
-- `speakingWorkshop.cjs`：完整课五段规则回归（拦截全部设备请求）
+- `speakingWorkshop.cjs` 覆盖完整课五段规则，拦截全部设备请求。另运行 `TEST_FOCUS=1 node tests/speakingWorkshop.cjs` 检查跨课重点复练。
 - `speakingAgent.cjs`：口语 Agent 协议边界与回执契约
 - `speakingMotion.cjs`：平板动作 UI 契约与失败恢复（拦截全部设备 POST）
 - `speakingObservation.cjs`：主动观察计时与举手模拟（可选 `SIMULATE_HANDS=1`）

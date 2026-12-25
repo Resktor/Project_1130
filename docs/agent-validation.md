@@ -1,8 +1,45 @@
 # Agent Runtime 验收与代码审查
 
-基线为 Resktor/Project_1130 的 1dbf3ac。开发分支 feat/agent-runtime。保留旧课堂及页面入口，在后端引入共享执行引擎和可独立运行的 v1 服务。没有更换课程素材、配对信息、密钥或启用旧 Mac 桌面 Agent。
+## 本次模块化改造
 
-## 测试记录
+基线为 `c9ddf46`，开发分支为 `refactor/agent-skill-boundaries`。本次把课程判断移出 Runtime 和 Loop，拆分内置技能，统一管理课堂上下文、通用记忆与课程记忆提交。入口和示例见[运行手册](agent-runtime.md)。
+
+| 验证 | 结果 | 核对方式 |
+|---|---|---|
+| 后端回归 | 基线 253 项，改造后 265 项通过 | Python 3.12，临时 SQLite，包含独立进程、并发、取消和失败恢复 |
+| 新增课程 | 通过 | 单独运行词汇课和抽题工具，完成答错、重试、结课及记忆写入。进程未加载内置课程、USB 和无线设备模块。另通过独立服务 HTTP 接口验证教师不能直接执行仅限技能使用的工具 |
+| 课堂与个人记忆 | 通过 | 同一学生两节课可并发追加记录，旧题卡刷新后不误判，写作提示和模型历史工具不会读入口语弱项。注入写入故障后，重点、学情证据、快照与 KV 一起回滚 |
+| 新技能自有记忆 | 通过 | Runtime 启动后注册带独立数据表的课程，验证只初始化一次、失败重试不重复写入、按学生清除 |
+| 双向兼容 | 通过 | 旧代码生成两次同类错误的暂停课，新代码续课答对一道复练，再切回旧代码继续主课。各阶段 SQLite 完整性检查通过，表定义和迁移校验值一致 |
+| OpenAPI | 一致 | 合并服务生成的规范与 [openapi.json](openapi.json) 相同，共 78 个路径，独立服务与其中的 34 个 v1 路径对应 |
+| 前端 | 通过 | TypeScript 类型检查、Vite 构建、两项写作算法脚本。写作停顿提示中的模型配置按钮可用，未启用模型时没有取景请求 |
+| 浏览器回归 | 38 组全部通过 | Chrome 与 Playwright，35 个可离线运行的浏览器脚本，另测独立服务调试台、跨课重点复练及模拟举手。每组使用独立临时库 |
+| 文档与工具 | 通过 | Ruff 检查、4 项个性化数据结构测试、手册中的 Intro 技能实际开课和结课、4 张 Mermaid 图解析与渲染 |
+| 平板课程资源 | 通过 | 在临时目录运行打包脚本，校验归档完整性和共享 Python 模块。未安装 APK |
+
+本次使用合成学生数据、本地模型夹具和模拟设备。未调用线上推理或在线 ASR/TTS，未连接实体机器人、摄像头、麦克风和学校业务系统。真实教学效果、设备安全与线上时延仍需现场验收。
+
+### 复现本次检查
+
+从仓库根目录执行。单元测试使用临时数据库，浏览器回归另按[场景清单](../tests/README.md)运行。Node 22.16 直接导入 TypeScript 时使用类型擦除开关。
+
+```sh
+backend/.venv/bin/python check.py
+(cd backend && .venv/bin/python -m unittest tests.test_agent_modularity tests.test_agent_runtime -v)
+backend/.venv/bin/python docs/design/check_personalization.py -v
+node --experimental-strip-types tests/writingReaction.mjs
+node --experimental-strip-types tests/writingVision.mjs
+```
+
+浏览器回归使用 `classroom:app` 监听 `127.0.0.1:5173`。在常规脚本之外，以 `TEST_FOCUS=1` 运行 `speakingWorkshop.cjs`，以 `SIMULATE_HANDS=1` 运行 `speakingObservation.cjs`。调试台用一次性教师账号在合并服务和 `app.agent.server:app` 各运行一次。本次关闭所有真机测试开关，跳过仅支持真机的 `posePopup.cjs` 和 `speakingSpeaker.cjs`。
+
+回归中发现写作课停顿提示会在松手时误判为编辑，导致“打开模型配置”按钮在点击前消失。修复后 `storyPause.cjs` 验证按钮能打开设置、开关仍未勾选且没有请求画面。其余脚本调整覆盖忙碌时禁用重开、模型请求失败时保留原文、连续删改直接求助、耳机断线恢复及全文审阅。
+
+审查时先看[技能契约](../backend/app/agent/skill.py)与[独立扩展测试](../backend/tests/test_agent_modularity.py)，再沿 [Runtime](../backend/app/agent/runtime.py)、[上下文](../backend/app/agent/context.py)、[Loop](../backend/app/agent/loop.py)、[记忆提交](../backend/app/agent/memory.py) 检查一次回合。口语重点和证据写入集中在[口语记忆适配器](../backend/app/agent/skills/speaking/memory.py)。原课堂设备派发仍沿用原保护措施。
+
+## 初版 Runtime 测试记录
+
+下表为 `feat/agent-runtime` 初次交付的历史结果，基线为 `1dbf3ac`。
 
 | 验证 | 观测结果 | 范围 |
 |---|---|---|
@@ -41,7 +78,7 @@ test_agent_runtime.py 覆盖 29 项，test_agent_process.py 另含 1 项。PR #3
 ```sh
 mkdir -p output/playwright
 (cd frontend && npm ci && npm run build)
-(cd backend && DB_PATH=../output/test.db .venv/bin/python -m unittest discover -v)
+(cd backend && DB_PATH=../output/test.db .venv/bin/python -m unittest discover -s tests -v)
 npm install --prefix output playwright
 export NO_PROXY=127.0.0.1,localhost
 (cd backend && DB_PATH=../output/browser.db WUKONG_PAUSE_MOTION=1 .venv/bin/python -m uvicorn classroom:app --port 5173)
@@ -76,5 +113,5 @@ done
 1. 从 app/main.py、app/agent/server.py 和 app/agent/legacy.py 核对两个服务入口与旧路径。
 2. 在 runtime.py、loop.py 和 store.py 复查任务所有权、版本条件写入、暂停取消、进度提交和错误恢复。
 3. 在 models.py、tools.py、adapters.py 复查模型数据、工具权限和物理边界。
-4. 在 skills.py 和 speaking_api.py 复查口语事实、地图与回执，再对照 test_agent_runtime.py 和原课堂回归。
+4. 在 skills/speaking/skill.py 和 speaking_api.py 复查口语事实、地图与回执，再对照 test_agent_runtime.py 和原课堂回归。
 5. 用 [运行手册](agent-runtime.md) 核对部署、开发示例、SSE 与回滚。

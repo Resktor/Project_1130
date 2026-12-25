@@ -53,27 +53,45 @@ full 为默认在线模式。由服务端配置 DEEPSEEK_API_KEY 或项目原有
 
 ```mermaid
 flowchart TB
-  A[口语与写作应用] --> V[FastAPI v1]
+  A[v1 调试台或客户端] --> V[FastAPI v1]
   V --> R[AgentRuntime]
   R --> B[会话 FIFO 与定时器]
-  B --> L[run_turn]
-  L --> C[Context 与分层记忆]
-  C <--> S[(SQLite)]
-  L --> K[SkillRegistry]
-  K --> P[Planner]
-  P --> M[DeepSeek 或兼容 Provider]
-  P --> T[Registry 与 Policy]
-  K --> T
+  B --> C[ContextManager 组装本轮上下文]
+  C --> K[SkillRegistry]
+  C --> N[MemoryManager]
+  C --> L[run_turn]
+  L --> T[Registry 与 Policy]
   T --> E[Engine]
+  E --> S[当前 Skill]
+  S --> Q[口语课程]
+  S --> J[写作课程]
+  S --> P[Planner]
+  P --> M[模型 Provider]
+  P --> T
   E --> D[模拟器与平板状态]
   E --> X[可选 BackendAdapter]
+  R -->|版本校验与提交| N
+  N --> F[可选 SkillMemory]
+  N --> DB[(SQLite)]
+  F --> DB
   R --> H[Trace 与 SSE]
-  O[旧口语输入与写作下一步] --> F[Classroom 内部绑定]
-  F --> E
+  O[旧口语输入与写作下一步] --> Y[Classroom 内部绑定]
+  Y --> E
   E --> U[原课程判定与原数据库]
-  F --> W[仅已认领设备指令]
+  Y --> W[仅已认领设备指令]
   W --> G[悟空原保护锁与真实回执]
 ```
+
+| 改动目标 | 入口 | 责任 |
+|---|---|---|
+| 调度和控制 | [AgentRuntime](../backend/app/agent/runtime.py) · [run_turn](../backend/app/agent/loop.py) | 排队、版本、超时、暂停、终止、语音保护、提示冷却和通用教学工具选择 |
+| 课程接入 | [Skill 和 SkillRegistry](../backend/app/agent/skill.py) · [内置课程注册](../backend/app/agent/skills/__init__.py) | 统一校验标识、教学元数据、工具名、异步入口和 Pydantic 模型。开课时检查必需工具的可用性 |
+| 教学规则 | [口语](../backend/app/agent/skills/speaking/skill.py) · [写作](../backend/app/agent/skills/writing/skill.py) | 课程内容、评估、反馈、总结和可选专项事件。口语负责复练答题与出卡期间的提示抑制 |
+| 课堂上下文 | [ContextManager](../backend/app/agent/context.py) | 为每个作业构建 Context，绑定当轮技能、设备、回执记录和模型视图，限制对话长度与快照大小 |
+| 学生记忆 | [MemoryManager](../backend/app/agent/memory.py) · [Store](../backend/app/agent/store.py) | 按账号、学生和课程检索，暂存进度、经历、总结和教师备注，跟随作业事务提交或回滚 |
+| 口语长期重点 | [SpeakingMemory](../backend/app/agent/skills/speaking/memory.py) · [证据提取](../backend/app/agent/skills/speaking/evidence.py) | 恢复卡片、检查修订号、保存重点和可核验的学情证据，处理 v1 学情查询与清除 |
+
+自定义课程可以只注册自己的技能和工具。默认服务在 `create_runtime()` 里组合内置课程和旧课堂桥接。通用 Runtime、Loop 和模拟器可单独运行，详情见[独立扩展测试](../backend/tests/test_agent_modularity.py)。
 
 旧口语会话仍由 speaking_api.apply 校验版本和写入，原写作步骤仍由 agent_engine.plan_writing 处理。两者通过 Classroom 内部工具进入共享执行引擎。旧机器人派发只接受同源课堂已经认领且 running 的指令，仍由 speaking_robot.perform 检查姿态、播放和回位。麦克风依然在既有锁和话轮检查下开启。旧端点的身份边界没有整体迁移，禁止将合并服务直接暴露到公网。旧课堂的页面定时器、原数据库与 v1 作业、记忆和历史彼此独立。v1 独立调试页只控制模拟设备。
 
@@ -83,29 +101,43 @@ flowchart TB
 sequenceDiagram
   participant U as 学生或定时器
   participant R as Runtime
-  participant DB as SQLite
-  participant K as Skill
-  participant M as Planner
+  participant C as ContextManager
+  participant N as MemoryManager
+  participant L as Loop
   participant E as Engine
-  U->>R: Event 与可选版本
-  R->>DB: 作业去重
-  R->>DB: 载入快照和隔离记忆
-  R->>K: 解释输入与教学约束
+  participant K as 当前 Skill
+  participant M as Planner
+  participant DB as SQLite
+  U->>R: 事件和可选版本
+  R->>DB: 按会话去重，核对运行状态与版本
+  R->>C: 使用当前快照创建独立上下文
+  C->>N: 读取学生档案与本课程记忆
+  C-->>R: Context
+  R->>L: 执行一轮
+  L->>N: 已开课时先刷新课程记忆
+  L->>E: 课堂工具调用
+  E->>K: 校验权限后运行课程
   opt 需要在线推理
+    K->>M: 当前任务与评价约束
+    M->>C: 读取筛选后的模型上下文
     loop 有工具请求且预算充足
-      K->>M: 任务、历史和工具描述
       M->>E: 校验并执行单个动作
       E-->>M: 回执或可恢复错误
     end
     M-->>K: 结构化教学决策
   end
-  K->>E: 地图或写作校验后编排输出
-  E-->>K: 语音、表情、动作回执
-  K-->>R: 评估和下一任务
-  alt 进度有效且关键通道完成
-    R->>DB: 同事务提交版本、快照、记忆、作业、终态事件
+  K->>E: 编排必要输出并等待回执
+  K-->>L: 经 Engine 返回评估结果
+  L->>N: 首轮创建课程后恢复长期重点
+  L->>C: 追加对话，暂存进度与课程总结
+  L-->>R: 本轮结果
+  alt 作业仍有效
+    R->>DB: 开始事务，核对作业仍在运行
+    R->>N: 通过同一连接提交课程与通用记忆
+    N->>DB: 校验修订号，合并最新经历
+    R->>DB: 按版本写入快照和终态事件，提交事务
   else 失败或取消
-    R->>DB: 仅记失败或取消，保留旧进度
+    R->>DB: 丢弃本轮更新，保留已提交的进度
   end
 ```
 
@@ -150,47 +182,74 @@ flowchart LR
 | agent_job | 会话和事件 ID 唯一。保存作业状态和结果。重启时未完成任务标记 interrupted，输入队列不重放 |
 | agent_trace | seq 递增，sid、时间、事件类型、三个关联 ID、结构化摘要。执行过程与最终提交分开记录 |
 | agent_memory | owner、student、key 联合主键。profile、progress、last_speaking、last_writing、最近 30 个突破事件和教师备注。默认有效 90 天，启动或读取清理过期记录 |
+| speaking_focus_memory | 按 owner、student、source 保留口语重点与掌握状态。模拟与正式来源分开，重点跨课保留，无通用 KV 的 90 天期限 |
+| learning_evidence、learner_state、review_plan、coach_offer | 由口语记忆适配器沿用已有迁移。证据采集默认关闭，详见[个性化交付范围](design/personalized-agent.md) |
 
-profile 支持等级、掌握点、薄弱点、语法、发音、偏好、复习计划。教师 PUT profile 可带 ttl 秒数，DELETE memory 需要先暂停课堂。删除长期记忆不会删除课程快照、作业、历史回执或旧表。没有自动生成发音评分。请按部署要求另设记录留存和备份策略，限制 SQLite 文件访问。MemoryRepository 只定义读写边界，其他数据库、外部检索和向量服务仍需实现和事务适配。
+### 上下文与长期记忆
+
+* **单轮**　`ctx.local` 存放临时值，例如本轮判题前的答案数。工具计数和模型预算逐轮重建。只有调用 `ctx.planner` 时才创建模型实例。
+* **单节课**　`ctx.snapshot` 存放当前任务、课堂对话、技能状态与未完成的复练题。每次执行读取独立副本。主课保留最近 80 条对话，快照序列化后沿用 100 万字符上限。专项答题不推进主课。另一节课已经更新复练卡时，旧卡提交会返回 `focus_changed` 并刷新快照。
+* **跨课**　`ctx.memories` 只带入本课程的进度、经历和上次课总结，以及同一学生的共享档案和教师备注。新经历带有 `skill`，同一学生合计保留 30 条。提交时读取最新列表，避免另一节课在等待模型期间追加的记录被覆盖。旧版缺少课程标识的经历仍能通过授权的学生记忆接口查看，模型不使用它们。
+* **发给模型**　默认随请求附带当前课程最近 3 条经历。模型通过 `memory.get_learning_history` 可查本课程保留的经历。口语技能自行提供上次口语弱项。旧课堂摘要仅在 `use_legacy_profile` 已启用且账号归属校验通过时加入，范围见[授权画像](agent-runtime-v2.md)。
+* **提交失败**　工具和模型执行期间不持有写事务。作业、课程记忆、KV、快照与终态事件共同提交。版本冲突、写入失败或快照超限会回滚。已发生的工具调用及其执行记录仍然可见。
+
+profile 支持等级、掌握点、薄弱点、语法、发音、偏好、复习计划。教师 PUT profile 可带 ttl 秒数。教师 DELETE memory 前须暂停该学生所有运行中的课。清除范围包含 KV、口语重点、分析证据和偏好，同时移除该学生 v1 快照中残留的复练卡。其他快照内容、执行历史与独立旧课堂数据仍保留。请按部署要求另设留存和备份策略，限制 SQLite 文件访问。其他数据库与向量服务仍需适配事务。
 
 GET /api/v1/sessions/{sid}/stream 使用带授权头的 fetch 或 curl。每个 SSE 帧的 id 为 seq，event 为 kind，data 为 Record JSON。断线使用 after=最后收到的 seq，历史查询每页最多 200 条。空闲每 15 秒发送注释心跳。trace_id 等于作业 ID，event_id 对应输入，tool_call_id 唯一标记一次调用。/traces/{sid} 与 /sessions/{sid}/history 支持这三个筛选参数。事件包括 student.input.received、agent.state.changed、model.called、agent.decision.created、tool.execution.started/completed/failed、robot.state.changed、lesson.evaluated、lesson.progress.updated、memory.updated 和 system.error。工具完成不保证回合已提交，核对执行状态和版本。
 
 ## 扩展示例
 
-在 create_runtime 返回前注册。以下 Python 片段在 backend 导入，不需改循环。
+在后端的应用组装代码中创建 Runtime，先注册工具和技能，再调用 `runtime.initialize()`。以下示例使用一个本地词数工具，注册一节独立的英语表达课。工具只向技能开放。
 
 ```python
 from app.agent import create_runtime
-from app.agent.tools import Tool, Content
-from app.agent.skills import Writing
+from app.agent.skill import Skill
+from app.agent.tools import Content, Tool
 
-runtime = create_runtime()
 
 async def word_count(params, ctx):
     return {"data": {"words": len(params.text.split())}}
 
-runtime.engine.registry.register(Tool(
-    "lesson.word_count", "统计英文单词", word_count, Content,
-    permissions=("skill", "model", "teacher"), idempotency=True,
-))
 
-class Intro(Writing):
+class Intro(Skill):
     skill_id = "intro"
-    learning_objectives = "用一句话介绍自己"
-    required_tools = ("tablet.show_question",)
+    description = "练习一句英语自我介绍"
+    learning_objectives = "用至少四个英文单词介绍一项爱好"
+    required_tools = ("lesson.word_count", "tablet.show_question")
+    prompts = "Tell me about a hobby in four or more words."
+    success_criteria = "本例只检查词数"
+    assessment_policy = staticmethod(lambda words: words >= 4)
+    completion_conditions = "词数达标一次"
 
     async def run(self, ctx):
         if ctx.event.type == "ready":
-            ctx.snapshot.update(task="intro", feedback="What is your name?")
-            await ctx.call("tablet.show_question", {"text": "What is your name?"})
-        elif ctx.event.type == "text":
-            ctx.snapshot.update(task="done", completed=True, feedback="Thank you!")
+            ctx.snapshot.update(task="intro", feedback=self.prompts)
+            await ctx.call("tablet.show_question", {"text": self.prompts})
+        elif ctx.event.type in ("text", "voice"):
+            result = await ctx.call("lesson.word_count", {"text": ctx.event.text})
+            if self.assessment_policy(result["data"]["words"]):
+                ctx.snapshot.update(task="done", completed=True, feedback="Thank you!")
+            else:
+                ctx.snapshot["attempts"] += 1
+                ctx.snapshot["feedback"] = "Add one more detail."
+        else:
+            await ctx.call("tablet.show_question", {"text": self.prompts})
         return ctx.progress()
 
-    def summary(self, ctx):
-        return {"completed": True}
 
+runtime = create_runtime()
+runtime.engine.registry.register(Tool(
+    "lesson.word_count", "统计英文单词", word_count, Content, idempotency=True,
+))
 runtime.skills.register(Intro())
+```
+
+Skill 实例由多节课共享。每个学生的数据放在 `ctx.local` 或 `ctx.snapshot`。默认输入和状态模型为 Event 和 LessonState。课程可覆盖 `summary`、`material`、`model_context`、`suppress_hint`、`handle_auxiliary` 或 `followup`。有独立持久化需求时实现 SkillMemory 的 `initialize`、`restore`、`commit`、`forget`，这些同步方法使用传入的数据库连接，不自行提交或调用外部服务。
+
+从 `backend` 运行以下命令可验证独立词汇课的注册、错误重试、结课、历史写入和进程依赖。
+
+```sh
+.venv/bin/python -m unittest tests.test_agent_modularity -v
 ```
 
 新设备先做模拟适配。生产硬件需另行实现受监督入口、权限校验、紧停和回执，保持通用 execute 对实体动作拒绝。
@@ -224,4 +283,6 @@ runtime = create_runtime(backend=backend)
 
 ## 回滚和审查
 
-停服，使用 SQLite backup 保存数据库副本。回到基线 1dbf3ac 时原表无需修改。可保留新增表，或仅在已备份的副本上运行 [回滚 SQL](agent-rollback.sql)，四张新表及其记录将删除。不要在同一库同时运行多个 Runtime。变更可用 `git diff 1dbf3ac...feat/agent-runtime -- backend/app` 审查。参见 [验收报告与缺口](agent-validation.md)。
+本次模块化改造以 `c9ddf46` 为基线，沿用既有数据库结构和迁移文件。回到该基线时先停服，使用 SQLite backup 备份，切回代码后再启动同一数据库。请保留原表。[旧版回滚 SQL](agent-rollback.sql) 会删除四张 v1 表，仅适用于移除最初引入的 Runtime 数据。
+
+在本分支执行 `git diff c9ddf46...HEAD -- backend/app backend/tests tests docs` 可审查本次变更。验证结果见[验收报告](agent-validation.md)。
