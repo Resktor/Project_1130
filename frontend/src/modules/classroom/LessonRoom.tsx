@@ -364,7 +364,7 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
             playing={playing}
             setPlaying={setPlaying}
             played={played}
-            markPlayed={markPlayed}
+            markPlayed={graded ? undefined : markPlayed}
             disabled={busy}
             point={point}
             setPoint={(value) => {

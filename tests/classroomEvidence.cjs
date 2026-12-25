@@ -75,6 +75,14 @@ module.exports = async function listeningEvidence({ page, start, quiz, type, cli
   const repeated = await submit('math', false);
   assert.ok(!repeated.learning.mastered.includes(subject));
   assert.equal(repeated.extra_total, 1);
+  // The original can still be replayed for review. Playback after grading
+  // cannot change this answer or supply evidence for the following task.
+  await button('下一题').waitFor();
+  assert.equal(await page.locator('.playback-note').count(), 0);
+  await playback.tap();
+  await button('暂停播放').waitFor();
+  await page.waitForFunction(() => document.querySelector('.material audio')?.paused);
+  assert.equal(await completed.count(), 0);
   await click('下一题');
   await button('跳过加练').waitFor();
   await listen();

@@ -120,7 +120,7 @@ export function LessonMaterial({
   playing: boolean;
   setPlaying: (value: boolean) => void;
   played: boolean;
-  markPlayed: () => void;
+  markPlayed?: () => void;
   disabled: boolean;
 }) {
   return (
@@ -159,7 +159,7 @@ export function LessonMaterial({
               disabled={disabled}
               markPlayed={item.listening_check ? markPlayed : undefined}
             />
-            {item.listening_check && (
+            {item.listening_check && markPlayed && (
               <span role="status" className="playback-note">
                 {played ? '已完整播放本题原音' : '听完原音再答题，才能记录听辨表现。'}
               </span>
