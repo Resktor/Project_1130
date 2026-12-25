@@ -1,0 +1,85 @@
+"""Course extension contract. Instances are shared, all mutable lesson data lives in the turn."""
+
+from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterator, Mapping
+from inspect import iscoroutinefunction
+from typing import TYPE_CHECKING
+
+from pydantic import BaseModel, TypeAdapter
+
+from .protocol import Event, Id
+
+if TYPE_CHECKING:
+    from .loop import Context
+
+
+class LessonState(BaseModel):
+    task: str
+    completed: bool
+    attempts: int
+
+
+class Skill(ABC):
+    skill_id: str
+    description: str
+    learning_objectives: str
+    success_criteria: str
+    prompts: str
+    assessment_policy: Callable
+    completion_conditions: str
+    required_tools: tuple[str, ...] = ()
+    input_schema: type[BaseModel] = Event
+    state_schema: type[BaseModel] = LessonState
+
+    @abstractmethod
+    async def run(self, ctx: "Context") -> dict:
+        """Process one lesson event using the turn's snapshot and policy-checked tools."""
+
+    def material(self) -> dict:
+        return {}
+
+    def summary(self, ctx: "Context") -> dict:
+        return ctx.progress()
+
+
+class SkillRegistry(Mapping[str, Skill]):
+    """Validate once at registration, before creating a session for a student."""
+
+    def __init__(self):
+        self._skills: dict[str, Skill] = {}
+
+    def __getitem__(self, key: str) -> Skill:
+        return self._skills[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._skills)
+
+    def __len__(self) -> int:
+        return len(self._skills)
+
+    def register(self, skill: Skill) -> None:
+        if not isinstance(skill, Skill) or not iscoroutinefunction(skill.run):
+            raise TypeError("expected a Skill with async run")
+        key = TypeAdapter(Id).validate_python(getattr(skill, "skill_id", None))
+        if key in self:
+            raise ValueError(f"duplicate skill: {key}")
+        for field in (
+            "description",
+            "learning_objectives",
+            "success_criteria",
+            "prompts",
+            "completion_conditions",
+        ):
+            value = getattr(skill, field, None)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{key} requires {field}")
+        if not callable(getattr(skill, "assessment_policy", None)):
+            raise TypeError(f"{key} requires an assessment policy")
+        for schema in (skill.input_schema, skill.state_schema):
+            if not isinstance(schema, type) or not issubclass(schema, BaseModel):
+                raise TypeError(f"{key} requires Pydantic schemas")
+        if not isinstance(skill.required_tools, tuple) or not all(
+            isinstance(tool, str) and tool.strip() for tool in skill.required_tools
+        ):
+            raise TypeError(f"{key} requires a tuple of tool names")
+        self._skills[key] = skill
