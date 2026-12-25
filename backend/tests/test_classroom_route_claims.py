@@ -119,6 +119,7 @@ class RouteClaims(unittest.TestCase):
             "Neither Glass Hall nor Market Ramp is step-free.",
             "Glass Hall and Market Ramp are not step-free.",
             "Glass Hall is accessible but Market Ramp has stairs.",
+            "Library Terrace and Market Ramp are both step-free.",
         )
         self.check(
             "options",
@@ -126,6 +127,7 @@ class RouteClaims(unittest.TestCase):
             "Glass Hall or Market Ramp may be accessible.",
             "Market Ramp is step-free. What about Glass Hall?",
             "Market Ramp, Glass Hall and stairs.",
+            "The middle path and the right path are both step-free.",
         )
 
     def test_recommendation_must_not_ignore_a_wrong_stated_difference(self):

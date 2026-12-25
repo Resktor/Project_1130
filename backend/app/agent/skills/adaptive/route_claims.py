@@ -223,13 +223,22 @@ def _accessibility(facts, text):
         if stairs is None or names.intersection(claims):
             return UNCLEAR
         claims.update(dict.fromkeys(names, stairs))
-    if not required <= claims.keys():
-        return UNCLEAR
     if any(stairs != bool(expected[k]) for k, stairs in claims.items()):
         return Grade(
-            False, "access", "请核对地图上的台阶标记，再说哪些路线可以避开台阶。"
+            False, "access", "请核对本题路线表的台阶列，再说哪些路线可以避开台阶。"
         )
-    return Grade(True, "verified", "路线的通行条件与地图相符。")
+    if not required <= claims.keys():
+        return UNCLEAR
+    if (facts["card"] == "options" or facts.get("practice_conditions")) and any(
+        not re.search(r"\b" + re.escape(name.casefold()) + r"\b", text)
+        for name in required
+    ):
+        return Grade(
+            None,
+            "unresolved",
+            "通行条件说对了，请再用表中的路线全名回答。这次不计入对错。",
+        )
+    return Grade(True, "verified", "路线的通行条件与本题数据相符。")
 
 
 def _recap(facts, text):

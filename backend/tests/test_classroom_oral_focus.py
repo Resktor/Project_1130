@@ -145,6 +145,21 @@ class OralMemory(ClassroomCase):
         self.complete()
         self.assertEqual(self.lesson["mandatory_done"], 20)
 
+    def test_incomplete_names_allow_clarification_but_false_accessibility_is_a_miss(
+        self,
+    ):
+        self.start()
+        self.seek("options")
+        self.turn("answer", "The middle path and the right path are both step-free.")
+        self.assertIn("全名", self.lesson["feedback"])
+        self.assertEqual(self.lesson["attempts"], 0)
+        self.turn("answer", "Library Terrace and Market Ramp are both step-free.")
+        self.assertEqual(self.lesson["attempts"], 1)
+        self.correct()
+        self.assertEqual(self.lesson["outcome"], "revised")
+        self.turn("next")
+        self.assertEqual(self.snap()["exercise"]["facts"]["card"], "options")
+
     def test_old_server_answered_a_new_exercise_without_knowing_its_objective(self):
         self.failed_options()
         self.turn("next")
