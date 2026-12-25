@@ -8,6 +8,8 @@ import httpx
 
 
 class RobotAdapter(Protocol):
+    """The host uses execute even for state. Unsupported requests raise NotImplementedError."""
+
     simulated: bool
 
     async def execute(self, name, params) -> dict: ...
@@ -39,6 +41,9 @@ class SimulatorAdapter:
         }
 
     async def execute(self, name, params):
+        if name in {"connect", "disconnect"}:
+            self.connected = name == "connect"
+            return self.state()
         if name == "get_state":
             return self.state()
         if name == "get_capabilities":
@@ -60,6 +65,24 @@ class SimulatorAdapter:
         finally:
             if name in ("speak", "stop_speaking"):
                 self.voice = "idle"
+
+
+class MockRobotAdapter(SimulatorAdapter):
+    """Script device receipts or a disconnect without touching a real driver."""
+
+    def __init__(self, overrides):
+        super().__init__()
+        self.overrides = overrides
+        self.calls = []
+
+    async def execute(self, name, params):
+        self.calls.append(name)
+        if name in self.overrides:
+            reply = self.overrides[name]
+            if isinstance(reply, Exception):
+                raise reply
+            return dict(reply)
+        return await super().execute(name, params)
 
 
 class WukongRobotAdapter:

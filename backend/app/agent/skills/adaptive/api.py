@@ -4,6 +4,7 @@ import asyncio
 import os
 from typing import Literal
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import Field, SecretStr, model_validator
 
@@ -340,6 +341,7 @@ async def interact(sid: Id, body: RobotRequest, owner: Owner, request: Request):
         or state["status"] != "running"
         or not snap
         or snap["quiet"]
+        or snap.get("speaking")
     ):
         raise HTTPException(409, "当前话轮不可执行")
     speak = body.channel == "voice"
@@ -369,22 +371,55 @@ async def interact(sid: Id, body: RobotRequest, owner: Owner, request: Request):
         "gesture": "rest",
         "motionConfirmed": False,
     }
-    result = await runtime.classroom.dispatch("robot.perform_claimed", directive)
-    status = (
-        "completed"
-        if result.get("face") == "completed"
-        and (not speak or result.get("voice") == "completed")
-        else "unconfirmed"
-    )
-    with transaction() as c:
-        c.execute(
-            "UPDATE course_dispatch SET status=? WHERE sid=? AND version=?",
-            (status, sid, body.version),
-        )
-        runtime.trace(
-            sid,
-            "robot.receipt",
-            {"status": status, "mode": "physical", "channel": body.channel},
-            conn=c,
-        )
+    status = "unconfirmed"
+    try:
+        async with asyncio.timeout(60):
+            result = await runtime.classroom.dispatch(
+                "robot.perform_claimed", directive
+            )
+        if (
+            isinstance(result, dict)
+            and not result.get("error")
+            and result.get("directiveId", identifier) == identifier
+            and result.get("face") == "completed"
+            and (not speak or result.get("voice") == "completed")
+        ):
+            status = "completed"
+    except (
+        OSError,
+        RuntimeError,
+        ValueError,
+        TypeError,
+        LookupError,
+        HTTPException,
+        httpx.HTTPError,
+    ):
+        # The device may already have acted. Do not expose adapter payloads,
+        # retry, or turn an uncertain result into a new classroom action.
+        status = "unconfirmed"
+    finally:
+        # Also finalize on client cancellation. The claim is never removed.
+        with transaction() as c:
+            current = c.execute(
+                "SELECT 1 FROM agent_session WHERE id=? AND version=? AND status='running'",
+                (sid, body.version),
+            ).fetchone()
+            if not current:
+                status = "unconfirmed"
+            c.execute(
+                "UPDATE course_dispatch SET status=? WHERE sid=? AND version=? AND status='claimed'",
+                (status, sid, body.version),
+            )
+            runtime.trace(
+                sid,
+                "robot.receipt",
+                {
+                    "status": status,
+                    "mode": "physical",
+                    "channel": body.channel,
+                    "version": body.version,
+                    "late": not bool(current),
+                },
+                conn=c,
+            )
     return {"status": status, "mode": "physical"}

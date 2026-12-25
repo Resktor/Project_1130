@@ -43,7 +43,7 @@ class EventBus:
 class AgentRuntime:
     timeout = 40
 
-    def __init__(self, skills, engine, model, store=None):
+    def __init__(self, skills, engine, model, store=None, *, device_factory=None):
         self.skills, self.engine, self.model = skills, engine, model
         self.store = store or Store()
         self.memory = MemoryManager(self.store, skills)
@@ -55,11 +55,16 @@ class AgentRuntime:
         self.slots = asyncio.Semaphore(8)
         self.closing = False
         self.devices = {}
+        self.device_factory = device_factory
 
     def device(self, sid):
         from .adapters import SimulatorAdapter
 
-        return self.devices.setdefault(sid, SimulatorAdapter())
+        if sid not in self.devices:
+            self.devices[sid] = (
+                self.device_factory(sid) if self.device_factory else SimulatorAdapter()
+            )
+        return self.devices[sid]
 
     def initialize(self):
         self.store.initialize()

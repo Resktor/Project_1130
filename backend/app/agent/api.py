@@ -424,28 +424,49 @@ async def forget(student: Id, a: A) -> dict[str, int]:
     return {"deleted": a.r.memory.forget(a.owner, student)}
 
 
+async def _device_request(adapter, operation):
+    # Real operations remain exclusively on the supervised, claimed route.
+    if not adapter.simulated:
+        raise HTTPException(403, "supervised device required")
+    try:
+        async with asyncio.timeout(3):
+            response = await adapter.execute(operation, {})
+        if not isinstance(response, dict):
+            raise ConnectionError("invalid device response")
+        return {**response, "mode": "simulated"}
+    except NotImplementedError:
+        raise HTTPException(409, "unsupported device operation") from None
+    except (TimeoutError, ConnectionError):
+        raise HTTPException(503, "device unavailable") from None
+
+
 @router.get("/devices")
 async def devices(a: A) -> list[dict]:
     a.teacher()
     with transaction() as c:
-        return [
-            {"id": sid, **a.r.device(sid).state()}
-            for (sid,) in c.execute(
-                "SELECT id FROM agent_session WHERE owner=?", (a.owner,)
-            )
-        ]
+        sessions = c.execute(
+            "SELECT id FROM agent_session WHERE owner=?", (a.owner,)
+        ).fetchall()
+    states = []
+    for (sid,) in sessions:
+        try:
+            state = await _device_request(a.r.device(sid), "get_state")
+        except HTTPException as error:
+            state = {"error": error.detail}
+        states.append({**state, "id": sid})
+    return states
 
 
 @router.get("/devices/{sid}/state")
 async def device(sid: Id, a: A) -> dict:
     a.state(sid)
-    return a.r.device(sid).state()
+    return await _device_request(a.r.device(sid), "get_state")
 
 
 @router.get("/devices/{sid}/capabilities")
 async def capabilities(sid: Id, a: A) -> dict:
     a.state(sid)
-    return await a.r.device(sid).execute("get_capabilities", {})
+    return await _device_request(a.r.device(sid), "get_capabilities")
 
 
 @router.post("/devices/{sid}/disconnect")
@@ -454,9 +475,9 @@ async def connection(sid: Id, a: A, request: Request) -> dict:
     a.teacher()
     a.state(sid)
     d = a.r.device(sid)
-    d.connected = request.url.path.endswith("/connect")
-    a.r.trace(sid, "robot.state.changed", d.state())
-    return d.state()
+    state = await _device_request(d, request.url.path.rsplit("/", 1)[-1])
+    a.r.trace(sid, "robot.state.changed", state)
+    return state
 
 
 @router.get("/metrics")

@@ -216,6 +216,11 @@ def scope_for(ctx):
 class TextbookMemory:
     def initialize(self, c):
         c.executescript(SCHEMA)
+        # A process crash cannot tell whether a claimed action reached the robot.
+        # Keep the unique claim and never replay it on restore.
+        c.execute(
+            "UPDATE course_dispatch SET status='unconfirmed' WHERE status='claimed'"
+        )
         import_books(c)
         # A crash before the first exercise committed leaves no resumable work.
         c.execute("""UPDATE agent_session SET status='stopped',version=version+1
