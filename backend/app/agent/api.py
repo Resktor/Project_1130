@@ -141,6 +141,15 @@ async def debug():
     )
 
 
+@router.get("/debug/practice.js", include_in_schema=False)
+async def practice_panel():
+    return FileResponse(
+        Path(__file__).with_name("practice.js"),
+        media_type="text/javascript",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @router.post("/sessions")
 @router.post("/agents")
 async def create(config: Settings, a: A) -> SessionView:
