@@ -14,6 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import Field, SecretStr
 
 from ..privacy import clean
+from .adapters import preview
 from .personalization.repository import Preferences, Scope
 from .proactive import sandbox
 from .protocol import Action, Event, EvidenceExclusion, Id, Settings, Strict, uid
@@ -447,14 +448,11 @@ async def forget(student: Id, a: A) -> dict[str, int]:
 
 async def _device_request(adapter, operation):
     # Real operations remain exclusively on the supervised, claimed route.
-    if not adapter.simulated:
-        raise HTTPException(403, "supervised device required")
     try:
         async with asyncio.timeout(3):
-            response = await adapter.execute(operation, {})
-        if not isinstance(response, dict):
-            raise ConnectionError("invalid device response")
-        return {**response, "mode": "simulated"}
+            return await preview(adapter, operation, {})
+    except PermissionError:
+        raise HTTPException(403, "supervised device required") from None
     except NotImplementedError:
         raise HTTPException(409, "unsupported device operation") from None
     except (TimeoutError, ConnectionError):

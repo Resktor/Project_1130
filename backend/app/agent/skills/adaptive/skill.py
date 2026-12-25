@@ -1,5 +1,6 @@
 """Course-independent orchestration of a short, adaptive textbook lesson."""
 
+import asyncio
 import time
 
 from fastapi import HTTPException
@@ -305,19 +306,39 @@ class Textbook(Skill):
         )
         line = feedback or item["question"]
         snap["robot"] = {"mode": "simulated", "expression": expression, "line": line}
-        try:
-            await ctx.call("robot.expression", {"name": expression})
-            await ctx.call(
-                "robot.speak",
-                {"text": line[:500], "rate": 0.85 if snap["level"] == "easy" else 0.9},
+
+        async def optional(tool, args):
+            try:
+                await ctx.call(tool, args)
+            except (
+                TimeoutError,
+                ConnectionError,
+                PermissionError,
+                NotImplementedError,
+            ):
+                ctx.log("channel.degraded", {"tool": tool, "recovery": "tablet"})
+                snap["robot"]["error"] = "悟空部分功能暂时不可用，可在屏幕上继续。"
+
+        # The screen is already up. Missing expression or gesture clips must
+        # not suppress a supported voice channel, or the reverse.
+        async with asyncio.TaskGroup() as group:
+            group.create_task(optional("robot.expression", {"name": expression}))
+            group.create_task(
+                optional(
+                    "robot.speak",
+                    {
+                        "text": line[:500],
+                        "rate": 0.85 if snap["level"] == "easy" else 0.9,
+                    },
+                )
             )
             if ctx.config["motion"] == "preview":
-                await ctx.call(
-                    "robot.gesture", {"name": "nod" if expression == "grin" else "rest"}
+                group.create_task(
+                    optional(
+                        "robot.gesture",
+                        {"name": "nod" if expression == "grin" else "rest"},
+                    )
                 )
-        except (TimeoutError, ConnectionError, PermissionError, NotImplementedError):
-            snap["robot"]["error"] = "悟空暂时不可用，可在屏幕上继续。"
-            ctx.log("channel.degraded", {"recovery": "tablet"})
 
     def summary(self, ctx):
         return {

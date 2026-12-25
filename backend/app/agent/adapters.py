@@ -1,6 +1,7 @@
 """Device capabilities are bound by the host, never chosen by an LLM."""
 
 import asyncio
+import re
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -13,6 +14,37 @@ class RobotAdapter(Protocol):
     simulated: bool
 
     async def execute(self, name, params) -> dict: ...
+
+
+async def preview(adapter: RobotAdapter, name: str, params: dict) -> dict:
+    """Enforce preview mode and receipt attribution for every adapter implementation."""
+    if adapter.simulated is not True:
+        raise PermissionError("supervised device required")
+    try:
+        result = await adapter.execute(name, params)
+    except (NotImplementedError, PermissionError, TimeoutError):
+        raise
+    except (ValueError, OSError, RuntimeError, LookupError, TypeError) as exc:
+        raise ConnectionError("device unavailable") from exc
+    if (
+        not isinstance(result, dict)
+        or result.get("mode", "simulated") != "simulated"
+        or result.get("action", name) != name
+        or (
+            name in {"connect", "disconnect", "get_state"}
+            and type(result.get("connected")) is not bool
+        )
+        or (
+            name == "get_capabilities"
+            and not isinstance(result.get("capabilities"), (list, tuple))
+        )
+        or (
+            name not in {"connect", "disconnect", "get_state", "get_capabilities"}
+            and result.get("status") != "completed"
+        )
+    ):
+        raise ConnectionError("invalid device receipt")
+    return {**result, "mode": "simulated"}
 
 
 class SimulatorAdapter:
@@ -82,6 +114,53 @@ class MockRobotAdapter(SimulatorAdapter):
             if isinstance(reply, Exception):
                 raise reply
             return dict(reply)
+        return await super().execute(name, params)
+
+
+class FutureRobotAdapter(SimulatorAdapter):
+    """Preview a new robot's declared semantic cues before writing a hardware driver."""
+
+    def __init__(self, model: str, *, gestures=None, expressions=None, speech=True):
+        super().__init__()
+        self.model = model
+        self.clips = {
+            "gesture": dict(gestures or {}),
+            "expression": dict(expressions or {}),
+        }
+        if not model.strip() or any(
+            not isinstance(value, str)
+            or not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", value)
+            for mapping in self.clips.values()
+            for pair in mapping.items()
+            for value in pair
+        ):
+            raise ValueError("only semantic cue identifiers are supported")
+        self.capabilities = (
+            "get_state",
+            "get_capabilities",
+            "stop_motion",
+            "stop_speaking",
+        )
+        if speech:
+            self.capabilities += ("speak",)
+        self.capabilities += tuple(key for key, clips in self.clips.items() if clips)
+
+    def state(self):
+        return {**super().state(), "name": self.model}
+
+    async def execute(self, name, params):
+        if name == "get_capabilities":
+            return {
+                **await super().execute(name, params),
+                "cues": {
+                    channel: sorted(mapping) for channel, mapping in self.clips.items()
+                },
+            }
+        if name in self.clips:
+            clip = self.clips[name].get(params.get("name"))
+            if not clip:
+                raise NotImplementedError(name)
+            return {**await super().execute(name, params), "preview_clip": clip}
         return await super().execute(name, params)
 
 

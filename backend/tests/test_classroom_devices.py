@@ -3,17 +3,45 @@
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from fastapi import HTTPException
 
-from app.agent import api
-from app.agent.adapters import MockRobotAdapter, WukongRobotAdapter
+from app.agent import api, create_runtime
+from app.agent.adapters import (
+    FutureRobotAdapter,
+    MockRobotAdapter,
+    WukongRobotAdapter,
+    preview,
+)
 from app.agent.store import transaction
 from tests.test_classroom_catalog import ClassroomCase
 
 
 class Dispatch(ClassroomCase):
+    def test_missing_and_malformed_channels_leave_the_text_task_usable(self):
+        self.service.close()
+        device = MockRobotAdapter(
+            {
+                "expression": {"status": "completed", "action": "speak"},
+                "gesture": NotImplementedError("missing"),
+            }
+        )
+        self.enterContext(
+            patch(
+                "app.main.create_runtime",
+                lambda: create_runtime(device_factory=lambda sid: device),
+            )
+        )
+        self.connect()
+        self.start()
+        self.assertIn("屏幕", self.lesson["robot"]["error"])
+        self.assertCountEqual(device.calls, ["speak", "expression", "gesture"])
+        self.correct()
+        self.assertEqual(self.lesson["outcome"], "independent")
+        self.assertEqual(self.lesson["learning"]["attempts"], 1)
+        self.robot.assert_not_called()
+
     def face(self, status=200):
         r = self.client.post(
             self.url + "/robot",
@@ -84,6 +112,30 @@ class Dispatch(ClassroomCase):
 
 
 class Adapter(unittest.IsolatedAsyncioTestCase):
+    async def test_future_preview_maps_only_declared_channels_and_cues(self):
+        device = FutureRobotAdapter(
+            "desk", expressions={"grin": "led_smile"}, speech=False
+        )
+        self.assertEqual((await preview(device, "get_state", {}))["name"], "desk")
+        capabilities = await preview(device, "get_capabilities", {})
+        self.assertNotIn("speak", capabilities["capabilities"])
+        self.assertEqual(capabilities["cues"]["expression"], ["grin"])
+        result = await preview(device, "expression", {"name": "grin"})
+        self.assertEqual(
+            (result["mode"], result["preview_clip"]), ("simulated", "led_smile")
+        )
+        with self.assertRaises(NotImplementedError):
+            await preview(device, "gesture", {"name": "step"})
+        with self.assertRaises(ValueError):
+            FutureRobotAdapter("desk", gestures={"nod": 45})
+        for reply in (
+            {"mode": "physical", "status": "completed"},
+            {"status": "completed", "action": "motion"},
+            {},
+        ):
+            with self.assertRaises(ConnectionError):
+                await preview(MockRobotAdapter({"speak": reply}), "speak", {})
+
     async def test_protocol_only_and_physical_boundary(self):
         class Minimal:
             __slots__ = ()

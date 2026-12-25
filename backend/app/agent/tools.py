@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from .adapters import preview
 from .protocol import Strict, uid
 
 
@@ -279,13 +280,15 @@ def build_registry(backend=None):
 
     def device(name):
         async def handler(args, ctx):
-            value = await ctx.robot.execute(name, args.model_dump())
-            if (
-                name not in ("get_state", "get_capabilities")
-                and value.get("status") != "completed"
-            ):
-                raise ConnectionError("missing receipt")
-            ctx.log("robot.state.changed", value)
+            value = await preview(ctx.robot, name, args.model_dump())
+            ctx.log(
+                "robot.state.changed",
+                {
+                    "action": name,
+                    "mode": "simulated",
+                    **{k: value[k] for k in ("connected", "status") if k in value},
+                },
+            )
             return {"data": value}
 
         return handler
