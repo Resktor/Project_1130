@@ -232,41 +232,6 @@
     padding-inline: 24px;
   }
 }
-@media (max-width: 720px) {
-  .student-space {
-    padding: 20px 16px;
-  }
-  .catalog-footer {
-    align-items: flex-start;
-    text-align: left;
-    justify-content: flex-start;
-  }
-  .course-setup {
-    padding: 16px 18px 22px;
-  }
-  .course-setup h2 {
-    font-size: 21px;
-  }
-  .choice-grid {
-    gap: 6px;
-  }
-  .choice-grid button {
-    font-size: 13px;
-  }
-  .class-primary,
-  .class-secondary {
-    padding-inline: 16px;
-  }
-  .class-loading {
-    padding: 16px;
-  }
-}
-@media (max-width: 395px) {
-  .choice-grid:has(button:nth-child(4)) {
-    grid-template-columns: 1fr 1fr;
-    grid-auto-flow: row;
-  }
-}
 
 .course-setup .class-time {
   display: flex;

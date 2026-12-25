@@ -12,7 +12,7 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
 
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
-  const page = await browser.newPage({ viewport: { width: 1366, height: 820 } });
+  const page = await browser.newPage({ viewport: { width: 1194, height: 834 }, hasTouch: true });
   const blocked = [];
   const errors = [];
   try {
@@ -27,7 +27,7 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
       return r.continue();
     });
     const button = (name, root = page) => root.getByRole('button', { name, exact: true });
-    const click = (name, root) => button(name, root).click();
+    const click = (name, root) => button(name, root).tap();
     const answer = page.getByLabel('我的英文回答');
     const shot = async (name) => {
       await page.evaluate(() => document.fonts.ready);
@@ -50,7 +50,7 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
     };
     const type = async (value) => {
       await answer.fill(value);
-      await page.locator('.exercise-actions button[type=submit]').click();
+      await page.locator('.exercise-actions button[type=submit]').tap();
     };
     const quiz = async (i) => {
       const q = bank[i];
@@ -61,7 +61,7 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
         for (const word of q.answerKey) await click(word, opts);
       } else {
         for (const id of Array.isArray(q.answerKey) ? q.answerKey : [q.answerKey]) {
-          await opts.getByText(q.options.find((o) => o.id === id).label, { exact: true }).click();
+          await opts.getByText(q.options.find((o) => o.id === id).label, { exact: true }).tap();
         }
       }
       await click('提交回答');
@@ -79,13 +79,13 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
     await type('prepare');
     await button('再次提交').waitFor();
     assert.match(await page.locator('.lesson-feedback').innerText(), /原形/);
-    await page.locator('.coach-ask summary').click();
+    await page.locator('.coach-ask summary').tap();
     await page.getByLabel('向悟空提问').fill('这道题为什么用 prepared 而不能用 prepare？');
     await click('发送问题');
     await page.locator('.coach-clarification').waitFor();
     assert.match(await page.locator('.coach-clarification').innerText(), /过去式.*加 d/);
     await shot('word-explanation');
-    await page.locator('.coach-ask summary').click();
+    await page.locator('.coach-ask summary').tap();
     await type('prepareed');
     await page.locator('.lesson-example').waitFor();
     await click('下一题');
@@ -145,15 +145,18 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
     await page.reload();
     await table.waitFor();
     assert.deepEqual(await read(), times);
+    await answer.fill(result + ' seconds');
     for (const [width, height] of [
+      [834, 1194],
+      [1024, 768],
       [768, 1024],
-      [390, 844],
-      [320, 664],
     ]) {
       await page.setViewportSize({ width, height });
       await shot('transfer-route-' + width);
+      assert.deepEqual(await read(), times);
+      assert.equal(await answer.inputValue(), result + ' seconds');
     }
-    await type(result + ' seconds');
+    await click('提交回答');
     await page.locator('.lesson-feedback.independent').waitFor();
     await click('下一题');
     const original = page.getByRole('table', { name: '校园地图路线', exact: true });
@@ -163,7 +166,7 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
     assert.deepEqual(blocked, []);
     assert.deepEqual(errors, []);
     console.log(
-      'PASS word explanation and offer, independent retest, 11+1 then 11+0, new table, reload and return to the textbook',
+      'PASS tablet taps and rotation, word explanation and offer, independent retest, 11+1 then 11+0, new table, reload and return to the textbook',
     );
   } catch (err) {
     if (dir) await page.screenshot({ path: join(dir, 'failure.png'), fullPage: true });

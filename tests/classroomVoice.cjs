@@ -24,7 +24,9 @@ async function until(check) {
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
-    const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    const landscape = { width: 1280, height: 800 };
+    const portrait = { width: 800, height: 1280 };
+    const page = await browser.newPage({ viewport: landscape, hasTouch: true });
     page.setDefaultTimeout(6500);
     const errors = [],
       requests = [];
@@ -39,7 +41,7 @@ async function until(check) {
       if (url.pathname.endsWith('/prepare-voice')) requests.push(req.postDataJSON());
       return route.continue();
     });
-    const click = (name, root = page) => root.getByRole('button', { name, exact: true }).click();
+    const click = (name, root = page) => root.getByRole('button', { name, exact: true }).tap();
     const shot = async (name) => {
       await page.evaluate(() => document.fonts.ready);
       const dir = process.env.CLASSROOM_SCREENSHOTS;
@@ -84,9 +86,10 @@ async function until(check) {
     assert.equal(await opt.isChecked(), false);
     await opt.check();
     await shot('voice-setup');
-    await page.setViewportSize({ width: 320, height: 664 });
-    await shot('voice-setup-mobile');
-    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.setViewportSize(portrait);
+    await shot('voice-setup-portrait');
+    assert.ok(await opt.isChecked(), 'turning the tablet keeps the selected voice preference');
+    await page.setViewportSize(landscape);
     assert.equal(count(), 0);
     assert.equal(requests.length, 0);
     writeFileSync(join(tmp, 'hold'), '');
@@ -107,10 +110,10 @@ async function until(check) {
     await click('下一题');
     await answer.waitFor();
     await shot('voice-ready');
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize(portrait);
     await page.locator('.lesson-narration').scrollIntoViewIfNeeded();
-    await shot('voice-mobile');
-    await page.setViewportSize({ width: 1366, height: 768 });
+    await shot('voice-portrait');
+    await page.setViewportSize(landscape);
     await click('给我提示');
     await page.locator('.lesson-feedback.hint').waitFor();
     assert.equal(requests.length, 2);

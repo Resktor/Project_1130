@@ -15,8 +15,8 @@ const credentials = randomBytes(18).toString('base64url');
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
-    const desktop = { width: 1366, height: 768 };
-    const page = await browser.newPage({ viewport: desktop });
+    const landscape = { width: 1366, height: 1024 };
+    const page = await browser.newPage({ viewport: landscape });
     page.setDefaultTimeout(6000);
     page.on('pageerror', (err) => errors.push(err.message));
     await page.route('**/*', async (route) => {
@@ -54,20 +54,30 @@ const credentials = randomBytes(18).toString('base64url');
     };
     const sizes = async (name) => {
       for (const [width, height] of [
-        [1366, 768],
+        [1366, 1024],
+        [1280, 800],
         [1024, 768],
         [768, 1024],
-        [390, 844],
-        [320, 664],
+        [800, 1280],
+        [720, 1280],
       ]) {
         await page.setViewportSize({ width, height });
         await shot(width === 1366 ? name : name + '-' + width);
-        if (name === 'routes' && width >= 1024) {
+        if (name === 'routes') {
+          const targets = page.locator('.class-route-grid .class-routes button');
+          assert.equal(await targets.count(), 3);
+          assert.ok(await targets.evaluateAll((rows) => rows.every((el) => el.offsetHeight >= 44)));
+          assert.equal(await targets.filter({ hasText: 'Market Ramp' }).getAttribute('aria-pressed'), 'true');
+          assert.equal(await answer.inputValue(), samples.speaking[7]);
+          const voice = await button('用悟空语音作答').boundingBox();
           const submit = await button('提交回答').boundingBox();
-          assert.ok(submit && submit.y + submit.height <= height, 'visible map answer button at ' + width);
+          assert.ok(voice && submit && submit.x - (voice.x + voice.width) >= 8, 'separate tap targets');
+          if (width >= 1024) {
+            assert.ok(submit.y + submit.height <= height, 'visible map answer button at ' + width);
+          }
         }
       }
-      await page.setViewportSize(desktop);
+      await page.setViewportSize(landscape);
     };
     const alias = '英语小树';
     const signIn = async (register) => {
