@@ -861,3 +861,19 @@
     font-size: 12px;
   }
 }
+.lesson-voice h2 {
+  margin: 0;
+}
+.lesson-voice textarea {
+  display: block;
+  border: 1px solid #b4b9db;
+  border-radius: 10px;
+  margin: 6px 0 14px;
+  width: 100%;
+  padding: 10px;
+  line-height: 1.55;
+  font-size: 16px;
+}
+.lesson-voice .book-actions {
+  flex-wrap: wrap;
+}

@@ -24,6 +24,7 @@ const credentials = randomBytes(18).toString('base64url');
       if (
         url.origin !== new URL(origin).origin ||
         url.pathname.endsWith('/robot') ||
+        url.pathname.endsWith('/microphone') ||
         url.pathname.startsWith('/api/wukong/')
       ) {
         calls.push(url.pathname);
@@ -343,7 +344,7 @@ const credentials = randomBytes(18).toString('base64url');
     await click('原版课堂', page.getByTestId('course-unit-3'));
     await page.getByLabel('主题', { exact: true }).waitFor();
     assert.deepEqual(errors, []);
-    assert.ok(!calls.some((p) => p.endsWith('/robot')));
+    assert.ok(!calls.some((p) => /\/(robot|microphone)$/.test(p)));
     console.log(
       'PASS 43 mandatory tasks + 2 targeted extras, student sign-in, book and chapter, typed answers, variant, pause, login recovery, network failure, long-term review, idle hint, audio, saved essay, exclusion, scoped reset and original lesson',
     );

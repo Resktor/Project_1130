@@ -29,6 +29,7 @@ import {
 import { Companion } from './Artwork';
 import { LessonMaterial } from './LessonMaterial';
 import { LessonCoach } from './LessonCoach';
+import { VoiceAnswer } from './VoiceAnswer';
 import { AnswerInput, completeInput } from './AnswerInput';
 
 function Feedback({ lesson }: { lesson: Lesson }) {
@@ -444,6 +445,19 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
                     <Lightbulb size={17} />
                     提示
                   </button>
+                  {exercise.can_listen && (
+                    <VoiceAnswer
+                      key={lesson.version}
+                      lesson={lesson}
+                      point={point}
+                      disabled={busy || playing || (exercise.pointing && !point)}
+                      replacing={!!draft.trim()}
+                      useText={(text) => {
+                        setDraft(text);
+                        requestAnimationFrame(() => field.current?.focus());
+                      }}
+                    />
+                  )}
                   {!required && (
                     <>
                       <button

@@ -73,6 +73,7 @@ export type Exercise = {
   origin: 'textbook' | 'model';
   notice: string;
   can_read: boolean;
+  can_listen?: boolean;
 };
 export type Lesson = {
   id: string;
@@ -128,7 +129,7 @@ export type Action =
   | 'quiet_on'
   | 'quiet_off';
 
-function randomId() {
+export function randomId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), (v) => v.toString(16).padStart(2, '0')).join(
     '',
   );

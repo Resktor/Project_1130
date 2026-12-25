@@ -11,10 +11,57 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
     const page = await browser.newPage({ viewport: { width: 768, height: 1024 } });
     page.setDefaultTimeout(6000);
     const errors = [];
+    // No audio samples are produced. A fake stream and text-only recognizer
+    // let us check the opt-in, cancellation and manual correction boundary.
+    await page.addInitScript(() => {
+      const request = window.fetch;
+      window.micEvents = [];
+      window.AudioContext = class {
+        async resume() {}
+        async close() {}
+        createMediaStreamDestination() {
+          const track = {
+            readyState: 'live',
+            stop() {
+              this.readyState = 'ended';
+            },
+          };
+          return { stream: { getTracks: () => [track], getAudioTracks: () => [track] } };
+        }
+      };
+      window.SpeechRecognition = class {
+        start(track) {
+          this.track = track;
+          window.testVoice = this;
+          this.onstart();
+        }
+        abort() {
+          this.onend();
+        }
+        respond(transcript, confidence) {
+          this.onresult({ results: [{ isFinal: true, 0: { transcript, confidence } }] });
+        }
+      };
+      window.fetch = async (url, opts) => {
+        if (typeof url !== 'string' || !url.endsWith('/microphone')) return request(url, opts);
+        window.micEvents.push(JSON.parse(opts.body));
+        const body = new ReadableStream({
+          start(controller) {
+            window.disconnectMic = () => controller.close();
+            opts.signal.addEventListener('abort', () => {
+              try {
+                controller.close();
+              } catch {}
+            });
+          },
+        });
+        return new Response(body, { headers: { 'X-Audio-Format': 'pcm16le-16000-mono' } });
+      };
+    });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route('**/*', (route) => {
       const url = new URL(route.request().url());
-      if (url.origin !== origin || /\/robot$|^\/api\/wukong\//.test(url.pathname)) {
+      if (url.origin !== origin || /\/(?:robot|microphone)$|^\/api\/wukong\//.test(url.pathname)) {
         errors.push('unexpected request ' + url.pathname);
         return route.abort();
       }
@@ -63,10 +110,45 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
     await page.getByTestId('learning-records').click();
     await target.getByText(/已掌握.*方向反义词/).waitFor();
     await start(page.getByTestId('course-unit-speaking-welcome'));
-    await study('Hi! Which campus building are you trying to reach?');
+    const field = page.getByLabel('我的英文回答');
+    await click('用悟空语音作答');
+    assert.equal(await page.evaluate(() => window.micEvents.length), 0);
+    const capture = async () => {
+      await click('同意并收音一次');
+      await page.getByText('悟空正在听，请用英语回答。').waitFor();
+    };
+    await capture();
+    await page.evaluate(() => window.disconnectMic());
+    await page.getByText(/悟空收音已中断/).waitFor();
+    assert.equal(await page.evaluate(() => window.testVoice.track.readyState), 'ended');
+    await capture();
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => window.testVoice.track.readyState), 'ended');
+    await page.evaluate(() => window.testVoice.respond('late result', 0.9));
+    assert.equal(await field.inputValue(), '');
+    await click('用悟空语音作答');
+    await capture();
+    await page.evaluate(() => window.testVoice.respond('When are you arriving?', 0.42));
+    await page.getByText(/识别不确定/).waitFor();
+    assert.equal(await field.inputValue(), '');
+    assert.equal(await page.locator('.lesson-feedback').count(), 0);
+    const preview = page.getByLabel('核对识别结果');
+    await preview.clear();
+    assert.equal(await button('填入回答').isDisabled(), true);
+    await preview.fill('Hi! Which campus building are you trying to reach?');
+    await click('填入回答');
+    assert.match(await field.inputValue(), /campus building/);
+    assert.equal(await page.locator('.lesson-feedback').count(), 0);
+    assert.equal(
+      await page.evaluate(
+        () => new Set(window.micEvents.filter((e) => e.consent).map((e) => e.event_id)).size,
+      ),
+      3,
+    );
+    await click('提交回答');
     await page.locator('.lesson-feedback.independent').waitFor();
     await click('下一题');
-    const field = page.getByLabel('我的英文回答');
     await field.fill('Do you need');
     await page.locator('.coach-ask summary').click();
     await page.getByLabel('向悟空提问').fill('What does step-free mean?');
