@@ -2,6 +2,7 @@
 
 from unittest.mock import patch
 
+from app.agent.store import transaction
 from tests.test_classroom_catalog import LISTEN, URL, ClassroomCase
 
 
@@ -101,3 +102,63 @@ class TeachingSupport(ClassroomCase):
         self.assertFalse(self.lesson["assisted"])
         self.correct()
         self.assertEqual(self.lesson["outcome"], "independent")
+
+    def test_unrelated_vocabulary_is_answered_without_changing_the_grade(self):
+        self.verb()
+        current = self.lesson["task"]
+        self.turn("ask", "headphones 是什么意思？")
+        self.assertIn("耳机", self.lesson["clarification"])
+        self.assertEqual(self.lesson["task"], current)
+        self.assertFalse(self.lesson["assisted"])
+        self.correct()
+        self.assertEqual(self.lesson["outcome"], "independent")
+        self.assertEqual(self.lesson["extra_total"], 0)
+        with transaction() as c:
+            self.assertEqual(
+                [
+                    row[0]
+                    for row in c.execute(
+                        "SELECT outcome FROM course_evidence WHERE instance=?",
+                        (current,),
+                    )
+                ],
+                ["independent"],
+            )
+
+    def test_a_definition_can_reveal_an_answer_or_eliminate_an_option(self):
+        self.start(LISTEN)
+        # The pinned example for "exciting" gives away the story topic.
+        self.turn("ask", "exciting 是什么意思？")
+        self.assertIn("space travel", self.lesson["clarification"])
+        self.assertTrue(self.lesson["assisted"])
+        self.turn("stop")
+        self.start(LISTEN)
+        while self.lesson["required_id"] != "voc-q1":
+            self.correct()
+            self.turn("next")
+        self.turn("ask", "headphones 是什么意思？")
+        self.assertTrue(self.lesson["assisted"])
+        self.turn("ask", "这题怎么提交？")
+        self.correct()
+        self.assertEqual(self.lesson["outcome"], "assisted")
+
+    def test_speaking_help_is_scoped_to_the_current_task_even_with_a_model(self):
+        self.provider.side_effect = None
+        self.provider.return_value = ('{"strategy":"focus"}', 1, "mock")
+        self.start(model={"use_model": True})
+        self.turn("ask", "seconds 是什么意思？")
+        self.assertIn("秒", self.lesson["clarification"])
+        self.assertFalse(self.lesson["assisted"])
+        self.provider.return_value = ('{"topic":"comparison"}', 1, "mock")
+        self.turn("ask", "能讲讲两种走法的区别吗？", use_model=True)
+        self.assertIn("shorter", self.lesson["clarification"])
+        self.assertFalse(self.lesson["assisted"])
+        self.correct()
+        self.assertEqual(self.lesson["outcome"], "independent")
+        self.assertEqual(self.lesson["extra_total"], 0)
+        self.turn("next")
+        self.turn("ask", "step-free 是什么意思？")
+        self.assertTrue(self.lesson["assisted"])
+        self.correct()
+        self.assertEqual(self.lesson["outcome"], "assisted")
+        self.assertEqual(self.lesson["extra_total"], 1)

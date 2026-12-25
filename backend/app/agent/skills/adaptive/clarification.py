@@ -11,7 +11,7 @@ from pydantic import Field
 from ...protocol import Strict
 from . import catalog, focus, word_coach
 
-# A cue is help, including when a student phrases the request as a vocabulary question.
+# Any term can be discussed. Only actionable information for this task is help.
 TERMS = {
     "access": (
         r"step[ ‐‑–-]?free|stair[ -]?free|无台阶|无障碍|accessible",
@@ -57,6 +57,66 @@ TRACK_TERMS = {
     "listening": ("stress", "destination"),
 }
 
+# Link an explanation to the task it helps solve. Use the specific card when
+# available. Neither the model nor a mention of a word can set the grade.
+CLUES = {
+    "access": {
+        "access",
+        "follow",
+        "stairs",
+        "options",
+        "recap",
+        "choice",
+        "detour",
+        "comparison",
+    },
+    "luggage": {"access", "stairs"},
+    "comparison": {
+        "priority",
+        "recap",
+        "choice",
+        "time",
+        "distance",
+        "impact",
+        "comparison",
+        "units",
+    },
+    "units": {"time", "distance", "impact", "details", "units"},
+    "destination": {
+        "meet",
+        "destination",
+        "switch",
+        "recap",
+        "room",
+        "meeting",
+        "gate",
+    },
+    "via": {"repair", "echo", "brief", "via"},
+    "evidence": {
+        "writing_evidence",
+        "writing_example",
+        "writing_model",
+        "writing_solo",
+        "writing_identify",
+        "writing_revise",
+    },
+    "explain": {
+        "writing_explain",
+        "writing_model",
+        "writing_solo",
+        "writing_identify",
+        "writing_revise",
+    },
+    "opinion": {
+        "writing_opinion",
+        "writing_point",
+        "writing_solo",
+        "writing_identify",
+        "writing_revise",
+    },
+    "stress": {"kp_content_stress"},
+}
+
 
 class Topic(Strict):
     topic: str = Field(min_length=1, max_length=64)
@@ -82,8 +142,13 @@ def responses(snap):
         ),
         "hint": (item["hint"], True),
     }
+    objective = (
+        item["facts"].get("card")
+        or focus.identify(item["target"], item["item"])
+        or item["target"]
+    )
     for key in TRACK_TERMS.get(snap["track"], ()):
-        options[key] = TERMS[key][1], True
+        options[key] = TERMS[key][1], objective in CLUES[key]
     return options
 
 
@@ -110,7 +175,7 @@ async def clarify(ctx, question, *, store, consult=False):
                 c, ctx.config["course"]["unit"], snap["book_revision"]
             )
         if explanation := word_coach.explanation(book, snap["exercise"], question):
-            return explanation, True
+            return explanation, word_coach.gives_clue(snap["exercise"], explanation)
     for key in TRACK_TERMS.get(snap["track"], ()):
         if re.search(TERMS[key][0], question, re.IGNORECASE):
             return options[key]

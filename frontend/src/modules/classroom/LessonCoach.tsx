@@ -104,7 +104,7 @@ export function LessonCoach({
                 问悟空
               </summary>
               <p className="class-note">
-                可以问本课词义、任务要求、教材出处或练习原因。查看词义或解题思路会标记为受助。
+                可以问词义、任务要求、教材出处或练习原因。只有获得本题的解题线索才计为受助。
               </p>
               {lesson.use_model && (
                 <label className="class-toggle">

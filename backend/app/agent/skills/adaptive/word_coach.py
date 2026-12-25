@@ -3,7 +3,7 @@
 import re
 
 from . import focus
-from .curriculum import Grade, norm
+from .curriculum import Grade, contains, norm
 
 PAST_HINT = "题目要求过去式。先找表示过去的线索，再看动词末尾的 e 要怎样处理。"
 PAST_EXAMPLE = "对照 move → moved。动词末尾已有不发音的 e，变过去式时只加 d。试着把这个规律用到 prepare 上。"
@@ -102,6 +102,18 @@ def correction(item, answer):
     if point in HINTS:
         return Grade(False, "detail", HINTS[point])
     return None
+
+
+def gives_clue(item, reply):
+    """Check the content actually shown, including examples and distractors."""
+    if item["choices"]:
+        # Compare the words, never the letter or index of an option.
+        terms = [row["label"] for row in item["choices"]]
+    else:
+        terms = [item["example"], *item["facts"].get("alternatives", [])]
+    if focus.identify(item["target"], item["item"]) == "past":
+        terms.append("prepare")
+    return any(term and contains(reply, term) for term in terms)
 
 
 def explanation(book, item, question):
