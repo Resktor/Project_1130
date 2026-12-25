@@ -2,7 +2,6 @@
 
 import secrets
 
-from .... import speaking_workshop
 from . import word_coach
 from .curriculum import TARGETS, Exercise, Grade, grade_destination, norm
 from .directions import DIRECTIONS, grade_direction
@@ -113,7 +112,7 @@ def exchange(book, card, scenario, options):
     }
     if key not in ("meet", "access", "priority", "recap"):
         facts["routes"] = route_rows(book)
-    if key in ("choice", "recap", "brief", "echo", "repair"):
+    if key in ("choice", "recap", "brief", "echo", "repair", "verify"):
         facts["metric"] = book["scenarios"][scenario]["preference"]
     if card["point"]:
         facts["map"] = {"nodes": book["nodes"], "routes": book["routes"]}
@@ -152,11 +151,6 @@ def grade_task(item, answer, pointing):
             False, "detail", TARGETS[item.target].clue + " 再核对教材中的信息。"
         )
     key = facts["card"]
-    state = {
-        "scenarioId": facts["scenario"],
-        "expressedFacts": [],
-        "activePointing": pointing,
-    }
     if item.pointing and pointing != facts["point"]:
         return Grade(False, "point", "先核对路线名称和通行条件，再选对应的路线。")
     if key in ("time", "distance", "impact", "stairs", "options", "choice", "recap"):
@@ -167,13 +161,7 @@ def grade_task(item, answer, pointing):
         return grade_request(key, answer)
     if key in DIRECTIONS:
         return grade_direction(item, answer)
-    if speaking_workshop.matches(state, key, answer):
-        return Grade(True, "verified", speaking_workshop.praise(state, key))
-    if key == "verify":
-        return Grade(
-            None, "unresolved", "这句话的意思我还不确定，请换一种说法。这次不计入对错。"
-        )
-    return Grade(False, key, item.hint + " 再试一次。")
+    return Grade(None, "unresolved", "暂时无法核对这道题，这次不计入对错。")
 
 
 def textbook_task(track, book, step, options, snap):

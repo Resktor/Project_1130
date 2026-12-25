@@ -74,6 +74,12 @@ def _directions(text):
 
 
 def _follow(text):
+    if _has(
+        text,
+        r"(?:not|never|cannot|[a-z]+n't) (?:want to |need to )?(?:avoid|skip) (?:the )?(?:steps?|stairs?)"
+        r"|(?:not|[a-z]+n't) (?:need|want|prefer) (?:a |the )?(?:step free|stair free|accessible)",
+    ):
+        return False
     avoids = _has(
         text,
         r"step free|stair free|accessible|(?:no|without|avoid|skip|can't use|cannot use|can't climb|can't manage) (?:the |any )?(?:steps?|stairs?)",

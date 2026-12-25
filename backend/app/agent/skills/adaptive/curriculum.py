@@ -196,9 +196,10 @@ def grade_destination(answer):
         text,
     )
     if request and not re.search(
-        r"\b(?:from|not|never|don't|didn't|came|yesterday|last|ago|did|was|were)\b"
-        r"|\b(?:going|go) to (?:eat|study|sleep|buy|do|meet)\b"
-        r"|\b(?:for (?:breakfast|lunch|dinner)|on vacation|usually|every day)\b",
+        r"\b(?:from(?! here)|not|never|don't|didn't|came|yesterday|last|ago|did|was|were|if)\b"
+        r"|\b(?:going|go) to (?:eat|study|sleep|buy|do|meet|have)\b"
+        r"|\b(?:for (?:breakfast|lunch|dinner)|on (?:vacation|holiday)|usually|every day"
+        r"|tomorrow|after (?:class|school|work)|next (?:week|month|year|summer|winter|semester))\b",
         text,
     ):
         return Grade(True, "current_destination", "问到了新生想去的地方。")

@@ -2,10 +2,11 @@
 
 import re
 
+from ....speaking_language import rules
 from .curriculum import Grade, words
 from .route_claims import NEGATIVE, UNCERTAIN
 
-DIRECTIONS = {"start", "point", "repair", "echo", "brief", "detour"}
+DIRECTIONS = {"start", "point", "repair", "echo", "brief", "detour", "verify"}
 UNCLEAR = Grade(
     None,
     "unresolved",
@@ -32,7 +33,7 @@ def _start(text):
         return Grade(False, "direction", "请说清从校门到第一个地标的直行方向。")
     if re.search(
         r"\b(?:(?:straight(?: ahead)?|ahead|forward|directly) "
-        r"(?:(?:to|towards?|until you (?:see|reach|get to)) )?(?:the )?plaza"
+        r"(?:(?:to|towards?|(?:until you|and you'll) (?:see|reach|get to)) )?(?:the )?plaza"
         r"|plaza (?:is )?(?:just )?straight ahead)\b",
         text,
     ):
@@ -54,7 +55,7 @@ def _expected(facts, key):
         return next((r for r in routes if r["id"] == facts["point"]), None)
     metric = facts.get("metric", "seconds" if facts["scenario"] == "B" else "meters")
     # After the closure the student must give the *other* set of directions.
-    return (max if key == "brief" else min)(
+    return (max if key in ("brief", "verify") else min)(
         routes, key=lambda r: r[metric], default=None
     )
 
@@ -62,6 +63,7 @@ def _expected(facts, key):
 def _mark(text, facts, route):
     """Only introduce markers after normalising to plain spoken words."""
     text = re.sub(r"\b(?:central|cent(?:er|re)) path\b", "middle path", text)
+    text = re.sub(r"\b(left|right) hand\b", r"\1", text)
     for row in facts["routes"]:
         name = re.escape(row["name"].casefold())
         if row["name"] == "Market Ramp":
@@ -83,6 +85,13 @@ def _journey(text, key):
     # A purpose clause can name the destination before the instructions.
     if text.startswith(("to get to the center ", "to reach the center ")):
         text = text.split("center ", 1)[1] + " to the center"
+    # "Go to the Student Center via Glass Hall" describes the same leg as
+    # "Go via Glass Hall to the Student Center".
+    text = re.sub(
+        r"\bto (?:the )?center ((?:via|through|along) (?:the )?<route>)",
+        r"\1 to the center",
+        text,
+    )
     stops = re.findall(r"\b(?:gate|plaza|center)\b|<route>", text)
     required = ["plaza", "<route>", "center"]
     if key == "brief" or "gate" in stops:
@@ -117,11 +126,25 @@ def grade_direction(item, answer):
     text = re.sub(r"\bstudent cent(?:er|re)\b", "center", text)
     if key == "start":
         return _start(text)
+    if key == "verify":
+        meaning = rules(answer, {"scenarioId": facts["scenario"], "expressedFacts": []})
+        if (
+            not meaning.confirm
+            or meaning.correct
+            or not re.search(
+                r"\b(?:bye|goodbye|welcome|luck|enjoy|see you|take care|great day|nice day|good day|safe trip|have fun)\b",
+                text,
+            )
+        ):
+            return Grade(
+                None, "unresolved", "请先明确确认走法，再道别。这次不计入对错。"
+            )
+        text = re.sub(r"^(?:yes )?(?:(?:that's|that is) )?right\b", "", text)
     route = _expected(facts, key)
     if not route:
         return UNCLEAR
     text = _mark(text, facts, route)
-    if not re.search(r"<(?:route|other|stairs)>", text):
+    if key != "verify" and not re.search(r"<(?:route|other|stairs)>", text):
         return UNCLEAR
     # Consume only exclusions whose object is unambiguous. An unsupported
     # negative elsewhere in the answer must never become a positive choice.
@@ -129,20 +152,35 @@ def grade_direction(item, answer):
         r"\b(?:avoid|no|without) (?:the |any )?(?:steps?|stairs?)\b", "", text
     )
     text = re.sub(r"\b(?:isn't|not) (?:on |in )?(?:the )?<wrong>(?: path)?", "", text)
-    if key == "detour":
+    if key in ("detour", "verify"):
         text = re.sub(r"<other> (?:is |has been )?(?:closed|blocked)\b", "", text)
         text = re.sub(
-            r"\b" + AVOID + r" (?:take |go via |use )?(?:the )?<(?:other|stairs)>",
+            r"\b"
+            + AVOID
+            + r" (?:take |go (?:via|through) |use )?(?:the )?(?:closed )?<(?:other|stairs)>",
             "",
             text,
         )
     text = " ".join(text.split())
+    if key == "detour" and re.search(r"\b(?:avoid|skip|bypass) (?:the )?<route>", text):
+        return Grade(
+            False,
+            "avoid_open",
+            "你点对了开放路线，但说的是避开它。请直接推荐这条路线。",
+        )
+    if re.search(
+        r"\b(?:has|with|includes?|involves?) (?:some |the )?(?:stairs?|steps?)\b(?! free)",
+        text,
+    ):
+        return UNCLEAR
     if re.search(
         r"\b(?:closed|blocked|nowhere|away from|avoid|skip|bypass|instead of|rather than|unavailable)\b"
         r"|<wrong>|<other>|<stairs>",
         text,
     ) or NEGATIVE.search(text):
         return WRONG_ROUTE
+    if key == "verify":
+        return Grade(True, "confirmation", "你核实了走法，也友好地道了别。")
     if "<route>" not in text:
         return UNCLEAR
     if key == "detour":
@@ -150,7 +188,7 @@ def grade_direction(item, answer):
             r"\b"
             + TRAVEL
             + r" (?:the |via |through |along |to |<side> path (?:via |through )?){0,3}<route>"
-            r"|<route> (?:is|remains) (?:still )?(?:open|available|the alternative)\b",
+            r"|<route> (?:route |path )?(?:is|remains) (?:still |the only )?(?:open|available|the alternative)\b",
             text,
         ):
             return Grade(True, "direction", "选对了仍然开放的无台阶路线。")
@@ -161,7 +199,7 @@ def grade_direction(item, answer):
         return _journey(text, key)
     via = re.search(r"\b(?:via|through|along) (?:the )?<route>", text)
     location = re.search(
-        r"<route>(?: is|'s| it's)? (?:on |in |at )?(?:the )?<side>"
+        r"<route>(?: is|'s| it's| runs down)? (?:on |in |at )?(?:the )?<side>"
         r"|<side>(?: path| route| one)? (?:is |leads to |via |through )?(?:the )?<route>",
         text,
     )

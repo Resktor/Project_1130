@@ -24,7 +24,13 @@ class Directions(unittest.TestCase):
                 self.assertIs(grade.passed, expected, grade)
 
     def test_present_destination(self):
-        self.check("meet", True, "Hi, where are you headed?", "Where to today?")
+        self.check(
+            "meet",
+            True,
+            "Hi, where are you headed?",
+            "Where to today?",
+            "Where do you want to go from here?",
+        )
         self.check(
             "meet",
             False,
@@ -32,7 +38,15 @@ class Directions(unittest.TestCase):
             "Where did you travel?",
             "Which building did you visit yesterday?",
         )
-        self.check("meet", None, "Where did you come from?", "Where is the bus?")
+        self.check(
+            "meet",
+            None,
+            "Where did you come from?",
+            "Where is the bus?",
+            "Where will you go next summer?",
+            "Where do you go after class?",
+            "Where would you go if you could travel anywhere?",
+        )
 
     def test_heading_and_locations(self):
         self.check(
@@ -41,6 +55,7 @@ class Directions(unittest.TestCase):
             "Go straight to Central Plaza.",
             "From the Main Gate, head straight ahead until you reach the plaza.",
             "Walk directly towards Central Plaza.",
+            "Go straight ahead and you'll get to the plaza.",
         )
         self.check(
             "start",
@@ -62,6 +77,7 @@ class Directions(unittest.TestCase):
             "Market Ramp is in the middle.",
             "The middle path is Market Ramp.",
             "Market Ramp isn't on the left. It's the middle path.",
+            "Market Ramp runs down the middle.",
         )
         self.check(
             "point",
@@ -90,6 +106,9 @@ class Directions(unittest.TestCase):
                 f"{closed} is closed. Go via {route}.",
                 f"Take {route} instead of {closed}.",
                 f"Don't take {closed}, take {route}.",
+                f"Don't go through {closed}. Use {route}.",
+                f"Avoid the closed {closed} and take {route}.",
+                f"{route} is the only open route.",
                 scenario=scenario,
             )
             self.check(
@@ -141,12 +160,45 @@ class Directions(unittest.TestCase):
             "recap", None, "Maybe a shorter step-free route to the Student Center?"
         )
 
+    def test_uncertain_transcripts_without_question_marks_are_not_recommendations(self):
+        self.check(
+            "start",
+            None,
+            "Is Central Plaza straight ahead",
+            "I walked straight to the plaza last week.",
+        )
+        self.check("point", None, "Is Market Ramp in the middle")
+        self.check(
+            "detour", None, "Should we take Glass Hall", "We used to take Glass Hall."
+        )
+        self.check("choice", None, "Avoid Market Ramp because it's shorter.")
+        self.check("time", None, "Is Glass Hall ten seconds faster")
+        self.check("detour", None, "Take Glass Hall because it has stairs.")
+        self.check(
+            "follow",
+            None,
+            "I don't need a step-free route. Which path can I use?",
+            "I can't avoid stairs. Which path can I take?",
+        )
+
+    def test_goodbye_cannot_override_a_conflicting_instruction(self):
+        self.check("verify", True, "That's right. Have a great day!", scenario="B")
+        self.check("verify", True, "Yes, take the right path via Glass Hall. Goodbye!")
+        self.check(
+            "verify",
+            False,
+            "Right, avoid Glass Hall. Goodbye!",
+            "Yes, Glass Hall is closed. Goodbye.",
+            "That's right, go left. Goodbye.",
+        )
+
     def test_landmarks_are_ordered(self):
         self.check(
             "brief",
             True,
             "From the Main Gate, go to Central Plaza and take the right path through Glass Hall to the Student Centre.",
             "To get to the Student Center, start at the gate. At Central Plaza, take the right path via Glass Hall.",
+            "From the Main Gate, go to Central Plaza then to the Student Center through Glass Hall on the right.",
         )
         self.check(
             "brief",

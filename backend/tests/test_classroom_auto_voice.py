@@ -160,3 +160,23 @@ class AutomaticSpeech(ClassroomCase):
         self.assertEqual(
             self.send(self.listen(point="R"), 200).json()["outcome"], "independent"
         )
+
+    def test_high_confidence_transcript_still_has_to_agree_with_the_open_route(self):
+        for _ in range(16):
+            self.correct()
+            self.turn("next")
+        self.assertEqual(self.lesson["required_id"], "detour")
+        first = self.listen(point="H")
+        first["answer"] = "Avoid Glass Hall."
+        first["recognition"]["confidence"] = 0.98
+        self.lesson = self.send(first, 200).json()
+        self.assertEqual(self.lesson["attempts"], 1)
+        self.assertFalse(self.lesson["graded"])
+        self.send(first, 409)
+        corrected = self.listen(point="H")
+        corrected["answer"] = "Avoid Market Ramp and take Glass Hall."
+        self.lesson = self.send(corrected, 200).json()
+        self.assertEqual(self.lesson["outcome"], "revised")
+        self.assertEqual(self.lesson["extra_total"], 1)
+        self.assertNotIn("临时改道", self.lesson["learning"]["mastered"])
+        self.robot.assert_not_called()

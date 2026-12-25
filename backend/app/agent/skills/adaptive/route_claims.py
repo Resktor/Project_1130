@@ -16,6 +16,10 @@ UNCLEAR = Grade(
 )
 UNCERTAIN = re.compile(
     r"[?？]|\b(?:maybe|perhaps|might|may|possibly|unsure|wonder|guess|think|not sure|or)\b"
+    # Voice transcripts often omit question marks. Also exclude a retelling
+    # of a previous trip as evidence for the instructions being requested now.
+    r"|^\s*(?:is|are|can|could|would|should|will|do|does|did|was|were|which|what|where|how)\b"
+    r"|\b(?:used to|yesterday|last (?:week|month|year|time)|walked|went|took)\b"
 )
 NEGATIVE = re.compile(r"\b(?:not|no|never|neither|nor|cannot)\b|n't\b")
 QUANTITY = re.compile(
@@ -111,6 +115,7 @@ def _comparison(facts, text):
         (not amount and (not choosing or numbers))
         or len(numbers) > 1
         or NEGATIVE.search(text)
+        or re.search(r"\b(?:avoid|skip|bypass|closed|blocked)\b", text)
         or re.search(r"\b(?:steps?|stairs?)\b(?! free)", text)
     ):
         return UNCLEAR
