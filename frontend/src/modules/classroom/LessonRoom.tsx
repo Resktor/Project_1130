@@ -103,6 +103,13 @@ function Summary({ lesson, home, records }: { lesson: Lesson; home: () => void; 
               '」。不同课次换题后独立完成，就可以逐步解除重点。'
             : '本次练习已保存。悟空会根据你的学习记录安排下次任务。'}
         </p>
+        {lesson.learning.upcoming?.length ? (
+          <p className="review-note">
+            下次复测建议　{lesson.learning.upcoming.map((item) =>
+              item.label + ' · ' + new Date(item.at * 1000).toLocaleDateString('zh-CN')
+            ).join('，')}
+          </p>
+        ) : null}
         <button className="class-primary wide" onClick={home}>
           <BookOpenCheck size={19} />
           {records ? '返回学习记录' : '返回课程目录'}
@@ -234,7 +241,7 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
             return;
           void actionRef.current('invite');
         },
-        Math.max(after * 1000 + 250, 20000),
+        Math.max(after * 1000 + 250, lesson.learning.priorities.includes(lesson.target) ? 3000 : 20000),
       );
     };
     arm();

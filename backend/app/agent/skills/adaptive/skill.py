@@ -142,11 +142,27 @@ class Textbook(Skill):
                 extras=planner.initial_extras(tasks, progress),
             )
         choice = planner.plan(
-            snap["syllabus"], snap["extras"], progress, snap["rounds"]
+            snap["syllabus"],
+            snap["extras"],
+            progress,
+            snap["rounds"],
+            remaining=snap["deadline"] - time.time(),
+            prerequisites=definition.prerequisites,
+            changing=ctx.event.type == "click" and ctx.event.text == "change",
         )
         if not choice:
             raise HTTPException(409, "lesson complete")
         item = await generate(ctx, definition, book, choice, options, progress)
+        # A prerequisite affects scaffolding, never the text or answer key.
+        for key, label in definition.prerequisites.get(choice.target, ()):
+            if progress["targets"].get(key, {}).get("priority"):
+                item.hint = (
+                    f"先复习「{label}」。"
+                    + definition.targets[key].clue
+                    + " "
+                    + item.hint
+                )
+                break
         snap.update(
             task=uid(),
             track=track,
@@ -240,7 +256,9 @@ class Textbook(Skill):
         # Project the same update as the pending evidence transaction. Doing
         # this before completion also handles mastery on the last required item.
         progress = ctx.local["progress"]
-        planner.learn(progress, ctx.local["evidence"], ctx.state["id"])
+        planner.learn(
+            progress, ctx.local["evidence"], ctx.state["id"], now=snap["activity"]
+        )
         planner.reconcile(snap["extras"], progress)
         snap["extra_total"] = len(snap["extras"])
         snap["total"] = snap["mandatory_total"] + snap["extra_total"]

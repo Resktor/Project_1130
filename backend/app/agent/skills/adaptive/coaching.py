@@ -11,6 +11,7 @@ def decision(snap, options, now):
     return ProactivePolicy.decide(
         Signals(
             last_activity=snap["activity"],
+            errors=snap.get("repeat_errors", 0),
             shown_count=snap.get("offers", 0),
             last_shown=snap.get("last_offer"),
             shown_here=snap.get("offer_task") == snap["task"],

@@ -20,6 +20,7 @@ class Strict(BaseModel):
 class CourseOptions(Strict):
     book: Id
     unit: Id
+    minutes: int = Field(default=45, ge=5, le=90)
     proactive: bool = False
     interest: Literal["campus", "sports", "arts", "technology"] = "campus"
     quiet: bool = False

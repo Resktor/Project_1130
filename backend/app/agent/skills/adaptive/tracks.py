@@ -1,7 +1,7 @@
 """Host-registered textbook formats. Catalog data cannot import code or name a handler."""
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 
 from pydantic import TypeAdapter
@@ -32,6 +32,9 @@ class CourseDefinition:
     record: Callable[[dict, str, Grade], None] | None = None
     legacy_entry: bool = False
     allow_free_context: bool = False
+    prerequisites: Mapping[str, tuple[tuple[str, str], ...]] = field(
+        default_factory=dict
+    )
 
     def prepare(self, content):
         book = self.freeze(content)
@@ -94,6 +97,18 @@ def alternate(progress):
     return "B" if progress.get("last_scenario") == "A" else "A"
 
 
+FOUNDATIONS = {
+    "speaking": {
+        "comparison": (("units", "时间与距离单位"),),
+        "detour": (("via", "路线与方向"), ("access", "无障碍需求")),
+    },
+    "writing": {
+        "writing_explain": (("writing_example", "举例支持"),),
+        "writing_ending": (("writing_opinion", "表达立场"),),
+    },
+}
+
+
 def defaults():
     for key, module, label in (
         ("speaking", "speaking_dialogue", "口语"),
@@ -114,6 +129,7 @@ def defaults():
             record=record_work if key == "writing" else None,
             legacy_entry=True,
             allow_free_context=True,
+            prerequisites=FOUNDATIONS.get(key, {}),
         )
 
 

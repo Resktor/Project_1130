@@ -1,5 +1,6 @@
 """An immutable textbook sequence, plus bounded, evidence-driven extra practice."""
 
+import time
 from dataclasses import dataclass
 
 MAX_EXTRA = 6
@@ -35,24 +36,39 @@ def enqueue(agenda, target, after, reason, issue):
     )
 
 
-def initial_extras(syllabus, learner):
+def due(state, now):
+    return bool(
+        not state.get("mastered")
+        and state.get("review_at") is not None
+        and state["review_at"] <= now
+    )
+
+
+def initial_extras(syllabus, learner, *, now=None):
+    now = time.time() if now is None else now
     agenda = []
     skills = learner.get("targets", {})
     first = {}
     for i, entry in enumerate(syllabus, 1):
         first.setdefault(entry["target"], i)
     for key in sorted(
-        first, key=lambda k: (not skills.get(k, {}).get("priority"), first[k])
+        first,
+        key=lambda k: (
+            not skills.get(k, {}).get("priority"),
+            not due(skills.get(k, {}), now),
+            first[k],
+        ),
     ):
         state = skills.get(key, {})
         if state.get("mastered"):
             continue
-        if state.get("priority") or state.get("needs_review"):
-            reason = (
-                "这个知识点多次出错，换一题复练"
-                if state.get("priority")
-                else "上次还需要帮助，这次再独立试试"
-            )
+        if state.get("priority") or state.get("needs_review") or due(state, now):
+            if state.get("priority"):
+                reason = "这个知识点多次出错，换一题复练"
+            elif state.get("needs_review"):
+                reason = "上次还需要帮助，这次再独立试试"
+            else:
+                reason = "上次已经独立完成，到了换个情境复测的时间"
             enqueue(agenda, key, first[key], reason, state.get("last_error", "review"))
     return agenda
 
@@ -81,15 +97,31 @@ def reconcile(agenda, learner):
     ]
 
 
-def plan(syllabus, agenda, learner, rounds):
+def plan(
+    syllabus,
+    agenda,
+    learner,
+    rounds,
+    *,
+    remaining=None,
+    prerequisites=None,
+    changing=False,
+):
     done = [r["required_id"] for r in rounds if r["required_id"] is not None]
     if done != [e["id"] for e in syllabus[: len(done)]]:
         raise ValueError("textbook progression is inconsistent")
     next_index = len(done)
     reconcile(agenda, learner)
+    # Estimate only to move optional work later. Never discard a mandatory task.
+    short = remaining is not None and remaining < max(
+        90, 45 * (len(syllabus) - next_index)
+    )
+    postpone = short and next_index < len(syllabus) and not changing
     for index, extra in enumerate(agenda):
-        if not extra["done"] and (
-            extra["after"] <= next_index or next_index == len(syllabus)
+        if (
+            not postpone
+            and not extra["done"]
+            and (extra["after"] <= next_index or next_index == len(syllabus))
         ):
             level = "easy" if extra["issue"] not in ("review", "support") else "normal"
             return Plan(extra["target"], level, extra["reason"], extra_index=index)
@@ -99,7 +131,19 @@ def plan(syllabus, agenda, learner, rounds):
     target = entry["target"]
     skill = learner.get("targets", {}).get(target, {})
     last = rounds[-1] if rounds else {}
-    if skill.get("priority"):
+    weak = next(
+        (
+            name
+            for key, name in (prerequisites or {}).get(target, ())
+            if learner.get("targets", {}).get(key, {}).get("priority")
+        ),
+        None,
+    )
+    if weak:
+        reason, level = f"这题要用到「{weak}」，它是之前的重点，先分清再回答", "easy"
+    elif short:
+        reason, level = "本次剩余时间有限，先按顺序完成教材原题，加练留在后面", "normal"
+    elif skill.get("priority"):
         reason, level = "上次的重点出现在本题，先做教材原题，再换题巩固", "easy"
     elif last.get("outcome") in ("failed", "assisted", "revised"):
         reason, level = "继续教材任务，遇到困难可以随时问我", "easy"
@@ -114,7 +158,8 @@ def plan(syllabus, agenda, learner, rounds):
     return Plan(target, level, reason, entry["id"])
 
 
-def learn(learner, result, sid):
+def learn(learner, result, sid, *, now=None):
+    now = int(time.time()) if now is None else int(now)
     outcome = result["outcome"]
     if outcome in ("support", "skipped"):
         return
@@ -131,25 +176,44 @@ def learn(learner, result, sid):
     if outcome != "miss":
         state["attempts"] += 1
     if outcome in ("miss", "failed"):
+        if state.get("mastered"):
+            state["relapses"] = state.get("relapses", 0) + 1
         state["errors"] += 1
         state["last_error"] = result["issue"]
         state["mastered"] = False
-        state["needs_review"] = True
+        state.update(needs_review=True, review_at=now, spacing_step=0)
         state.pop("last_success", None)
         state["priority"] = state["errors"] >= 2
     elif outcome == "independent":
         state["independent"] += 1
         prior = state.get("last_success")
+        needs_transfer = (
+            state.get("needs_review") or state.get("priority") or "review_at" in state
+        )
         state["needs_review"] = False
         if prior and prior["sid"] != sid and prior["item"] != result["item"]:
             state.update(priority=False, mastered=True, errors=0)
             state.pop("last_error", None)
-        elif prior:
+            state.pop("review_at", None)
+            state.pop("spacing_step", None)
+        elif (
+            needs_transfer
+            and not state.get("mastered")
+            and (not prior or prior["sid"] != sid)
+        ):
+            # This is a provisional interval for transfer after help. A priority
+            # is always eligible at the next lesson, even before this due date.
+            step = min(state.get("spacing_step", 0), 3)
+            if not prior or due(state, now):
+                state.update(
+                    review_at=now + (1, 3, 7, 14)[step] * 86400, spacing_step=step + 1
+                )
+        if prior and not state["mastered"]:
             # Keep the original evidence until BOTH the lesson and the task
             # differ. Repeating the original at the start of a new lesson must
             # not mask a later transfer within that lesson.
             return
         state["last_success"] = {"sid": sid, "item": result["item"]}
     else:
-        state.update(needs_review=True, mastered=False)
+        state.update(needs_review=True, mastered=False, review_at=now, spacing_step=0)
         state.pop("last_success", None)

@@ -8,7 +8,7 @@ from .... import kb_service
 from ...protocol import Id, Strict
 from ...store import dump, transaction
 from .curriculum import TARGETS
-from .planner import learn
+from .planner import due, learn
 from .tracks import Courses
 
 # These tables are additive and independent of v1's checksummed learning migrations.
@@ -173,7 +173,18 @@ def learner(c, scope):
 
 def summary(progress, targets=TARGETS):
     records = progress.get("targets", {})
+    now = time.time()
     return {
+        "due": [
+            targets[k].label
+            for k, row in records.items()
+            if k in targets and due(row, now)
+        ],
+        "upcoming": [
+            {"label": targets[k].label, "at": row["review_at"]}
+            for k, row in records.items()
+            if k in targets and row.get("review_at", 0) > now and not row["mastered"]
+        ],
         "priorities": [
             targets[key].label
             for key, r in records.items()
@@ -306,7 +317,7 @@ class TextbookMemory:
                     now,
                 ),
             )
-            learn(progress, evidence, ctx.state["id"])
+            learn(progress, evidence, ctx.state["id"], now=now)
             ctx.committed_events.append(
                 (
                     "learning.updated",
@@ -321,11 +332,15 @@ class TextbookMemory:
         options = ctx.config["course"]
         preferences = {
             "interest": options["interest"],
+            "minutes": options.get("minutes", 45),
             "proactive": options.get("proactive", False),
             "quiet": snap.get("quiet", False),
         }
         if snap.get("completed") and snap.get("scenario"):
             progress["last_scenario"] = snap["scenario"]
+        snap["repeat_errors"] = (
+            progress["targets"].get(snap["exercise"]["target"], {}).get("errors", 0)
+        )
         snap["learning"] = summary(progress, self.courses.by_key[snap["track"]].targets)
         c.execute(
             """INSERT INTO course_student VALUES(?,?,?,1,?,?,?)

@@ -267,3 +267,28 @@
     grid-auto-flow: row;
   }
 }
+
+.course-setup .class-time {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-block: 14px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.class-time select {
+  border: 1px solid #cbcce4;
+  background: white;
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 44px;
+  color: inherit;
+  font: inherit;
+}
+
+.class-time small {
+  color: #565c7c;
+  font-weight: 500;
+}

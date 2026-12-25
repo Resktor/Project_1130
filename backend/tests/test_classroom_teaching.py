@@ -91,3 +91,82 @@ class Teaching(ClassroomCase):
                     for row in c.execute("SELECT detail FROM agent_trace")
                 )
             )
+
+    def test_due_review_spacing_mastery_and_reactivation(self):
+        learner = {}
+
+        def learn(outcome, item, sid, now):
+            planner.learn(
+                learner,
+                {
+                    "outcome": outcome,
+                    "target": "units",
+                    "item": item,
+                    "issue": "wrong_unit",
+                },
+                sid,
+                now=now,
+            )
+
+        learn("assisted", "first", "s1", 100)
+        learn("independent", "variant", "s1", 101)
+        target = learner["targets"]["units"]
+        self.assertEqual(target["review_at"], 101 + 86400)
+        tasks = [{"id": "time", "target": "units"}]
+        self.assertEqual(planner.initial_extras(tasks, learner, now=102), [])
+        self.assertEqual(
+            len(planner.initial_extras(tasks, learner, now=101 + 86400)), 1
+        )
+        learn("independent", "variant", "s2", 101 + 86400)
+        self.assertFalse(target["mastered"])
+        self.assertEqual(target["review_at"], 101 + 4 * 86400)
+        learn("independent", "other", "s2", 102 + 86400)
+        self.assertTrue(target["mastered"])
+        self.assertNotIn("review_at", target)
+        self.assertEqual(
+            planner.initial_extras(tasks, learner, now=101 + 50 * 86400), []
+        )
+        learn("miss", "other", "s3", 103 + 86400)
+        self.assertFalse(target["mastered"])
+        self.assertTrue(target["needs_review"])
+        self.assertEqual(target["relapses"], 1)
+
+    def test_available_time_and_prerequisites_do_not_replace_mandatory_tasks(self):
+        self.start(minutes=5, proactive=True)
+        self.assertEqual(self.lesson["course"]["minutes"], 5)
+        self.turn("answer", "When will you go?")
+        self.turn("answer", "When do you leave?")
+        self.turn("next")
+        self.assertEqual(self.lesson["required_id"], "access")
+        self.assertEqual(self.lesson["extra_total"], 1)
+        self.assertEqual(self.chapters()[1]["preferences"]["minutes"], 5)
+        self.assertEqual(len(self.complete()), 19)
+        self.assertEqual(self.lesson["mandatory_done"], 20)
+        # As the student finishes faster than the reserved time, the extra can
+        # appear before the final textbook task. The order of originals is fixed.
+        rounds = self.lesson["rounds"]
+        self.assertEqual(
+            [r["required_id"] for r in rounds if r["required_id"]],
+            [r["id"] for r in self.snap()["syllabus"]],
+        )
+        self.assertEqual(len([r for r in rounds[2:] if r["required_id"] is None]), 1)
+        syllabus = [{"id": "choice", "target": "comparison"}]
+        plan = planner.plan(
+            syllabus,
+            [],
+            {"targets": {"units": {"priority": True}}},
+            [],
+            prerequisites={"comparison": (("units", "时间与距离单位"),)},
+        )
+        self.assertEqual(plan.required_id, "choice")
+        self.assertIn("时间与距离单位", plan.reason)
+
+    def test_repeated_problem_can_offer_earlier_but_only_after_idle(self):
+        self.start(proactive=True)
+        self.turn("answer", "When will you leave?")
+        self.turn("answer", "When will you arrive?")
+        self.turn("next")
+        self.assertLessEqual(self.lesson["invite_after"], 3)
+        self.turn("invite", expected=409)
+        self.turn("quiet_on")
+        self.assertIsNone(self.lesson["invite_after"])

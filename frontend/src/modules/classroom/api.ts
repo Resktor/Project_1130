@@ -9,6 +9,7 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 export type Interest = 'campus' | 'sports' | 'arts' | 'technology';
 export type Preferences = {
   interest: Interest;
+  minutes: number;
   quiet: boolean;
   proactive: boolean;
 };
@@ -31,7 +32,14 @@ export type Course = {
   required_count: number;
   revision: string;
   preferences: Partial<Preferences>;
-  memory: { priorities: string[]; mastered: string[]; independent: number; attempts: number };
+  memory: {
+    priorities: string[];
+    mastered: string[];
+    independent: number;
+    attempts: number;
+    due?: string[];
+    upcoming?: { label: string; at: number }[];
+  };
   session: {
     id: string;
     status: string;

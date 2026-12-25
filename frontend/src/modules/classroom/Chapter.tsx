@@ -44,6 +44,7 @@ export function CourseSettings({
 }) {
   const [prefs, setPrefs] = useState<Preferences>({
     interest: 'campus',
+    minutes: 45,
     quiet: false,
     proactive: false,
     ...course.preferences,
@@ -92,6 +93,19 @@ export function CourseSettings({
           </span>
           <span>按掌握情况追加练习</span>
         </div>
+        <label className="class-time">
+          本次可用时间
+          <select
+            value={prefs.minutes}
+            onChange={(e) => setPrefs({ ...prefs, minutes: Number(e.target.value) })}
+            disabled={busy}
+          >
+            {[15, 25, 45, 60].map((minutes) => (
+              <option key={minutes} value={minutes}>{minutes} 分钟</option>
+            ))}
+          </select>
+          <small>到时暂停，下次从原题继续</small>
+        </label>
         <fieldset disabled={busy}>
           <legend>喜欢的练习情境</legend>
           <div className="choice-grid">
@@ -227,6 +241,8 @@ export function CourseCard({
               <RotateCcw size={15} />
               重点复练　{memory.priorities.join('、')}
             </span>
+          ) : memory.due?.length ? (
+            <span><Clock3 size={15} />到期复测　{memory.due.join('、')}</span>
           ) : records && memory.mastered.length ? (
             <span>
               <Check size={16} />

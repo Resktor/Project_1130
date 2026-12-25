@@ -248,7 +248,7 @@ async def start(body: Start, owner: Owner, request: Request):
         course=body.course,
         goal=book["catalog"]["title"][:160],
         mode="full" if body.use_model else "demo",
-        minutes=45,
+        minutes=body.course.minutes,
         motion="preview",
     )
     sid = runtime.create_session(owner, config)["id"]
