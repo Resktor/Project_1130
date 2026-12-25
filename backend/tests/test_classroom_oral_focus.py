@@ -3,6 +3,7 @@
 import json
 import unittest
 from copy import deepcopy
+from unittest.mock import patch
 
 from app import kb_service
 from app.agent.skills.adaptive import (
@@ -143,6 +144,34 @@ class OralMemory(ClassroomCase):
         self.assertEqual(self.lesson["required_id"], "point")
         self.complete()
         self.assertEqual(self.lesson["mandatory_done"], 20)
+
+    def test_old_server_answered_a_new_exercise_without_knowing_its_objective(self):
+        self.failed_options()
+        self.turn("next")
+        with patch.object(focus, "identify", return_value=""):
+            self.correct()
+        self.turn("pause")
+        with transaction() as c:
+            original = json.loads(
+                c.execute("SELECT progress FROM course_student").fetchone()[0]
+            )
+            self.assertEqual(
+                original["targets"]["access"]["points"][""]["independent"], 1
+            )
+            c.execute(
+                "UPDATE course_student SET progress=json_remove(progress, '$.targets.access.objective_version')"
+            )
+        self.service.close()
+        self.connect()
+        with transaction() as c:
+            restored = json.loads(
+                c.execute("SELECT progress FROM course_student").fetchone()[0]
+            )
+        points = restored["targets"]["access"]["points"]
+        self.assertNotIn("", points)
+        self.assertEqual(points["options"]["independent"], 1)
+        self.assertTrue(points["options"]["priority"])
+        self.assertEqual(self.records()["learning"]["attempts"], 8)
 
     def test_restart_old_group_and_exclude_only_the_original_error(self):
         self.failed_options()

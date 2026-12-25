@@ -229,6 +229,10 @@ def grouped(points):
     """Compatible counters for old readers. Only a specific point can be mastered."""
     values = points.values()
     return {
+        # A previous server can read these counters, but cannot attribute
+        # every new oral variant. Its next write omits this marker and the
+        # current server then replays the retained item IDs once.
+        "objective_version": 2,
         "points": points,
         "attempts": sum(s["attempts"] for s in values),
         "independent": sum(s["independent"] for s in values),
@@ -253,7 +257,10 @@ def revalidate(group, state):
         return state
     if "points" in state:
         return grouped(
-            {key: revalidate(group, point) for key, point in state["points"].items()}
+            {
+                key: revalidate(group, point) if key else unassigned(point)
+                for key, point in state["points"].items()
+            }
         )
     prior = state.get("last_success")
     if prior and evidence.basis(group, prior["item"]) != prior.get("basis"):
