@@ -1,5 +1,6 @@
 """Browser verification of the compiled student portal, without a live classroom."""
 
+import argparse
 import json
 import os
 import socket
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 
 
-def run():
+def run(*, extension=False):
     if not (ROOT / "frontend/dist/index.html").is_file():
         raise RuntimeError("Build the frontend first.")
     with tempfile.TemporaryDirectory() as folder:
@@ -62,7 +63,11 @@ def run():
                 sys.executable,
                 "-m",
                 "uvicorn",
-                "classroom:app",
+                *(
+                    ["tests.test_classroom_extensions:extension_app", "--factory"]
+                    if extension
+                    else ["classroom:app"]
+                ),
                 "--host",
                 "127.0.0.1",
                 "--port",
@@ -86,7 +91,12 @@ def run():
             else:
                 raise RuntimeError("server timeout")
             subprocess.run(
-                ["node", "tests/classroomCatalog.cjs"],
+                [
+                    "node",
+                    "tests/classroomExtension.cjs"
+                    if extension
+                    else "tests/classroomCatalog.cjs",
+                ],
                 cwd=ROOT,
                 env=dict(os.environ, LESSON_URL=url, CLASSROOM_EXAMPLES=str(fixture)),
                 check=True,
@@ -102,4 +112,10 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--extension",
+        action="store_true",
+        help="Exercise a registered test-only vocabulary chapter.",
+    )
+    run(extension=parser.parse_args().extension)

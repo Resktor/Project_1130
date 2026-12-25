@@ -1,7 +1,9 @@
 """A fourth textbook format. No changes to the web routes, runtime or loop."""
 
 import json
+import os
 import shutil
+from pathlib import Path
 from unittest.mock import patch
 
 from app import kb_service
@@ -65,6 +67,17 @@ def temporary_library(folder):
     }
     (kb / "vocabulary.json").write_text(json.dumps(source))
     return kb
+
+
+def extension_app():
+    """Uvicorn test factory. Called only in the disposable browser-test server."""
+    import classroom
+    from app import main
+
+    kb_service.KB_DIR = temporary_library(Path(os.environ["DB_PATH"]).parent)
+    kb_service.KB_PATH = kb_service.KB_DIR / "unit1_kb.json"
+    main.create_runtime = lambda: create_runtime(courses=[VOCABULARY])
+    return classroom.app
 
 
 class Extension(ClassroomCase):
