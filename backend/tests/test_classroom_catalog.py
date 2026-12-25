@@ -219,7 +219,7 @@ class Materials(unittest.TestCase):
         self.assertFalse(state["priority"])
 
 
-class Classroom(unittest.TestCase):
+class ClassroomCase(unittest.TestCase):
     def setUp(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path = directory / "student.db"
@@ -312,6 +312,8 @@ class Classroom(unittest.TestCase):
             self.turn("next")
         self.fail("unbounded practice")
 
+
+class Classroom(ClassroomCase):
     def test_full_textbook_every_time_no_removal_or_user_selected_count(self):
         self.assertEqual([c["required_count"] for c in self.chapters()], [11, 20, 12])
         rejected = self.client.post(
@@ -422,7 +424,16 @@ class Classroom(unittest.TestCase):
         self.start()
         self.assertEqual(self.lesson["extra_total"], 1)
         self.assertIn(label, self.lesson["learning"]["priorities"])
-        self.complete()
+        for _ in range(8):
+            self.correct()
+            self.turn("next")
+        self.assertEqual(self.lesson["required_id"], "time")
+        self.correct()
+        self.assertIn(label, self.lesson["learning"]["mastered"])
+        self.assertEqual(self.lesson["extra_total"], 0)
+        self.turn("next")
+        self.assertEqual(self.lesson["required_id"], "distance")
+        self.assertEqual(len(self.complete()), 11)
         self.assertIn(label, self.lesson["learning"]["mastered"])
         self.assertNotIn(label, self.lesson["learning"]["priorities"])
         self.start()

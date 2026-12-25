@@ -173,6 +173,10 @@ class Textbook(Skill):
         grade = self.assessment_policy(
             item, snap["level"], ctx.event.text, ctx.event.pointing
         )
+        if grade.passed is None:
+            snap["feedback"] = grade.feedback
+            ctx.committed_events.append(("lesson.ungraded", {"issue": grade.issue}))
+            return
         if grade.passed:
             if snap["track"] == "writing" and snap["required_id"] in (
                 "draft",
@@ -232,6 +236,11 @@ class Textbook(Skill):
         planner.finish(
             snap["extras"], snap["rounds"][-1], outcome, snap["mandatory_done"], issue
         )
+        # Project the same update as the pending evidence transaction. Doing
+        # this before completion also handles mastery on the last required item.
+        progress = ctx.local["progress"]
+        planner.learn(progress, ctx.local["evidence"], ctx.state["id"])
+        planner.reconcile(snap["extras"], progress)
         snap["extra_total"] = len(snap["extras"])
         snap["total"] = snap["mandatory_total"] + snap["extra_total"]
         snap.update(

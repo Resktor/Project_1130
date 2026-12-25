@@ -166,8 +166,22 @@ def grade_task(item, answer, pointing):
             return Grade(False, "wrong_unit", TARGETS[item.target].clue)
     if key == "meet":
         return grade_destination(answer)
+    if (
+        key == "access"
+        and re.search(
+            r"\b(?:would|could|can|do|are|will|is)\b.*\b(?:climb|manage|use|take|avoid|comfortable|okay|ok|able|fine|handle|need)\b.*\b(?:steps?|stairs?|staircase|elevator|lift)\b",
+            answer,
+            re.IGNORECASE,
+        )
+        and re.search(r"\b(?:you|your)\b", answer, re.IGNORECASE)
+    ):
+        return Grade(True, "access", "问到了对方是否方便走台阶或需要电梯。")
     if speaking_workshop.matches(state, key, answer):
         return Grade(True, "verified", speaking_workshop.praise(state, key))
+    if key in {"access", "priority", "switch", "follow", "details", "verify"}:
+        return Grade(
+            None, "unresolved", "这句话的意思我还不确定，请换一种说法。这次不计入对错。"
+        )
     return Grade(False, key, item.hint + " 再试一次。")
 
 

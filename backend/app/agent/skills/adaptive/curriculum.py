@@ -126,13 +126,16 @@ def minimum(level):
 
 @dataclass(frozen=True)
 class Grade:
-    passed: bool
+    # None is a request for clarification, never a failed attempt.
+    passed: bool | None
     issue: str
     feedback: str
 
 
 def grade_destination(answer):
-    text = norm(answer).replace("’", "'")
+    text = " ".join(words(answer))
+    text = re.sub(r"\byou're\b", "you are", text)
+    text = re.sub(r"\byou'd\b", "you would", text)
     if contains(text, "when") and not contains(text, "where"):
         return Grade(
             False,
@@ -140,14 +143,37 @@ def grade_destination(answer):
             "你问到了时间。现在要知道对方想去哪里，换一个疑问词试试。",
         )
     if re.search(
-        r"\b(?:where (?:[a-z']+ ){0,6}(?:go|going|headed|heading|get|visit|reach|to)"
-        r"|(?:what|which)(?:'s)? .{0,28}destination"
-        r"|which (?:building|place) .{0,28}(?:looking|going|visit|reach|find))\b",
+        r"\b(?:where (?:can|should|may|do|would|could|am) i (?!take you|lead you|bring you|direct you|guide you)|my destination|where is my|where (?:are|do) they)\b",
+        text,
+    ):
+        return Grade(
+            False,
+            "wrong_person",
+            "现在是你接待新生，请问对方想去哪里，用 you 或 your 指向对方。",
+        )
+    # Check the addressee, question focus and travel intent together. Looking
+    # for an object, or asking where someone came from, is not a destination.
+    request = re.search(
+        r"\b(?:where (?:are |do |would |will |can |could |did |might )?you "
+        r"(?:(?:are|would|want|trying|need|like|hoping|planning|going|wish|to|have|heading|please|now|on|your|way|me) ){0,6}"
+        r"(?:go|going|headed|heading|visit|reach|bound|get to|travel|be|end up|take you|show you|direct you|way to)"
+        r"|where (?:can|should|may|could|shall) i (?:take|lead|bring|direct|guide) you"
+        r"|(?:what|which|where)(?:'s| is| would be)? your (?:next |final |intended )?destination"
+        r"|(?:what|which) (?:[a-z]+ ){0,3}(?:building|place|destination|location|department|room|office|hall|part of campus) "
+        r"(?:[a-z']+ ){0,3}you (?:[a-z']+ ){0,6}(?:looking for|go|going|visit|reach|find|headed|heading|get to|directions to|bound for)"
+        r"|(?:tell|give|show) me your destination|where to)\b",
+        text,
+    )
+    if request and not re.search(
+        r"\b(?:from|not|never|don't|didn't|came|yesterday|last night|last week)\b"
+        r"|\b(?:going|go) to (?:eat|study|sleep|buy|do|meet)\b",
         text,
     ):
         return Grade(True, "destination", "问到了新生想去的地方。")
     return Grade(
-        False, "destination", "请询问新生想去的地方。" + TARGETS["destination"].clue
+        None,
+        "unresolved",
+        "我还不能确认你是在问新生的目的地。请换一种说法，或先问我。这次不计入对错。",
     )
 
 

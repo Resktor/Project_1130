@@ -71,11 +71,22 @@ def finish(agenda, choice, outcome, completed, issue):
     enqueue(agenda, choice["target"], completed + delay, reason, issue)
 
 
+def reconcile(agenda, learner):
+    """Only remove unissued practice. Historical rounds and required IDs stay intact."""
+    states = learner.get("targets", {})
+    agenda[:] = [
+        row
+        for row in agenda
+        if row["done"] or not states.get(row["target"], {}).get("mastered")
+    ]
+
+
 def plan(syllabus, agenda, learner, rounds):
     done = [r["required_id"] for r in rounds if r["required_id"] is not None]
     if done != [e["id"] for e in syllabus[: len(done)]]:
         raise ValueError("textbook progression is inconsistent")
     next_index = len(done)
+    reconcile(agenda, learner)
     for index, extra in enumerate(agenda):
         if not extra["done"] and (
             extra["after"] <= next_index or next_index == len(syllabus)
