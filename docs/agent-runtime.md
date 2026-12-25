@@ -19,7 +19,7 @@
 | 清除本章记录 | POST `/memory/{unit}/clear` | 结束本章课堂后提交 revision、password 和 scope。learning 保留作品和课堂记录，chapter 同时删除本章课堂、小结和作文 |
 | 提前准备语音 | POST `/lessons/{sid}/prepare-voice` | 仅接受 version 与 online_voice。授权后按当前进度准备最多 4 句固定教材英文，返回 ready、total 和 stopped。独立于授课队列，不增加课堂版本或成绩 |
 | 真机互动 | POST `/lessons/{sid}/robot` | 每个版本只认领一次，仅表情或口语课额外授权的英文朗读，禁止动作。指令编号、版本或所需通道回执不符时标记 unconfirmed，重启也不自动重放 |
-| 单次收音 | POST `/lessons/{sid}/microphone` | 逐次同意，绑定 event_id、version 和 task，点图题还需选点。最多 35 秒。学生核对识别结果、填入再主动提交，收音本身不判分 |
+| 口语收音 | POST `/lessons/{sid}/microphone` | 每轮携带 consent、event_id、version 和 task，点图题还需 pointing。单次最多 35 秒。自动模式另传 auto_submit，默认关闭。收音本身不判分 |
 
 普通请求使用 `X-Classroom: learning`，实体悟空沿用 `X-Classroom: speaking`。学习账号仅供本机或受信的同源 HTTPS 部署使用，默认没有学校统一身份、找回密码或管理员审批。凭据不写入课程快照或普通日志。账号表保存学习名、随机盐和 scrypt 派生值，Cookie 设置 HttpOnly 与 SameSite=Strict，HTTPS 下还设置 Secure。参考 [OWASP 密码存储指南](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)和[会话管理指南](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)。
 
@@ -36,11 +36,20 @@
 
 [问路加练](../backend/app/agent/skills/adaptive/route_practice.py)根据错题、偏好和难度改变两条无台阶路线的数据，明确标为练习用。线路名称、方向、台阶及教材原地图保持不变。表格和[数值核验](../backend/app/agent/skills/adaptive/route_claims.py)使用同一题次的数据。题意不明时请求确认，题目与表格矛盾时不计分。原题和加练分别编号。
 
-实体互动与收音均需学生显式操作。仅支持 `127.0.0.1` 或 `localhost` 的 HTTP 本机来源，端口限 5173 或 8000。麦克风沿用原设备锁，失焦或切后台时停止，不自动重新打开。识别依赖浏览器支持和学生授权，不能用时仍可打字。设备操作异常保留平板进度。
+实体互动和收音需要分别授权。仅支持 `127.0.0.1` 或 `localhost` 的 HTTP 本机来源，端口限 5173 或 8000。设备操作异常保留平板进度。
+
+### 口语课自动收音
+
+1. 先连接悟空并开启机身麦克风权限。在「校园问路与指引」勾选「同意本课由悟空自动收音，听清后自动提交」，或在课中打开「悟空收音设置」同意。默认关闭，授权只对当前打开的课堂有效。浏览器可能使用在线语音识别服务。收音不授权 Ava 合成、朗读、模型推理或肢体动作。
+2. 显示「悟空正在听」后直接说英语。地图题先点选路线，换路线会取消旧收音。回答提交后先看反馈，再点「下一题」。答错后有重试机会时会在原题重新等待回答。学生可以改用文字，收音期间仍可主动求助。
+3. [识别器](../frontend/src/modules/classroom/lessonMicrophone.ts)仅接收悟空传入的音轨。客户端沿用 Chrome 140 及以上的版本检查，还需浏览器支持指定音轨识别。无可用设备时保留文字作答，不回落到平板麦克风。全部片段都为终稿且最低识别置信度达到服务端给出的 `auto_submit_confidence` 时才自动提交。当前试用 0.90，还需实机校准。若缺少置信度或结果不确定，请先核对、修改、确认或重说。没有听清时不会自动重试。选择单次收音时须手动核对、填入并提交。
+4. [话轮控制](../frontend/src/modules/classroom/useLessonListening.ts)会在编辑、播放、提问或展开实体控制面板时让出话轮。失焦、切后台、暂停、安静、退出、刷新和设备断流后需重新开启。提交失败时在本页保留转写，先核对再重试。
+
+[收音服务](../backend/app/agent/skills/adaptive/voice.py)沿用设备锁。仅在明确开启自动提交且收到首个非空音频块后，在进程内为该课堂保留一次提交资格，最多 40 秒。新收音替换上一次资格。自动提交时，`/turns` 的 `answer` 操作沿用收音的 `event_id`，并携带 `recognition.task` 和 `recognition.confidence`。服务端等待原音轨释放，检查课次、题次、版本、选点和阈值。置信度来自浏览器，不能证明发音或知识是否正确。通过检查后才进入与文字作答相同的评分和记忆流程。重复、过期和不匹配的结果不能再次评分。
 
 ### 选课后准备悟空语音
 
-在「校园问路与指引」的开课设置中勾选「同意让 Ava 在线提前合成本课必做对话」，再点「开始本章学习」。浏览书架、关闭设置、启用模型或开启收音都不会代替这次授权。已开课时也可以在「连接实体悟空」里开启。语音尚未备好时可以直接答题。
+在「校园问路与指引」的开课设置中勾选「同意让 Ava 在线提前合成本课必做对话」，再点「开始本章学习」。浏览书架、关闭设置、启用模型或开启收音都不会代替这次授权。已开课时也可以在「连接实体悟空」里开启。自动收音时该面板名为「悟空朗读与表情」。语音尚未备好时可以直接答题。
 
 1. [学生端](../frontend/src/modules/classroom/useLessonVoice.ts)收到成功开课的题目后，在后台请求准备语音。每完成一项教材任务，按新进度再请求一次。求助、重试和加练不推进预备范围。
 2. [服务端](../backend/app/agent/skills/adaptive/narration.py)校验本人的运行中课堂、版本、安静设置和有效时间。按锁定的教材版本和本课 A 或 B 路线，取未完成的前 4 项必做台词。只允许预审过的公开英文原句。听力沿用教材录音，写作、学生回答、即时纠错和模型生成的场景均不预送。

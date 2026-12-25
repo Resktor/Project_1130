@@ -1,6 +1,6 @@
 # 端到端与场景测试说明（`tests/`）
 
-本目录共 46 个 Node / Playwright 文件，含 1 个共享夹具，按运行依赖分为五类。提交 PR 前请先运行根目录一键检查 `python check.py`（仅跑后端单测 + 前端构建，不触碰真机）。
+本目录共 47 个 Node / Playwright 文件，含 1 个共享夹具，按运行依赖分为五类。提交 PR 前请先运行根目录一键检查 `python check.py`（仅跑后端单测 + 前端构建，不触碰真机）。
 
 运行浏览器类测试需提前安装 `playwright` 与 Google Chrome，并按各脚本要求启动本地前后端服务（通常为 `.\start-dev.ps1` 或 `LESSON_URL=http://127.0.0.1:8000`）。**不要将真实学生数据放入测试夹具，不要在无人看护时开启真机开关。**
 
@@ -20,11 +20,11 @@ node --experimental-strip-types tests/writingVision.mjs
 
 ---
 
-## 二、纯软件浏览器回归（无需真机、麦克风或线上密钥，34 个）
+## 二、纯软件浏览器回归（无需真机、麦克风或线上密钥，35 个）
 
 全部在本地模拟设备与语音回执，可放心在无机器人环境下运行：
 
-### 跨课与 Agent Runtime（10 个）
+### 跨课与 Agent Runtime（11 个）
 
 以下两个入口自行创建临时 SQLite 库和一次性服务。请使用 Python 后端虚拟环境、Node 22、在 tests 下能解析的 Playwright 和本机 Chrome。无须另起 5173，测试结束自动关闭服务。
 
@@ -34,6 +34,7 @@ backend/.venv/bin/python tests/run_classroom.py
 backend/.venv/bin/python tests/run_classroom.py --extension
 backend/.venv/bin/python tests/run_classroom.py --races
 backend/.venv/bin/python tests/run_classroom.py --voice
+backend/.venv/bin/python tests/run_classroom.py --listen
 backend/.venv/bin/python tests/run_classroom.py --transfer
 backend/.venv/bin/python tests/run_practice.py
 ```
@@ -42,6 +43,7 @@ backend/.venv/bin/python tests/run_practice.py
 - `--extension` 在临时目录中复制书目并注册[测试词汇课](../backend/tests/test_classroom_extensions.py)。`classroomExtension.cjs` 验证新课型、变式、跨课掌握、问路同义回答和词义插问。麦克风、媒体流及转写都由测试替身提供，检查失焦、断流、低置信度与手动确认。两项书架脚本都拦截真实设备请求。
 - `--races` 运行 [classroomRaces.cjs](classroomRaces.cjs)，验证两个标签页先后删除同一章、旧窗口保护新作文、未完成的错答可排除，以及提示响应延迟时首次作答、断网和版本冲突。
 - `--voice` 运行 [classroomVoice.cjs](classroomVoice.cjs)。用[静音 WAV 夹具](../backend/tests/test_classroom_narration.py)替换 Ava，缓存写入临时目录。检查授权、选课、滚动准备、停止在途合成、安静模式和断网重试。测试会拦截设备请求。
+- `--listen` 运行 [classroomListening.cjs](classroomListening.cjs)。临时服务使用[静音 PCM](../backend/tests/test_classroom_auto_voice.py)替代机身音频，Chrome 接收远端音轨，识别结果由测试提供。检查授权、最终识别置信度、选点与换路线、听不清时确认、改文字、求助、自动重试作答、断流和切窗。测试禁止调用平板麦克风、在线合成、真实识别和设备。
 - `--transfer` 运行 [classroomTransfer.cjs](classroomTransfer.cjs)，通过模拟平板触控检查单词错因、主动邀请、跨课复测、新路线计算与回到教材。另从 `/tablet.html` 续课，使用预览页的转屏按钮核对题目、进度与未提交答案。
 - `runtimePractice.cjs` 由 `run_practice.py` 启动隔离服务，检查 v1 模拟台的主动提示、复习与同意设置。旧课堂测试通过明确的 `?unit=unit-3` 等参数选择课型，学生默认入口由上一项覆盖。
 - `node tests/backendReconnect.cjs` 在 Chrome 中模拟三课型断网、超时、异常课程列表和延迟回包，检查重连后的草稿、口语会话和听说答案。需启动使用临时数据库、未配置模型密钥的本地服务，可通过 `LESSON_URL` 指定地址。

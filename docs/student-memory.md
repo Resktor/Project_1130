@@ -29,8 +29,8 @@ flowchart TD
   T --> P
   P -->|保留原题，再按需要加练| Task[下一项学习任务]
   Task -->|屏幕呈现| API
-  Task -->|手动授权| Device[悟空表情、朗读或单次收音]
-  Device -->|转写核对后手动提交| API
+  Task -->|分别授权| Device[悟空表情、朗读或收音]
+  Device -->|高置信度终稿或学生确认| API
 ```
 
 [账号服务](../backend/app/classroom_auth.py)从登录凭证得到 owner，学习者由后端固定为 learner。[课堂 API](../backend/app/agent/skills/adaptive/api.py)检查会话归属，前端不能传入任意学生 ID。学习状态按 `owner + student + unit` 读取，同一账号不同章节分别积累。当前没有默认的跨学科或跨章节推断。
@@ -44,7 +44,7 @@ flowchart TD
 | 纠错依据 | `course_checkpoint` 仅保存这条证据对应知识点的判定前状态，附排除时间、执行者角色和原因 | 与逐题证据一起清理。未完成的错答跨过保留期时，`retry_prior` 暂存在课堂快照，下一条同题证据接续首次尝试前的状态 |
 | 章节版本 | `course_generation` 仅保存 owner、student、unit 和版本下限，防止旧页面重新使用失效的确认 | 清除时推进版本，不含偏好、题目、成绩或作品 |
 | 长期学习状态 | `course_student.preferences` 保存兴趣、时长、安静与提醒偏好。`progress.targets` 记录错因、独立完成数、重点、掌握、复习时间和前次独立表现。`recent` 用于避免紧邻重复 | 跨课保留，无 90 天自动清空。达到条件标记掌握，后续出错可重新进入复习 |
-| 执行记录 | `agent_job` 按会话与事件去重，`agent_trace` 记录执行状态，`course_dispatch` 按会话版本认领真机操作，`course_capture` 按请求认领单次收音 | 用于排查和防重。恢复时取消未结束的收音标记，待确认的真机动作不重放。收音记录不含录音或转写 |
+| 执行记录 | `agent_job` 按会话与事件去重，`agent_trace` 记录执行状态，`course_dispatch` 按会话版本认领真机操作，`course_capture` 按请求认领单次收音 | 用于排查和防重。恢复时取消未结束的收音标记，待确认的真机动作不重放。收音记录不含录音或转写。自动收音许可不进入学生画像 |
 
 [Runtime](../backend/app/agent/runtime.py)按会话排队。[教材 Skill](../backend/app/agent/skills/adaptive/skill.py)在事件处理期间准备反馈和下一步。[记忆适配器](../backend/app/agent/skills/adaptive/catalog.py)在提交前复查学生记录版本。有效事件的证据、派生状态、作业状态和课堂快照在同一个事务内生效，任一步失败都回滚。题内第一次错误可以留下证据，终局成绩用唯一索引限制为每题次一次。网络重传不会再计一笔成绩。外部设备操作不可由数据库撤回，单独保存认领与回执。
 
@@ -91,6 +91,7 @@ flowchart TD
 - [规划器](../backend/app/agent/skills/adaptive/planner.py)按有明确对应关系的学习目标聚合同类错误。两次明确错误可来自同一道题的两次不同作答，也可来自不同题。错因、受助和自行修正都可触发复练。掌握需要两次相隔课次且题目标识不同的独立正确证据。只是切换 A、B 情境编号不能证明迁移。每个具体目标每课至多加练 2 项，每章每次至多 6 项。这些数值仍需教研验证。
 - 有错因或需要帮助的知识点首次独立完成后，暂按 1、3、7、14 天逐步拉开复测时间。到期条件在选课和开课时检查。未解除的重点下一课仍优先安排，不必等到期。达到掌握条件后取消未展示的常规加练。掌握后出现明确错误可以重新进入复习。
 - [独立 v1 练习模式](../backend/app/agent/personalization/planner.py)使用 `learning_evidence`、`learner_state`、`review_plan` 和 `coach_offer`。原口语课另有 [speaking_focus_memory](../backend/app/speaking_focus.py)。这些数据不会自动进入书架。`agent_memory` 的通用进度、最近经历和总结默认 90 天有效，期限不覆盖课程快照、作文、账号和长期重点。跨版本知识点迁移与正式教师审批流程仍需教研确认。
-- [可选生成器](../backend/app/agent/skills/adaptive/generator.py)只发送本题所需教材片段、目标、偏好、难度和最近两项有效结果的类别。额外同意后，[课中插问](../backend/app/agent/skills/adaptive/clarification.py)可将当次问题交给模型选择本地解释主题。教材答案、学生作答和作文草稿不随组题发出。单次语音识别和在线朗读另行授权。
+- [可选生成器](../backend/app/agent/skills/adaptive/generator.py)只发送本题所需教材片段、目标、偏好、难度和最近两项有效结果的类别。额外同意后，[课中插问](../backend/app/agent/skills/adaptive/clarification.py)可将当次问题交给模型选择本地解释主题。教材答案、学生作答和作文草稿不随组题发出。语音识别和在线朗读另行授权。
+- [口语课自动收音](agent-runtime.md#口语课自动收音)仅将高置信度终稿或学生确认后的答案交给评分器。低置信度的草稿只留在当前页面。没听清、断流和迟到结果不计错。识别置信度只表示转写的可靠程度，不代表发音、答案正确性或知识掌握程度。
 
 使用说明见[运行手册](agent-runtime.md)，验收结果见[测试记录](agent-validation.md)，产品目标和待确认项见[项目需求](../REQUIREMENTS.md)。

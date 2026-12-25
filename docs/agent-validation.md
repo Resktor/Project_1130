@@ -6,7 +6,7 @@
 
 | 验证 | 结果 | 核对方式 |
 |---|---|---|
-| 后端回归 | 主分支基线 253 项，`34e47ed` 时 342 项，`01006a6` 时 399 项，本轮 422 项通过 | Python 3.12，临时 SQLite，包含独立进程、并发、取消、语音准备和失败恢复。另从 Git 归档运行一键检查，构建产物与浏览器测试版本一致 |
+| 后端回归 | 主分支基线 253 项，`34e47ed` 时 342 项，`01006a6` 时 399 项，本轮 427 项通过 | Python 3.12，临时 SQLite，包含独立进程、并发、取消、语音准备、口语收音和失败恢复。另从 Git 归档运行一键检查，构建产物与浏览器测试版本一致 |
 | 新增课程 | 通过 | 单独运行词汇课和抽题工具，完成答错、重试、结课及记忆写入。进程未加载内置课程、USB 和无线设备模块。另通过独立服务 HTTP 接口验证教师不能直接执行仅限技能使用的工具 |
 | 课堂与个人记忆 | 通过 | 同一学生两节课可并发追加记录，旧题卡刷新后不误判，写作提示和模型历史工具不会读入口语弱项。注入写入故障后，重点、学情证据、快照与 KV 一起回滚 |
 | 新技能自有记忆 | 通过 | Runtime 启动后注册带独立数据表的课程，验证只初始化一次、失败重试不重复写入、按学生清除 |
@@ -38,6 +38,7 @@
 | R06、R07 跨课记忆 | 同类错误聚合，受助不直接掌握。跨课换题独立通过后撤掉未展示的常规加练。误判可排除并重算，旧记录不足时拒绝猜测。刷新可恢复作文，未达标修订仍能回看 | [重算与清理](../backend/tests/test_classroom_memory.py)、[书架](../tests/classroomCatalog.cjs) |
 | R08 悟空互动 | 模拟单次收音、失焦和断流，未重新同意不再收音。过期回执、缺失通道、设备状态不明和重试均受保护，学生仍可用平板继续 | [设备](../backend/tests/test_classroom_devices.py)、[语音](../backend/tests/test_classroom_voice.py) |
 | R11 选课后准备语音 | 未开课和未授权时无语音请求。开课后只提前准备所选路线的 4 句必做台词。前进一项只新增一句，缓存命中时播放不再次合成 | [预合成与播放](../backend/tests/test_classroom_narration.py)、[浏览器](../tests/classroomVoice.cjs) |
+| R12 口语课自动收音 | 同意一次后按话轮接听。模拟识别的各段终稿最低置信度达到 0.90 才自动提交一次，缺失或不足时先确认。换路线、切窗、安静、暂停和刷新后旧结果不计分。通用接口也不能把缺失置信度当满分 | [自动收音](../backend/tests/test_classroom_auto_voice.py)、[通用入口](../backend/tests/test_classroom_entrypoints.py)、[平板回归](../tests/classroomListening.cjs) |
 | 模块化 | 临时注册第四种课型后可完整授课并记录掌握。单章异常不影响其他课。缺少书目时仍能使用其他技能。替换 SQLite 连接后登录、课堂和记忆只写入指定库 | [课型注册](../backend/tests/test_classroom_extensions.py)、[存储](../backend/tests/test_classroom_store.py)、[通用契约](../backend/tests/test_agent_contract.py) |
 
 第一轮本地审查的九个复现场景均已通过。覆盖问路同义表达、说话人和意图、误导性选项、调用预算、词义插问、掌握后的冗余加练、未达标修订回看、设备调用异常和缺失书目。另核对旧模拟器缺少 `connected` 字段时会返回 503，提供布尔值后正常工作。
@@ -69,7 +70,8 @@
 |---|---|---|
 | 同组单词相互干扰 | 旧版在 `prepared` 连错后，答对 `gather` 和下一课的故事主题会让整组提前掌握。新版本保留原错点，换句子复测目标词。受助、重复同题或换兴趣名称不会解除该重点 | [目标与排除](../backend/tests/test_classroom_focus.py) |
 | 词形解释和主动邀请 | 能区分词形、时态与常见拼写错误。学生可询问过去式原因，也可以拒绝帮助后继续独立作答。答题标题不提前泄露目标词形 | [解释与授权](../backend/tests/test_classroom_explanation.py) |
-| 跨课和转屏 | 第一节 11 项必做加 1 项变式。下一节保留重点，换题独立达标后只完成 11 项必做。通过触控模拟、浏览器转屏及 `/tablet.html` 续课检查。地图选点、答案与进度保持，语音和提交按钮分开，路线选择按钮至少 44 像素高 | [跨课浏览器回归](../tests/classroomTransfer.cjs)、[平板书架](../tests/classroomCatalog.cjs) |
+| 跨课和转屏 | 第一节 11 项必做加 1 项变式。下一节保留重点，换题独立达标后只完成 11 项必做。通过触控模拟、浏览器转屏及 `/tablet.html` 续课检查。地图选点、答案与进度保持，路线选择按钮至少 44 像素高 | [跨课浏览器回归](../tests/classroomTransfer.cjs)、[平板书架](../tests/classroomCatalog.cjs) |
+| 口语轮流作答 | 临时服务发送静音 PCM，浏览器以模拟识别完成 9 项教材任务。地图题等选点再接听。覆盖中间转写、静默、重说、修改确认、首次答错后修正、主动求助、文字切换与断网草稿。全程不调用平板麦克风、真实识别、合成或设备 | [平板口语](../tests/classroomListening.cjs)、[收音与确认规则](agent-runtime.md#口语课自动收音) |
 | 问路加练 | 依据新表独立计算差值，刷新后数据相同。答对后回到第 10 项，原地图数据不变。含有问号的差值先确认，不计错。覆盖不同兴趣、难度、单位与比较方向 | [变式与评分](../backend/tests/test_classroom_transfer.py) |
 | 兼容与保留期 | `01006a6` 生成旧库，两个新版进程依次读取，再回退一次并升回新版。14 条原始证据在首次迁移前后逐条一致，第二次启动未重复升级，任务可续至 11/11。跨保留期的两次明确错答计一次成绩。明细不足时保留待复核信息，拒绝部分重算 | [升级与恢复](../backend/tests/test_classroom_focus_upgrade.py) |
 | 模型和悟空接口 | 在内存中拦截实际客户端的请求，检查发送字段、错误策略回退、禁止改写路线与动作、语音权限及重复认领。请求没有离开本机 | [传输与设备契约](../backend/tests/test_classroom_transfer_contract.py) |
@@ -89,6 +91,7 @@ backend/.venv/bin/python tests/run_classroom.py
 backend/.venv/bin/python tests/run_classroom.py --extension
 backend/.venv/bin/python tests/run_classroom.py --races
 backend/.venv/bin/python tests/run_classroom.py --voice
+backend/.venv/bin/python tests/run_classroom.py --listen
 backend/.venv/bin/python tests/run_classroom.py --transfer
 backend/.venv/bin/python tests/run_practice.py
 (cd backend && .venv/bin/python -m unittest tests.test_agent_modularity tests.test_agent_runtime -v)
