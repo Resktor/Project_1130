@@ -71,6 +71,7 @@ export type Exercise = {
   original?: string;
   scene?: string;
   audio?: { url: string; start: number; end: number | null };
+  listening_check?: boolean;
   practice_conditions?: boolean;
   routes?: { id: Point; name: string; meters: number; seconds: number; side: string; stairs: boolean }[];
   origin: 'textbook' | 'model';
@@ -198,11 +199,13 @@ export function submitTurn(
   pointing?: Point,
   consult = false,
   speech?: RecognizedAnswer,
+  playedTask?: string,
 ) {
   const generate = (['next', 'change'].includes(action) || (action === 'ask' && consult)) && lesson.use_model;
   return send<Lesson>('lessons/' + lesson.id + '/turns', {
     event_id: speech?.eventId ?? randomId(),
     recognition: speech && { task: speech.task, confidence: speech.confidence },
+    played_task: playedTask,
     version: lesson.version,
     action,
     answer,

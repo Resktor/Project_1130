@@ -180,13 +180,24 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
     update(next);
   }
 
-  const { busy, inviting, error, receipt, deviceUnconfirmed, conflict, acceptUpdate, act, interact } =
-    useLessonTurns(lesson, point, show, () =>
-      requestAnimationFrame(() => {
-        field.current?.focus();
-        field.current?.select();
-      }),
-    );
+  const {
+    busy,
+    inviting,
+    error,
+    receipt,
+    deviceUnconfirmed,
+    conflict,
+    acceptUpdate,
+    act,
+    interact,
+    played,
+    markPlayed,
+  } = useLessonTurns(lesson, point, show, () =>
+    requestAnimationFrame(() => {
+      field.current?.focus();
+      field.current?.select();
+    }),
+  );
 
   const preparation = useLessonVoice(lesson, prepareOnEntry, !!conflict);
   const mic = useLessonListening({
@@ -352,6 +363,8 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
             item={exercise}
             playing={playing}
             setPlaying={setPlaying}
+            played={played}
+            markPlayed={markPlayed}
             disabled={busy}
             point={point}
             setPoint={(value) => {

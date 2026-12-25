@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from ...protocol import uid
 from ...skill import Skill
-from . import catalog, coaching, focus, planner, voice
+from . import catalog, coaching, evidence, focus, planner, voice
 from .clarification import clarify
 from .curriculum import Exercise, assess
 from .generator import PracticeUnavailable, generate
@@ -260,11 +260,13 @@ class Textbook(Skill):
 
     def evaluate(self, ctx):
         snap = ctx.snapshot
+        evidence.check_playback(snap["task"], snap["exercise"], ctx.event.played_task)
         item = Exercise.model_validate(snap["exercise"])
         definition = self.courses.by_key[snap["track"]]
         grade = definition.assess(
             item, snap["level"], ctx.event.text, ctx.event.pointing
         )
+        grade = evidence.record_playback(item, grade, bool(ctx.event.played_task))
         if grade.passed is None:
             snap["feedback"] = grade.feedback
             ctx.committed_events.append(("lesson.ungraded", {"issue": grade.issue}))

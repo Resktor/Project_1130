@@ -17,6 +17,9 @@ class Point:
 VOCAB = "kp_club_vocab"
 SCHEDULE = "kp_time_place"
 DETAIL = "kp_listening_detail"
+AURAL = frozenset(
+    {"story", "equipment", "subject", "notebook", "tablet", "headphones", "travel"}
+)
 POINTS = {
     "story": Point(VOCAB, "听辨故事主题", ("ov-q1",)),
     "equipment": Point(VOCAB, "听辨随身物品", ("ov-q2", "u1-l1-s8_headphones")),
@@ -123,8 +126,12 @@ def display(progress, targets):
 def task_label(snap):
     """Do not expose the lemma or form from the review label during a test."""
     exercise = snap["exercise"]
-    if not snap["graded"] and identify(exercise["target"], exercise["item"]) == "past":
-        return "动词形式"
+    if not snap["graded"]:
+        point = identify(exercise["target"], exercise["item"])
+        if point == "past":
+            return "动词形式"
+        if point in {"notebook", "tablet", "headphones"}:
+            return "听写物品"
     return snap["target"]
 
 

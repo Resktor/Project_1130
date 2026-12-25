@@ -70,6 +70,10 @@ class Event(Strict):
     ]
     text: str = Field(default="", max_length=3000)
     pointing: Literal["T", "R", "H"] | None = None
+    played_task: Id | None = Field(
+        default=None,
+        description="Task whose complete listening clip the client played before this answer.",
+    )
     confidence: float = Field(default=1, ge=0, le=1)
     version: int | None = Field(
         default=None,
@@ -94,6 +98,8 @@ class Event(Strict):
 
     @model_validator(mode="after")
     def validate_payload(self):
+        if self.played_task and (self.type != "text" or self.version is None):
+            raise ValueError("playback requires a versioned text answer")
         offer = self.type in ("offer_response", "review_answer")
         if (
             (self.activity is not None) != (self.type == "activity")

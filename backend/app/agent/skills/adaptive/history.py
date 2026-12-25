@@ -7,7 +7,7 @@ from copy import deepcopy
 from fastapi import HTTPException
 
 from ...store import dump
-from . import focus, planner
+from . import evidence, focus, planner
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS course_checkpoint(
@@ -202,6 +202,7 @@ def exclude(c, scope, progress, sid, instance, reason, actor):
     # a JSON null for the first item. Never restore that group over newer words.
     if prior is None or ("points" in existing and "points" not in (base or {})):
         base = _legacy_start(rows, start, existing)
+    base = planner.revalidate(target, base)
     replay = {"targets": {target: base} if base else {}}
     seen_misses = set()
     now = int(time.time())
@@ -247,6 +248,10 @@ def review_results(c, scope, since):
             if point:
                 previous = previous.get("points", {}).get(point, {})
             relapse += int(bool(previous.get("mastered")))
+        if outcome == "independent" and not evidence.eligible(
+            row["target"], row["variant"], row["issue"]
+        ):
+            continue
         if outcome in FINAL and key in origin and row["variant"] != origin[key]:
             tested.setdefault(key, outcome)
         if outcome in ("miss", "failed", "assisted", "revised"):
@@ -298,7 +303,13 @@ def records(c, scope, targets, before, limit, since):
             "sid": r["sid"],
             "instance": r["instance"],
             "outcome": r["outcome"],
-            "label": focus.label(targets, r["target"], r["variant"]),
+            "label": evidence.label(
+                focus.label(targets, r["target"], r["variant"]),
+                r["target"],
+                r["variant"],
+                r["outcome"],
+                r["issue"],
+            ),
             "target": r["target"],
             "issue": r["issue"],
             "revision": r["revision"],

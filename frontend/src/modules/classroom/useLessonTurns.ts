@@ -10,7 +10,7 @@ import {
   type RecognizedAnswer,
 } from './api';
 
-type Intent = { action: Action; text: string; point?: Point; consult: boolean };
+type Intent = { action: Action; text: string; point?: Point; consult: boolean; playedTask?: string };
 
 export function useLessonTurns(
   lesson: Lesson,
@@ -24,6 +24,8 @@ export function useLessonTurns(
   const [receipt, setReceipt] = useState('');
   const [deviceUnconfirmed, setDeviceUnconfirmed] = useState(false);
   const [conflict, setConflict] = useState<Lesson>();
+  const [playedTask, setPlayedTask] = useState<string>();
+  const played = !!lesson.exercise.listening_check && playedTask === lesson.task;
   const locked = useRef<'invite' | 'user' | null>(null);
   const queued = useRef<Intent | null>(null);
   const live = useRef(true);
@@ -65,7 +67,13 @@ export function useLessonTurns(
     // A spoken answer is valid for exactly one capture. Never queue it
     // behind a different version or bind it to a new map selection.
     if (speech && (locked.current || speech.task !== lesson.task || action !== 'answer')) return;
-    let intent: Intent = { action, text, point: action === 'answer' ? point : undefined, consult };
+    let intent: Intent = {
+      action,
+      text,
+      point: action === 'answer' ? point : undefined,
+      consult,
+      playedTask: action === 'answer' && played ? playedTask : undefined,
+    };
     if (locked.current) {
       // Idle offers keep the input enabled. Accept one explicit action while
       // the offer is outstanding and immediately disable duplicate submissions.
@@ -109,6 +117,7 @@ export function useLessonTurns(
         intent.point,
         intent.consult,
         speech,
+        intent.playedTask,
       );
       if (!live.current) return;
       show(next, !!speech);
@@ -169,6 +178,8 @@ export function useLessonTurns(
     deviceUnconfirmed,
     conflict,
     acceptUpdate,
+    played,
+    markPlayed: () => setPlayedTask(lesson.task),
     act,
     interact,
   };

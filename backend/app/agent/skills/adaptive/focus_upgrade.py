@@ -7,9 +7,9 @@ from ...store import dump
 from . import focus, history, planner
 
 
-def _partition(state):
-    if not state or "points" in state:
-        return state
+def _partition(group, state):
+    if not state or "points" in state or group not in focus.GROUPS:
+        return planner.revalidate(group, state)
     return planner.grouped({"": planner.unassigned(state)})
 
 
@@ -19,8 +19,8 @@ def _recover(c, scope, group, current):
     ).fetchall()
     prior = json.loads(rows[0]["prior"]) if rows and rows[0]["prior"] else None
     if not rows or prior == history.INCOMPLETE:
-        return _partition(current)
-    base = _partition(prior)
+        return _partition(group, current)
+    base = _partition(group, prior)
     replay = {"targets": {group: base} if base else {}}
     checkpoints = []
     seen_misses = set()
@@ -34,7 +34,7 @@ def _recover(c, scope, group, current):
         result.get(k) != current.get(k) for k in ("attempts", "independent")
     ):
         # A missing prefix is not evidence about any individual word.
-        return _partition(current)
+        return _partition(group, current)
     for row, previous in zip(rows, checkpoints, strict=True):
         if row["prior"] and json.loads(row["prior"]) == history.INCOMPLETE:
             continue
@@ -51,12 +51,8 @@ def _resume(snap, progress):
     snap["repeat_errors"] = focus.for_item(progress, task).get("errors", 0)
     snap["target"] = focus.label(TARGETS, task["target"], task["item"])
     retry = snap.get("retry_prior")
-    if (
-        task["target"] in focus.GROUPS
-        and retry
-        and retry["prior"] != history.INCOMPLETE
-    ):
-        retry["prior"] = _partition(retry["prior"])
+    if retry and retry["prior"] != history.INCOMPLETE:
+        retry["prior"] = _partition(task["target"], retry["prior"])
     # Keep the exact live question (including an old, unrelated practice
     # card). Replace only unissued plans that had no word identity.
     agenda = snap["extras"]
@@ -105,9 +101,8 @@ def migrate(c):
         progress = json.loads(raw)
         states = progress["targets"]
         changed = False
-        for group in focus.GROUPS.intersection(states):
-            current = states[group]
-            if "points" in current and current == planner.grouped(current["points"]):
+        for group, current in states.items():
+            if current == _partition(group, current):
                 continue
             states[group] = _recover(c, scope, group, current)
             changed = True

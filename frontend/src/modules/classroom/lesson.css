@@ -111,6 +111,17 @@
   color: #6c7090;
   font-variant-numeric: tabular-nums;
 }
+.material-listening {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.material-listening .playback-note {
+  color: #535477;
+  font-size: 14px;
+  line-height: 1.5;
+}
 .material details {
   margin-top: 10px;
   color: #4b4876;

@@ -201,7 +201,7 @@ def grade_destination(answer):
         r"|\b(?:for (?:breakfast|lunch|dinner)|on vacation|usually|every day)\b",
         text,
     ):
-        return Grade(True, "destination", "问到了新生想去的地方。")
+        return Grade(True, "current_destination", "问到了新生想去的地方。")
     return Grade(
         None,
         "unresolved",

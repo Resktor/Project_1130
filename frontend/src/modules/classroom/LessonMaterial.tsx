@@ -3,16 +3,32 @@ import { BookOpen, Headphones, Pause } from 'lucide-react';
 import { Campus } from '../speaking/Campus';
 import type { Exercise, Point } from './api';
 
+// Only a continuous played range covers the prompt. A play click, a seek to
+// the end or a paused partial recording cannot stand in for listening.
+function playedClip(audio: HTMLAudioElement, clip: NonNullable<Exercise['audio']>) {
+  const end = clip.end == null ? audio.duration : clip.end / 1000;
+  const start = clip.start / 1000;
+  if (!Number.isFinite(end) || end <= start || audio.error || audio.muted || !audio.volume) return false;
+  const ranges = audio.played;
+  for (let i = 0; i < ranges.length; i++) {
+    // Codec padding and timestamp rounding can differ by a few milliseconds.
+    if (ranges.start(i) <= start + 0.05 && ranges.end(i) >= end - 0.05) return true;
+  }
+  return false;
+}
+
 function Listen({
   clip,
   playing,
   setPlaying,
   disabled,
+  markPlayed,
 }: {
   clip: NonNullable<Exercise['audio']>;
   playing: boolean;
   setPlaying: (value: boolean) => void;
   disabled: boolean;
+  markPlayed?: () => void;
 }) {
   const player = useRef<HTMLAudioElement>(null);
   const [error, setError] = useState(false);
@@ -51,11 +67,21 @@ function Listen({
         preload="metadata"
         onTimeUpdate={(e) => {
           const el = e.currentTarget;
-          if (clip.end != null && !el.paused && el.currentTime * 1000 >= clip.end) el.pause();
+          if (clip.end != null && !el.paused && el.currentTime * 1000 >= clip.end) {
+            if (markPlayed && playedClip(el, clip)) markPlayed();
+            el.pause();
+          }
         }}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
+        onEnded={(e) => {
+          if (markPlayed && playedClip(e.currentTarget, clip)) markPlayed();
+          setPlaying(false);
+        }}
+        onError={() => {
+          setPlaying(false);
+          setError(true);
+        }}
       />
       <button
         type="button"
@@ -82,6 +108,8 @@ export function LessonMaterial({
   item,
   playing,
   setPlaying,
+  played,
+  markPlayed,
   disabled,
   point,
   setPoint,
@@ -91,6 +119,8 @@ export function LessonMaterial({
   setPoint: (p: Point) => void;
   playing: boolean;
   setPlaying: (value: boolean) => void;
+  played: boolean;
+  markPlayed: () => void;
   disabled: boolean;
 }) {
   return (
@@ -121,7 +151,20 @@ export function LessonMaterial({
           </details>
         )}
         {item.audio && (
-          <Listen clip={item.audio} playing={playing} setPlaying={setPlaying} disabled={disabled} />
+          <div className="material-listening">
+            <Listen
+              clip={item.audio}
+              playing={playing}
+              setPlaying={setPlaying}
+              disabled={disabled}
+              markPlayed={item.listening_check ? markPlayed : undefined}
+            />
+            {item.listening_check && (
+              <span role="status" className="playback-note">
+                {played ? '已完整播放本题原音' : '听完原音再答题，才能记录听辨表现。'}
+              </span>
+            )}
+          </div>
         )}
       </div>
       <div className={item.map ? 'class-route-grid' : ''}>

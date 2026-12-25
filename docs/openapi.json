@@ -5771,6 +5771,19 @@
             ],
             "title": "Pointing"
           },
+          "played_task": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,100}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Played Task",
+            "description": "Task whose complete listening clip the client played before this answer."
+          },
           "confidence": {
             "type": "number",
             "maximum": 1.0,
@@ -9165,6 +9178,19 @@
                 "type": "null"
               }
             ]
+          },
+          "played_task": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,100}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Played Task",
+            "description": "Task whose complete listening clip the client played before this answer."
           }
         },
         "additionalProperties": false,

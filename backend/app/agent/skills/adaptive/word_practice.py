@@ -1,7 +1,7 @@
 """Controlled transfer exercises for the club chapter. Never change original audio."""
 
 from .curriculum import Exercise, contains
-from .focus import POINTS
+from .focus import AURAL, POINTS
 from .materials import select
 
 # The template index is the test identity. Changing the student's interest
@@ -35,33 +35,6 @@ WORDS = {
             "Our {club} gave Leo a chance to speak. He is more ______ now.",
         ),
     ),
-    "equipment": (
-        "headphones",
-        "用本课表示「头戴式耳机」的复数名词填空。",
-        (
-            "I put on my ______ to listen to the recording at {place}.",
-            "Bring a pair of ______ so you can listen without disturbing anyone.",
-            "Our {club} recorded an interview. May I borrow your ______ to hear it?",
-        ),
-    ),
-    "story": (
-        "space travel",
-        "用本课故事的英文主题补全句子，填两个词。",
-        (
-            "Our {club} read about journeys to the Moon. The topic was ______.",
-            "I chose a book about trips to other planets. It is about ______.",
-            "The story of a flight to Mars inspired our project on ______.",
-        ),
-    ),
-    "subject": (
-        "math",
-        "用原对话中约定的那门课程名填空。",
-        (
-            "I can join the {club} after my ______ class.",
-            "I have to finish my ______ homework on numbers before I leave.",
-            "The club meets after ______, the class where we study numbers.",
-        ),
-    ),
     "gather": (
         "gather",
         "用本章表示「集合」的动词填空。",
@@ -86,25 +59,7 @@ WORDS = {
             "What an ______ story! I cannot wait to hear the ending.",
         ),
     ),
-    "notebook": (
-        "notebook",
-        "填入原对话里用来写笔记的纸质物品。",
-        (
-            "I opened my ______ and wrote down our plan.",
-            "I keep ideas for the {club} in a small paper ______.",
-        ),
-    ),
-    "tablet": (
-        "tablet",
-        "填入原对话里提到的平板电脑。",
-        (
-            "I use my ______ to read digital books at {place}.",
-            "Mia showed the {club} a video on her ______.",
-        ),
-    ),
 }
-WORDS["headphones"] = WORDS["equipment"]
-WORDS["travel"] = WORDS["story"]
 
 
 def _word(book, key, interest, recent):
@@ -190,6 +145,10 @@ def generate(book, plan, options, recent):
         row["id"] == plan.target for row in book["knowledgeGraph"]
     ):
         raise ValueError("unrelated objective")
+    if key in AURAL:
+        from .listening_practice import generate as listening
+
+        return listening(book, plan, recent)
     if key in WORDS:
         row = _word(book, key, options["interest"], recent)
     else:

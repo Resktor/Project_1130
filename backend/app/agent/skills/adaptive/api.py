@@ -29,7 +29,7 @@ from ...protocol import (
     Strict,
     uid,
 )
-from . import catalog, coaching, focus, narration, records, voice
+from . import catalog, coaching, evidence, focus, narration, records, voice
 from .curriculum import Exercise
 
 router = APIRouter(
@@ -75,9 +75,15 @@ class Turn(Generation):
     answer: str = Field(default="", max_length=3000)
     pointing: Literal["T", "R", "H"] | None = None
     recognition: voice.Recognition | None = None
+    played_task: Id | None = Field(
+        default=None,
+        description="Task whose complete listening clip the client played before this answer.",
+    )
 
     @model_validator(mode="after")
     def check_answer(self):
+        if self.played_task and (self.action != "answer" or self.recognition):
+            raise ValueError("playback requires a typed answer or a selection")
         if self.recognition and self.action != "answer":
             raise ValueError("speech recognition is only valid for an answer")
         if self.pointing and self.action != "answer":
@@ -225,6 +231,8 @@ def visible(state):
         },
     }
     view["exercise"]["can_read"] = can_read(snap)
+    if item.audio and evidence.listening(item.target, item.item):
+        view["exercise"]["listening_check"] = True
     view["exercise"]["can_listen"] = state["status"] == "running" and voice.available(
         snap
     )
@@ -237,7 +245,9 @@ def visible(state):
         view["essay_is_draft"] = snap.get("essay_is_draft", False)
     view["rounds"] = [
         {
-            "label": r["label"],
+            "label": evidence.label(
+                r["label"], r["target"], r["item"], r["outcome"], r["issue"]
+            ),
             "outcome": "withdrawn" if r.get("excluded") else r["outcome"],
             "required_id": r["required_id"],
         }
@@ -370,7 +380,11 @@ async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
         text = ""
         if body.action == "answer":
             if state["version"] == body.version and state["snapshot"]:
-                validate_answer(state["snapshot"]["exercise"], body)
+                snap = state["snapshot"]
+                evidence.check_playback(
+                    snap["task"], snap["exercise"], body.played_task
+                )
+                validate_answer(snap["exercise"], body)
             text = clean(body.answer, limit=3000)
         elif body.action == "ask":
             text = ("consult " if body.use_model else "ask ") + clean(
@@ -385,6 +399,7 @@ async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
             confidence=body.recognition.confidence if body.recognition else 1,
             text=text,
             pointing=body.pointing,
+            played_task=body.played_task,
         )
         result = runtime.submit_event(
             sid, owner, event, model_factory=lesson_provider(runtime, body)

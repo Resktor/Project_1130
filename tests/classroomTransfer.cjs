@@ -65,7 +65,10 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
         }
       }
       await click('提交回答');
-      if (i + 1 < bank.length) await click('下一题');
+      if (i + 1 < bank.length) {
+        await click('下一题');
+        await page.getByText(q.promptEn, { exact: true }).waitFor({ state: 'hidden' });
+      }
     };
     await page.goto(url);
     await click('创建学习账号');
@@ -118,8 +121,30 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
     assert.equal(await page.locator('.lesson-summary li').count(), 11);
     assert.doesNotMatch(await page.locator('.review-note').first().innerText(), /prepare 的过去式/);
     await click('返回课程目录');
+    await require('./classroomEvidence.cjs')({ page, start, quiz, type, click, button, shot });
     await start('unit-speaking-welcome');
     for (let i = 0; i < 8; i++) {
+      if (i === 6) {
+        const wrong = 'Neither Glass Hall nor Market Ramp is step free.';
+        await type(wrong);
+        await button('再次提交').waitFor();
+        await type(wrong);
+        await page.locator('.lesson-example').waitFor();
+        await click('下一题');
+        const routes = page.getByRole('table', { name: '本题练习路线' });
+        await routes.waitFor();
+        const open = await routes
+          .locator('tbody tr')
+          .evaluateAll((rows) =>
+            rows.filter((row) => row.cells[4].innerText === '无').map((row) => row.cells[0].innerText),
+          );
+        assert.equal(open.length, 2);
+        await shot('step-free-retest');
+        await type(open.join(' and ') + ' are both step-free.');
+        await page.locator('.lesson-feedback.independent').waitFor();
+        await click('下一题');
+        continue;
+      }
       if (i === 7) await click('指向 Market Ramp');
       await type(samples[i]);
       await click('下一题');

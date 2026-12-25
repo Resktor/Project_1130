@@ -3,7 +3,7 @@
 import time
 from dataclasses import dataclass
 
-from . import focus
+from . import evidence, focus
 
 MAX_EXTRA = 6
 MAX_PER_TARGET = 2
@@ -247,6 +247,24 @@ def unassigned(state):
     return unknown
 
 
+def revalidate(group, state):
+    """An expired detail must not let a stale checkpoint bypass the current rubric."""
+    if not state:
+        return state
+    if "points" in state:
+        return grouped(
+            {key: revalidate(group, point) for key, point in state["points"].items()}
+        )
+    prior = state.get("last_success")
+    if prior and evidence.basis(group, prior["item"]) != prior.get("basis"):
+        updated = {**state, "mastered": False}
+        updated.pop("last_success")
+        if state.get("mastered"):
+            updated["needs_review"] = True
+        return updated
+    return state
+
+
 def learn(learner, result, sid, *, now=None):
     if result["outcome"] in ("support", "skipped"):
         return
@@ -260,12 +278,7 @@ def learn(learner, result, sid, *, now=None):
         if previous and "points" not in previous:
             points[""] = unassigned(previous)
         state = points.setdefault(point, empty_state())
-        if not point and result["outcome"] == "independent":
-            # Unknown old cards retain their grade, never a mastery claim.
-            state["attempts"] += 1
-            state["independent"] += 1
-        else:
-            _update(state, result, sid, now)
+        _update(state, result, sid, now)
         states[group] = grouped(points)
     else:
         _update(states.setdefault(group, empty_state()), result, sid, now)
@@ -287,6 +300,9 @@ def _update(state, result, sid, now):
         state["priority"] = state["errors"] >= 2
     elif outcome == "independent":
         state["independent"] += 1
+        if not evidence.eligible(result["target"], result["item"], result["issue"]):
+            # The task is complete. No new proof for this specific objective.
+            return
         prior = state.get("last_success")
         needs_transfer = (
             state.get("needs_review") or state.get("priority") or "review_at" in state
@@ -316,6 +332,8 @@ def _update(state, result, sid, now):
             # not mask a later transfer within that lesson.
             return
         state["last_success"] = {"sid": sid, "item": result["item"]}
+        if basis := evidence.basis(result["target"], result["item"]):
+            state["last_success"]["basis"] = basis
     else:
         state.update(needs_review=True, mastered=False, review_at=now, spacing_step=0)
         state.pop("last_success", None)
