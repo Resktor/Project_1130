@@ -296,9 +296,36 @@
 .memory-panel {
   width: min(562px, calc(100vw - 32px));
 }
+.memory-panel[open] {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.memory-panel > :not(ol) {
+  flex: none;
+}
+.memory-panel > .class-link {
+  align-self: flex-start;
+}
+.memory-results {
+  margin: 12px 0;
+  padding: 10px 12px;
+  color: #423ba2;
+  background: #f3f2ff;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.memory-results summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.memory-results p {
+  margin: 8px 0 0;
+}
 .memory-panel ol {
   margin-block: 16px 8px;
   padding: 0;
+  min-height: 112px;
   max-height: min(420px, 44dvh);
   overflow: auto;
   overscroll-behavior: contain;

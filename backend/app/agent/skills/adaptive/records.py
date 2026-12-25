@@ -29,10 +29,13 @@ def listing(memory, scope, before=2**63 - 1, limit=40):
         c.execute("BEGIN")
         targets = _targets(c, memory, scope[2])
         revision, _, progress = catalog.learner(c, scope)
-        rows = history.records(c, scope, targets, before, limit)
+        since = int(time.time()) - 90 * 86400
+        rows = history.records(c, scope, targets, before, limit, since)
         return {
             "revision": revision,
             "learning": catalog.summary(progress, targets),
+            "review": history.review_results(c, scope, since),
+            "invitations": progress.get("invitations", {"offered": 0, "dismissed": 0}),
             "records": rows,
             "next": rows[-1]["seq"] if len(rows) == limit else None,
         }

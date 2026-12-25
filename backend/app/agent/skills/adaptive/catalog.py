@@ -343,6 +343,12 @@ class TextbookMemory:
                     {"target": evidence["target"], "outcome": evidence["outcome"]},
                 )
             )
+        for kind, _ in ctx.committed_events:
+            if kind in ("lesson.hint_offered", "lesson.hint_dismissed"):
+                totals = progress.setdefault(
+                    "invitations", {"offered": 0, "dismissed": 0}
+                )
+                totals["offered" if kind == "lesson.hint_offered" else "dismissed"] += 1
         if snap.get("exercise"):
             recent = progress.setdefault("recent", [])
             item = snap["exercise"]["item"]

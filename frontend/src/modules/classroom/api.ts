@@ -227,6 +227,8 @@ export type Evidence = {
 };
 export type ChapterHistory = {
   records: Evidence[];
+  review: { targets: number; reviewed: number; independent: number; relapses: number; help_requests: number };
+  invitations: { offered: number; dismissed: number };
   revision: number;
   learning: Course['memory'];
   next: number | null;

@@ -40,6 +40,16 @@ class Records(ClassroomCase):
         target = data["records"][-1]
         self.assertEqual([r["number"] for r in data["records"]], [2, 1, 1])
         self.assertEqual(data["learning"]["priorities"], ["询问目的地"])
+        self.assertEqual(
+            data["review"],
+            {
+                "targets": 1,
+                "reviewed": 1,
+                "independent": 1,
+                "relapses": 0,
+                "help_requests": 0,
+            },
+        )
         self.assertEqual(target["outcome"], "failed")
         self.assertNotIn("When are you", str(data))
         body = self.decision(target, data["revision"])
@@ -51,6 +61,8 @@ class Records(ClassroomCase):
         self.assertEqual(updated["learning"]["independent"], 2)
         self.assertEqual(updated["learning"]["priorities"], [])
         self.assertEqual(updated["learning"]["mastered"], [])
+        self.assertEqual(updated["review"]["targets"], 0)
+        self.assertEqual(updated["review"]["independent"], 0)
         self.assertEqual(updated["records"][-1]["actor"], "learner")
         self.assertEqual(self.client.post(addr, json=body).status_code, 409)
         self.assertEqual(
@@ -116,6 +128,7 @@ class Records(ClassroomCase):
         ):
             self.client.post(addr, json=body)
         self.assertEqual(self.records(), data)
+
         self.assertEqual(self.client.post(addr, json=body).status_code, 200)
         self.lesson = self.client.get(self.url).json()
         self.assertEqual(self.lesson["extra_total"], 0)
@@ -135,6 +148,29 @@ class Records(ClassroomCase):
         body = self.decision(data["records"][0], data["revision"])
         self.assertEqual(self.client.post(addr, json=body).status_code, 409)
         self.assertEqual(self.records(), data)
+
+    def test_review_coverage_ignores_a_skip_and_tracks_relapse_once(self):
+        self.failed()
+        self.turn("next")
+        self.turn("skip")
+        self.assertEqual(self.records()["review"]["reviewed"], 0)
+        self.turn("stop")
+        self.start()
+        self.correct()
+        self.assertEqual(self.records()["review"]["reviewed"], 0)
+        self.turn("next")
+        self.correct()
+        self.assertEqual(self.records()["review"]["independent"], 1)
+        self.turn("stop")
+        self.start()
+        self.correct()
+        self.turn("next")
+        self.correct()
+        self.assertTrue(self.records()["learning"]["mastered"])
+        self.turn("stop")
+        self.failed()
+        self.assertEqual(self.records()["review"]["relapses"], 1)
+        self.assertEqual(self.records()["review"]["reviewed"], 1)
 
     def test_teacher_is_scoped_and_learner_cannot_rewrite_grade(self):
         self.failed()

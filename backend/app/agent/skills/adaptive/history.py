@@ -148,12 +148,45 @@ def exclude(c, scope, progress, sid, instance, reason, actor):
     return target
 
 
-def records(c, scope, targets, before, limit):
+def review_results(c, scope, since):
+    """Use the first different graded task after difficulty, once per concept.
+
+    Retries, an unanswered invitation and a skipped exercise are not transfer tests.
+    Recompute from retained evidence so an exclusion takes effect immediately.
+    """
+    origin = {}
+    tested = {}
+    relapse = 0
+    help_requests = 0
+    for row in c.execute(
+        EVIDENCE + " AND e.created>=? AND p.excluded_at IS NULL ORDER BY e.rowid",
+        (*scope, since),
+    ):
+        key, outcome = row["target"], row["outcome"]
+        if outcome == "support" and row["issue"] == "help":
+            help_requests += 1
+        if outcome in ("miss", "failed") and row["prior"]:
+            previous = json.loads(row["prior"]) or {}
+            relapse += int(bool(previous.get("mastered")))
+        if outcome in FINAL and key in origin and row["variant"] != origin[key]:
+            tested.setdefault(key, outcome)
+        if outcome in ("miss", "failed", "assisted", "revised"):
+            origin.setdefault(key, row["variant"])
+    return {
+        "targets": len(origin),
+        "reviewed": len(tested),
+        "independent": sum(outcome == "independent" for outcome in tested.values()),
+        "relapses": relapse,
+        "help_requests": help_requests,
+    }
+
+
+def records(c, scope, targets, before, limit, since):
     # Page by immutable ordering within a read. No raw text or account identifiers.
     rows = c.execute(
         EVIDENCE
-        + " AND e.rowid<? AND outcome IN ('independent','failed','assisted','revised') ORDER BY e.rowid DESC LIMIT ?",
-        (*scope, before, limit),
+        + " AND e.created>=? AND e.rowid<? AND outcome IN ('independent','failed','assisted','revised') ORDER BY e.rowid DESC LIMIT ?",
+        (*scope, since, before, limit),
     ).fetchall()
     positions = {}
     for sid in {r["sid"] for r in rows}:

@@ -219,6 +219,25 @@ export function MemoryPanel({ course, close }: { course: Course; close: (changed
               已练 {data.learning.attempts} 题，独立完成 {data.learning.independent} 题。以下为最近 90
               天的判定，未掌握的重点会跨课保留。
             </p>
+            <details className="memory-results">
+              <summary>复测与主动提醒</summary>
+              {data.review.targets ? (
+                <p>
+                  近 90 天，有 {data.review.targets} 个知识点答错过或需要帮助。其中 {data.review.reviewed}{' '}
+                  个已换题复测，{data.review.independent} 个在首次换题时独立完成。
+                </p>
+              ) : (
+                <p>近 90 天还没有需要换题复测的记录。</p>
+              )}
+              <p>
+                近 90 天，已掌握后再次出错 {data.review.relapses} 次，主动查看提示 {data.review.help_requests}{' '}
+                次。
+              </p>
+              <p>
+                本章累计发出提示邀请 {data.invitations.offered} 次，你选择了 {data.invitations.dismissed}{' '}
+                次「自己试试」。邀请本身不算求助。
+              </p>
+            </details>
             <ol>
               {data.records.map((row) => (
                 <li key={row.seq}>
