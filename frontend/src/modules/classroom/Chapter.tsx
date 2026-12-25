@@ -14,6 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import { Cover } from './Artwork';
+import { ListenNotice } from './VoiceAnswer';
+import { supportsRobotMic } from './lessonMicrophone';
 import type { Course, Preferences } from './api';
 
 const tracks: Record<string, { icon: typeof BookOpen; label: string }> = {
@@ -40,7 +42,7 @@ export function CourseSettings({
   busy: boolean;
   error: string;
   close: () => void;
-  start: (prefs: Preferences, useModel: boolean, prepareVoice: boolean) => void;
+  start: (prefs: Preferences, useModel: boolean, prepareVoice: boolean, autoListen: boolean) => void;
 }) {
   const [prefs, setPrefs] = useState<Preferences>({
     interest: 'campus',
@@ -51,6 +53,7 @@ export function CourseSettings({
   });
   const [model, setModel] = useState(false);
   const [prepareVoice, setPrepareVoice] = useState(false);
+  const [autoListen, setAutoListen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const details = courseDetails(course);
   useEffect(() => {
@@ -85,7 +88,7 @@ export function CourseSettings({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          start(prefs, model && usingModel, prepareVoice && !prefs.quiet);
+          start(prefs, model && usingModel, prepareVoice && !prefs.quiet, autoListen && !prefs.quiet);
         }}
       >
         <div className="fixed-syllabus">
@@ -130,7 +133,10 @@ export function CourseSettings({
             checked={prefs.quiet}
             disabled={busy}
             onChange={(e) => {
-              if (e.target.checked) setPrepareVoice(false);
+              if (e.target.checked) {
+                setPrepareVoice(false);
+                setAutoListen(false);
+              }
               setPrefs({ ...prefs, quiet: e.target.checked });
             }}
           />
@@ -145,6 +151,21 @@ export function CourseSettings({
           />
           停顿时，让悟空问我是否需要提示
         </label>
+        {course.track === 'speaking' && (
+          <>
+            <label className="class-toggle">
+              <input
+                type="checkbox"
+                checked={autoListen}
+                disabled={busy || prefs.quiet || !supportsRobotMic}
+                onChange={(e) => setAutoListen(e.target.checked)}
+              />
+              同意本课由悟空自动收音，听清后自动提交
+            </label>
+            {autoListen && <ListenNotice />}
+            {!supportsRobotMic && <p className="class-note">当前浏览器不支持悟空收音，可以打字作答。</p>}
+          </>
+        )}
         {course.track === 'speaking' && (
           <label className="class-toggle">
             <input

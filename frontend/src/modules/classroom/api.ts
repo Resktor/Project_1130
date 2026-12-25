@@ -77,7 +77,9 @@ export type Exercise = {
   notice: string;
   can_read: boolean;
   can_listen?: boolean;
+  auto_submit_confidence?: number;
 };
+export type RecognizedAnswer = { eventId: string; confidence: number; task: string };
 export type Lesson = {
   id: string;
   version: number;
@@ -189,10 +191,18 @@ export const getLesson = (id: string, signal?: AbortSignal) => {
 export function startLesson(book: string, unit: string, prefs: Preferences, model: boolean) {
   return send<Lesson>('lessons', { course: { book, unit, ...prefs }, ...generation(model) });
 }
-export function submitTurn(lesson: Lesson, action: Action, answer = '', pointing?: Point, consult = false) {
+export function submitTurn(
+  lesson: Lesson,
+  action: Action,
+  answer = '',
+  pointing?: Point,
+  consult = false,
+  speech?: RecognizedAnswer,
+) {
   const generate = (['next', 'change'].includes(action) || (action === 'ask' && consult)) && lesson.use_model;
   return send<Lesson>('lessons/' + lesson.id + '/turns', {
-    event_id: randomId(),
+    event_id: speech?.eventId ?? randomId(),
+    recognition: speech && { task: speech.task, confidence: speech.confidence },
     version: lesson.version,
     action,
     answer,

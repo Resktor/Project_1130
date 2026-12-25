@@ -101,6 +101,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
   const [history, setHistory] = useState<Course>();
   const [current, setCurrent] = useState<Lesson>();
   const [prepareOnEntry, setPrepareOnEntry] = useState(false);
+  const [listenOnEntry, setListenOnEntry] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -109,10 +110,11 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
   const logoutDialog = useRef<HTMLDialogElement>(null);
   const pending = useRef(false);
 
-  function enter(lesson: Lesson, prepareVoice = false) {
+  function enter(lesson: Lesson, prepareVoice = false, autoListen = false) {
     if (!live.current) return;
     setSelected(undefined);
     setPrepareOnEntry(prepareVoice);
+    setListenOnEntry(autoListen);
     setCurrent(lesson);
     window.history.replaceState(null, '', (records ? '/?unit=records&lesson=' : '/?lesson=') + lesson.id);
     scrollUp();
@@ -239,7 +241,13 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
     }
   }
 
-  async function open(course: Course, prefs?: Preferences, model = false, prepareVoice = false) {
+  async function open(
+    course: Course,
+    prefs?: Preferences,
+    model = false,
+    prepareVoice = false,
+    autoListen = false,
+  ) {
     if (busy || pending.current) return;
     if (!course.session && !prefs) {
       setSelected(course);
@@ -256,7 +264,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
       if (!lesson.exercise) throw Error('课堂还在准备中，请稍后刷新。');
       const resumed = lesson.status === 'paused' ? await submitTurn(lesson, 'resume') : lesson;
       if (resumed.status === 'stopped') return home();
-      enter(resumed, prepareVoice);
+      enter(resumed, prepareVoice, autoListen);
     } catch (err) {
       if (err instanceof BackendError && err.status === 409) {
         setSelected(undefined);
@@ -333,6 +341,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
           home={home}
           records={records}
           prepareOnEntry={prepareOnEntry}
+          listenOnEntry={listenOnEntry}
         />
       ) : (
         <main className="student-space">
@@ -463,7 +472,9 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
                 setSelected(undefined);
                 setError('');
               }}
-              start={(prefs, model, prepareVoice) => void open(selected, prefs, model, prepareVoice)}
+              start={(prefs, model, prepareVoice, autoListen) =>
+                void open(selected, prefs, model, prepareVoice, autoListen)
+              }
             />
           )}
         </main>

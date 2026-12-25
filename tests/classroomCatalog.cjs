@@ -69,9 +69,10 @@ const credentials = randomBytes(18).toString('base64url');
           assert.ok(await targets.evaluateAll((rows) => rows.every((el) => el.offsetHeight >= 44)));
           assert.equal(await targets.filter({ hasText: 'Market Ramp' }).getAttribute('aria-pressed'), 'true');
           assert.equal(await answer.inputValue(), samples.speaking[7]);
-          const voice = await button('用悟空语音作答').boundingBox();
+          assert.equal(await page.locator('.exercise-actions button[aria-label*="语音"]').count(), 0);
+          assert.equal(await button('悟空收音设置').count(), 1);
           const submit = await button('提交回答').boundingBox();
-          assert.ok(voice && submit && submit.x - (voice.x + voice.width) >= 8, 'separate tap targets');
+          assert.ok(submit && submit.height >= 44, 'visible tablet submit control');
           if (width >= 1024) {
             assert.ok(submit.y + submit.height <= height, 'visible map answer button at ' + width);
           }

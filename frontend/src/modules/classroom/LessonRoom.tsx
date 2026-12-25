@@ -21,7 +21,8 @@ import { outcomes, type Lesson, type Outcome, type Point } from './api';
 import { Companion } from './Artwork';
 import { LessonMaterial } from './LessonMaterial';
 import { LessonCoach } from './LessonCoach';
-import { VoiceAnswer } from './VoiceAnswer';
+import { VoiceAnswer, ListeningStatus } from './VoiceAnswer';
+import { useLessonListening } from './useLessonListening';
 import { AnswerInput, completeInput } from './AnswerInput';
 
 function Feedback({ lesson }: { lesson: Lesson }) {
@@ -127,9 +128,10 @@ type Props = {
   home: () => void;
   records: boolean;
   prepareOnEntry: boolean;
+  listenOnEntry: boolean;
 };
 
-export function LessonRoom({ lesson, update, home, records, prepareOnEntry }: Props) {
+export function LessonRoom({ lesson, update, home, records, prepareOnEntry, listenOnEntry }: Props) {
   const [draft, setDraft] = useState(() => readDraft(lesson));
   const [localSave, setLocalSave] = useState<boolean>();
   const [point, setPoint] = useState<Point>();
@@ -146,7 +148,7 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry }: Pr
     document.querySelector('.course-module-canvas')?.scrollTo({ top: 0 });
   }, [task, status]);
 
-  function show(next: Lesson) {
+  function show(next: Lesson, automatic = false) {
     if (next.task !== task || next.graded || next.status === 'stopped') {
       clearDrafts(lesson);
       setLocalSave(undefined);
@@ -160,22 +162,35 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry }: Pr
       setPoint(undefined);
       setEditing(false);
     }
+    if (automatic && !next.graded && next.task === task && next.attempts > lesson.attempts) {
+      setDraft('');
+    }
     if (next.graded) setEditing(false);
     update(next);
   }
 
-  const { busy, inviting, error, receipt, conflict, acceptUpdate, act, interact } = useLessonTurns(
-    lesson,
-    point,
-    show,
-    () =>
+  const { busy, inviting, error, receipt, deviceUnconfirmed, conflict, acceptUpdate, act, interact } =
+    useLessonTurns(lesson, point, show, () =>
       requestAnimationFrame(() => {
         field.current?.focus();
         field.current?.select();
       }),
-  );
+    );
 
   const preparation = useLessonVoice(lesson, prepareOnEntry, !!conflict);
+  const mic = useLessonListening({
+    lesson,
+    point,
+    initial: listenOnEntry,
+    busy: busy || inviting || playing,
+    interrupted: !!conflict || deviceUnconfirmed,
+    error,
+    typing: editing,
+    draft,
+    fill: setDraft,
+    submit: (text, speech) => void act('answer', text, false, speech),
+  });
+  const handsFree = mic.speaking && !mic.review && !mic.textMode;
   const actionRef = useRef(act);
   actionRef.current = act;
   useEffect(() => {
@@ -183,6 +198,7 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry }: Pr
     const after = lesson.invite_after;
     if (
       after == null ||
+      mic.enabled ||
       busy ||
       editing ||
       playing ||
@@ -219,7 +235,7 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry }: Pr
       window.clearTimeout(timer);
       for (const name of events) document.removeEventListener(name, arm);
     };
-  }, [lesson, editing, playing, busy, draft, point, error, graded, status]);
+  }, [lesson, editing, playing, busy, draft, point, error, graded, status, mic.enabled]);
 
   if (status === 'completed') return <Summary lesson={lesson} home={home} records={records} />;
   if (status === 'paused')
@@ -335,6 +351,11 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry }: Pr
             <h3 id="task-question">{exercise.question}</h3>
             <p id="task-instruction">{exercise.instruction}</p>
           </div>
+          {mic.heard && lesson.feedback && (
+            <p className="class-note heard-answer">
+              悟空听到「<span lang="en">{mic.heard}</span>」
+            </p>
+          )}
           <Feedback lesson={lesson} />
           {error && (
             <p className="class-alert" role="alert">
@@ -364,18 +385,21 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry }: Pr
               onFocus={(event) => setEditing(!event.target.closest('button'))}
               onBlur={() => setEditing(false)}
             >
-              <AnswerInput
-                item={exercise}
-                value={draft}
-                onChange={(value) => {
-                  setDraft(value);
-                  if (lesson.track === 'writing' && ['essay', 'text', 'fields'].includes(exercise.response))
-                    setLocalSave(saveDraft(lesson, value));
-                }}
-                field={field}
-                busy={busy}
-                writing={lesson.track === 'writing'}
-              />
+              <ListeningStatus mic={mic} hasDraft={!!draft} />
+              {!handsFree && !mic.posting && (
+                <AnswerInput
+                  item={exercise}
+                  value={draft}
+                  onChange={(value) => {
+                    setDraft(value);
+                    if (lesson.track === 'writing' && ['essay', 'text', 'fields'].includes(exercise.response))
+                      setLocalSave(saveDraft(lesson, value));
+                  }}
+                  field={field}
+                  busy={busy}
+                  writing={lesson.track === 'writing'}
+                />
+              )}
               {localSave !== undefined && (
                 <p className="class-note" role="status">
                   {localSave
@@ -394,19 +418,6 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry }: Pr
                     <Lightbulb size={17} />
                     提示
                   </button>
-                  {exercise.can_listen && (
-                    <VoiceAnswer
-                      key={lesson.version}
-                      lesson={lesson}
-                      point={point}
-                      disabled={busy || inviting || playing || (exercise.pointing && !point)}
-                      replacing={!!draft.trim()}
-                      useText={(text) => {
-                        setDraft(text);
-                        requestAnimationFrame(() => field.current?.focus());
-                      }}
-                    />
-                  )}
                   {!required && (
                     <>
                       <button
@@ -430,10 +441,24 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry }: Pr
                     </>
                   )}
                 </div>
-                <button className="class-primary" type="submit" disabled={busy || playing || !ready}>
-                  {busy ? <Loader2 className="animate-spin" size={18} /> : <Send size={17} />}
-                  {lesson.attempts ? '再次提交' : '提交回答'}
-                </button>
+                {handsFree ? (
+                  <button
+                    type="button"
+                    className="class-secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      mic.typeInstead();
+                      requestAnimationFrame(() => field.current?.focus());
+                    }}
+                  >
+                    改用文字
+                  </button>
+                ) : mic.posting ? null : (
+                  <button className="class-primary" type="submit" disabled={busy || playing || !ready}>
+                    {busy ? <Loader2 className="animate-spin" size={18} /> : <Send size={17} />}
+                    {mic.review ? '确认提交' : lesson.attempts ? '再次提交' : '提交回答'}
+                  </button>
+                )}
               </div>
             </form>
           )}
@@ -441,6 +466,30 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry }: Pr
         <LessonCoach
           key={task}
           preparation={preparation}
+          automatic={mic.enabled}
+          microphone={
+            mic.enabled && !mic.speaking ? (
+              <button type="button" className="class-link" onClick={() => mic.disable()}>
+                关闭自动收音
+              </button>
+            ) : (
+              exercise.can_listen &&
+              !mic.enabled && (
+                <VoiceAnswer
+                  key={lesson.version}
+                  lesson={lesson}
+                  point={point}
+                  disabled={busy || inviting || playing || deviceUnconfirmed}
+                  enable={mic.enable}
+                  replacing={!!draft.trim()}
+                  useText={(text) => {
+                    setDraft(text);
+                    requestAnimationFrame(() => field.current?.focus());
+                  }}
+                />
+              )
+            )
+          }
           lesson={lesson}
           act={act}
           busy={busy}

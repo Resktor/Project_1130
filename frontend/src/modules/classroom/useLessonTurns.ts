@@ -1,19 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackendError, toFriendlyMessage } from '../../api/backendClient';
-import { dispatch, getLesson, submitTurn, type Action, type Lesson, type Point } from './api';
+import {
+  dispatch,
+  getLesson,
+  submitTurn,
+  type Action,
+  type Lesson,
+  type Point,
+  type RecognizedAnswer,
+} from './api';
 
 type Intent = { action: Action; text: string; point?: Point; consult: boolean };
 
 export function useLessonTurns(
   lesson: Lesson,
   point: Point | undefined,
-  show: (next: Lesson) => void,
+  show: (next: Lesson, automatic?: boolean) => void,
   retry: () => void,
 ) {
   const [busy, setBusy] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState('');
+  const [deviceUnconfirmed, setDeviceUnconfirmed] = useState(false);
   const [conflict, setConflict] = useState<Lesson>();
   const locked = useRef<'invite' | 'user' | null>(null);
   const queued = useRef<Intent | null>(null);
@@ -25,7 +34,10 @@ export function useLessonTurns(
       queued.current = null;
     };
   }, []);
-  useEffect(() => setReceipt(''), [lesson.version]);
+  useEffect(() => {
+    setReceipt('');
+    setDeviceUnconfirmed(false);
+  }, [lesson.version]);
 
   function synchronize(next: Lesson, silent: boolean) {
     if (!live.current) return;
@@ -48,8 +60,11 @@ export function useLessonTurns(
       );
   }
 
-  async function act(action: Action, text = '', consult = false) {
+  async function act(action: Action, text = '', consult = false, speech?: RecognizedAnswer) {
     if (conflict || !live.current) return;
+    // A spoken answer is valid for exactly one capture. Never queue it
+    // behind a different version or bind it to a new map selection.
+    if (speech && (locked.current || speech.task !== lesson.task || action !== 'answer')) return;
     let intent: Intent = { action, text, point: action === 'answer' ? point : undefined, consult };
     if (locked.current) {
       // Idle offers keep the input enabled. Accept one explicit action while
@@ -87,10 +102,17 @@ export function useLessonTurns(
         intent = queued.current;
         locked.current = 'user';
       }
-      const next = await submitTurn(current, intent.action, intent.text, intent.point, intent.consult);
+      const next = await submitTurn(
+        current,
+        intent.action,
+        intent.text,
+        intent.point,
+        intent.consult,
+        speech,
+      );
       if (!live.current) return;
-      show(next);
-      if (next.status === 'running' && intent.action === 'answer' && !next.graded) retry();
+      show(next, !!speech);
+      if (!speech && next.status === 'running' && intent.action === 'answer' && !next.graded) retry();
     } catch (err) {
       if (!live.current) return;
       if (err instanceof BackendError && err.status === 409) {
@@ -119,10 +141,12 @@ export function useLessonTurns(
     setReceipt('正在等待悟空回执…');
     try {
       const result = await dispatch(lesson, voice);
+      setDeviceUnconfirmed(result.status !== 'completed');
       setReceipt(
         result.status === 'completed' ? '悟空已完成。' : '未确认执行结果，请检查设备。你可以继续答题。',
       );
     } catch {
+      setDeviceUnconfirmed(true);
       setReceipt('未收到真机确认。本轮不会重发，当前进度已保留。');
     } finally {
       locked.current = null;
@@ -137,5 +161,15 @@ export function useLessonTurns(
     show(conflict);
   }
 
-  return { busy: busy || !!conflict, inviting, error, receipt, conflict, acceptUpdate, act, interact };
+  return {
+    busy: busy || !!conflict,
+    inviting,
+    error,
+    receipt,
+    deviceUnconfirmed,
+    conflict,
+    acceptUpdate,
+    act,
+    interact,
+  };
 }

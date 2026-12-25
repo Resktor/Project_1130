@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 
 
-def run(*, extension=False, races=False, voice=False, transfer=False):
+def run(*, extension=False, races=False, voice=False, transfer=False, listen=False):
     if not (ROOT / "frontend/dist/index.html").is_file():
         raise RuntimeError("Build the frontend first.")
     with tempfile.TemporaryDirectory() as folder:
@@ -64,6 +64,8 @@ def run(*, extension=False, races=False, voice=False, transfer=False):
             host = ["tests.test_classroom_extensions:extension_app", "--factory"]
         elif voice:
             host = ["tests.test_classroom_narration:narration_app", "--factory"]
+        elif listen:
+            host = ["tests.test_classroom_auto_voice:listening_app", "--factory"]
         server = subprocess.Popen(
             [
                 sys.executable,
@@ -101,6 +103,8 @@ def run(*, extension=False, races=False, voice=False, transfer=False):
                 driver = "classroomRaces"
             elif voice:
                 driver = "classroomVoice"
+            elif listen:
+                driver = "classroomListening"
             subprocess.run(
                 ["node", f"tests/{driver}.cjs"],
                 cwd=ROOT,
@@ -139,5 +143,10 @@ if __name__ == "__main__":
         "--transfer",
         action="store_true",
         help="Check word-level review across lessons and new route conditions.",
+    )
+    scenario.add_argument(
+        "--listen",
+        action="store_true",
+        help="Check automatic Wukong turns using a silent test stream and simulated ASR.",
     )
     run(**vars(parser.parse_args()))

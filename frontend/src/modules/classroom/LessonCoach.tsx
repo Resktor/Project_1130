@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Bot,
   Lightbulb,
@@ -18,6 +18,8 @@ export type Act = (action: Action, text?: string, consult?: boolean) => Promise<
 export function LessonCoach({
   lesson,
   preparation,
+  microphone,
+  automatic,
   act,
   busy,
   playing,
@@ -28,6 +30,8 @@ export function LessonCoach({
 }: {
   lesson: Lesson;
   preparation: VoicePreparation;
+  microphone: ReactNode;
+  automatic: boolean;
   act: Act;
   busy: boolean;
   playing: boolean;
@@ -47,7 +51,7 @@ export function LessonCoach({
           <Companion face={lesson.robot.expression} />
           <div>
             <h2>悟空</h2>
-            <p>{quiet ? '安静学习中' : '屏幕陪练'}</p>
+            <p>{quiet ? '安静学习中' : automatic ? '自动收音已开启' : '屏幕陪练'}</p>
           </div>
           <button
             type="button"
@@ -64,6 +68,7 @@ export function LessonCoach({
           <strong>为什么练这题？</strong>
           <p>{lesson.reason}。</p>
         </div>
+        {microphone}
         {lesson.robot.error && (
           <p role="status" className="class-note">
             {lesson.robot.error}
@@ -184,7 +189,7 @@ export function LessonCoach({
         <details className="robot-controls">
           <summary>
             <Bot size={18} />
-            连接实体悟空
+            {automatic ? '悟空朗读与表情' : '连接实体悟空'}
           </summary>
           <p className="class-note">每轮仅可发送一次。默认只同步表情，不执行肢体动作。</p>
           {preparation.available && (

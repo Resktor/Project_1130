@@ -111,7 +111,7 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
     await target.getByText(/已掌握.*方向反义词/).waitFor();
     await start(page.getByTestId('course-unit-speaking-welcome'));
     const field = page.getByLabel('我的英文回答');
-    await click('用悟空语音作答');
+    await click('悟空收音设置');
     assert.equal(await page.evaluate(() => window.micEvents.length), 0);
     const capture = async () => {
       await click('同意并收音一次');
@@ -127,7 +127,7 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
     assert.equal(await page.evaluate(() => window.testVoice.track.readyState), 'ended');
     await page.evaluate(() => window.testVoice.respond('late result', 0.9));
     assert.equal(await field.inputValue(), '');
-    await click('用悟空语音作答');
+    await click('悟空收音设置');
     await capture();
     await page.evaluate(() => window.testVoice.respond('When are you arriving?', 0.42));
     await page.getByText(/识别不确定/).waitFor();
