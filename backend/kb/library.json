@@ -1,0 +1,27 @@
+{
+  "books": [
+    {
+      "id": "campus-english",
+      "title": "校园英语",
+      "edition": "综合练习册",
+      "subtitle": "Campus English",
+      "chapters": [
+        {
+          "unit": "unit-1",
+          "title": "校园晨间与阅读社团",
+          "description": "听原声对话，辨认时间、地点和社团活动细节。"
+        },
+        {
+          "unit": "unit-speaking-welcome",
+          "title": "校园问路与指引",
+          "description": "接待一位新生，帮她比较路线、指路和改道。"
+        },
+        {
+          "unit": "unit-3",
+          "title": "社交媒体与大学生活",
+          "description": "从英语原题出发，练习表达观点、举例和论证。"
+        }
+      ]
+    }
+  ]
+}

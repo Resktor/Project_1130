@@ -1,0 +1,374 @@
+"""Local-device classroom facade. No teacher tokens or answer keys in the browser."""
+
+import asyncio
+import os
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import Field, SecretStr, model_validator
+
+from .... import llm_service, speaking_api
+from ....classroom_auth import PREFIX, ClassroomRoute, Owner
+from ....privacy import clean
+from ....schemas import LlmOverride
+from ...protocol import CourseOptions, Event, Id, Settings, Strict, uid
+from ...store import transaction
+from . import catalog, coaching
+from .curriculum import Exercise
+
+router = APIRouter(
+    prefix=PREFIX, tags=["Personalized classroom"], route_class=ClassroomRoute
+)
+STUDENT = "learner"
+
+
+class Connection(Strict):
+    apiBaseUrl: str = Field(max_length=240)
+    apiKey: SecretStr
+    model: str = Field(min_length=1, max_length=80)
+
+
+class Generation(Strict):
+    use_model: bool = False
+    connection: Connection | None = None
+
+
+class Start(Generation):
+    course: CourseOptions
+
+
+class Turn(Generation):
+    event_id: Id
+    version: int = Field(ge=0)
+    action: Literal[
+        "answer",
+        "help",
+        "ask",
+        "invite",
+        "dismiss",
+        "next",
+        "repeat",
+        "change",
+        "skip",
+        "quiet_on",
+        "quiet_off",
+        "pause",
+        "resume",
+        "stop",
+    ]
+    answer: str = Field(default="", max_length=3000)
+    pointing: Literal["T", "R", "H"] | None = None
+
+    @model_validator(mode="after")
+    def check_answer(self):
+        if self.pointing and self.action != "answer":
+            raise ValueError("route only with an answer")
+        if (self.action in ("answer", "ask")) != bool(self.answer):
+            raise ValueError("answer required only for a submission")
+        return self
+
+
+class ClassroomModel:
+    """A per-turn provider. Never store client configuration on the session."""
+
+    def __init__(self, request):
+        if not request.use_model:
+            raise RuntimeError("model disabled")
+        self.override = None
+        if cfg := request.connection:
+            base = cfg.apiBaseUrl.strip().rstrip("/")
+            server = (
+                os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
+                .strip()
+                .rstrip("/")
+            )
+            if base not in {
+                "https://api.deepseek.com",
+                "https://api.deepseek.com/v1",
+                server,
+            }:
+                raise ValueError("provider is not configured by the operator")
+            self.override = LlmOverride(
+                apiBaseUrl=base, apiKey=cfg.apiKey.get_secret_value(), model=cfg.model
+            )
+        self.name = "classroom"
+
+    async def structured_output(self, messages, schema):
+        text, _, _ = await llm_service.call_chat_completion(
+            messages, self.override, json_mode=True, max_tokens=480, temperature=0.65
+        )
+        return schema.model_validate_json(text)
+
+    def get_usage(self):
+        return {}
+
+
+def lookup(runtime, sid, owner):
+    try:
+        state = runtime.get_state(sid, owner)
+    except LookupError:
+        raise HTTPException(404, "课堂不存在") from None
+    if state["config"]["skill"] != "textbook" or state["student"] != STUDENT:
+        raise HTTPException(404, "课堂不存在")
+    return state
+
+
+def can_read(snap):
+    """Only speak a public dialogue line. Audio exercises and drafts stay local."""
+    item = snap["exercise"]
+    return (
+        snap["track"] == "speaking"
+        and item["response"] == "text"
+        and not item.get("audio")
+        and not item["facts"].get("gap_fill")
+    )
+
+
+def visible(state):
+    snap = state["snapshot"]
+    view = {key: state[key] for key in ("id", "version", "status")}
+    view["course"] = state["config"]["course"]
+    view["use_model"] = state["config"]["mode"] == "full"
+    if not snap:
+        return view
+    for key in (
+        "title",
+        "book_title",
+        "track",
+        "number",
+        "total",
+        "mandatory_done",
+        "mandatory_total",
+        "extra_total",
+        "required_id",
+        "book_revision",
+        "reason",
+        "target",
+        "feedback",
+        "invitation",
+        "clarification",
+        "attempts",
+        "learning",
+        "level",
+        "assisted",
+        "graded",
+        "example",
+        "outcome",
+        "quiet",
+        "robot",
+        "task",
+    ):
+        if key in snap:
+            view[key] = snap[key]
+    view["invite_after"] = (
+        coaching.delay(snap, view["course"]) if state["status"] == "running" else None
+    )
+    item = Exercise.model_validate(snap["exercise"])
+    view["exercise"] = {
+        **item.public(),
+        **{
+            key: item.facts[key]
+            for key in (
+                "original",
+                "routes",
+                "map",
+                "closed",
+                "scene",
+                "prompt",
+                "draft",
+                "select_count",
+            )
+            if key in item.facts
+        },
+    }
+    view["exercise"]["can_read"] = can_read(snap)
+    if state["status"] == "completed" and (
+        essay := snap.get("portfolio", {}).get("revise")
+    ):
+        view["essay"] = essay
+    view["rounds"] = [
+        {"label": r["label"], "outcome": r["outcome"], "required_id": r["required_id"]}
+        for r in snap["rounds"]
+    ]
+    return view
+
+
+async def finish(runtime, sid, owner, job):
+    if "event" in job:
+        # One queue per session. Disconnecting a client must not cancel a
+        # transaction that may already have committed.
+        task = runtime.bus.workers.get(sid)
+        if task:
+            await asyncio.shield(task)
+        current = runtime.store.job(job["id"], owner)
+        if current["status"] != "completed":
+            raise HTTPException(409, "课堂已更新或本次操作未完成，请重新获取进度。")
+    return visible(lookup(runtime, sid, owner))
+
+
+@router.get("/courses")
+async def courses(owner: Owner):
+    return {"books": catalog.directory(owner, STUDENT)}
+
+
+@router.post("/lessons")
+async def start(body: Start, owner: Owner, request: Request):
+    runtime = request.app.state.runtime
+    with transaction() as c:
+        try:
+            _, _, book = catalog.book(c, body.course.unit)
+        except LookupError:
+            raise HTTPException(404, "教材不存在") from None
+        existing = catalog.sessions(c, owner, STUDENT).get(body.course.unit)
+    if existing:
+        raise HTTPException(409, "这门课有未完成的课堂，请先继续或结束该课堂。")
+    config = Settings(
+        student=STUDENT,
+        skill="textbook",
+        course=body.course,
+        goal=book["title"][:160],
+        mode="full" if body.use_model else "demo",
+        minutes=45,
+        motion="preview",
+    )
+    sid = runtime.create_session(owner, config)["id"]
+    job = runtime.start(sid, owner, model_factory=lambda: ClassroomModel(body))
+    try:
+        return await finish(runtime, sid, owner, job)
+    except HTTPException:
+        if not runtime.get_state(sid, owner)["snapshot"]:
+            runtime.stop(sid, owner)
+        raise
+
+
+@router.get("/lessons/{sid}")
+async def read(sid: Id, owner: Owner, request: Request):
+    return visible(lookup(request.app.state.runtime, sid, owner))
+
+
+def validate_answer(item, body):
+    response = item["response"]
+    choices = {r["id"] for r in item["choices"]}
+    values = body.answer.split(",")
+    if bool(body.pointing) != item["pointing"]:
+        raise HTTPException(422, "请先选择地图路线")
+    invalid = False
+    if response in ("sequence", "select", "stress"):
+        invalid = (
+            len(values) != item["facts"].get("select_count", 1)
+            or len(values) != len(set(values))
+            or not set(values) <= choices
+        )
+    elif response == "fields":
+        parts = body.answer.splitlines()
+        invalid = (
+            len(parts) != len(item["fields"])
+            or any(not s.strip() or len(s) > 160 for s in parts)
+            or bool(choices and parts[0] not in choices)
+        )
+    elif response == "roles":
+        invalid = len(values) != len(item["fields"]) or not set(values) <= choices
+    if invalid:
+        raise HTTPException(422, "请按题目要求完成选项或输入")
+
+
+@router.post("/lessons/{sid}/turns")
+async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
+    runtime = request.app.state.runtime
+    state = lookup(runtime, sid, owner)
+    if body.action in ("pause", "resume", "stop"):
+        if state["version"] != body.version:
+            raise HTTPException(409, "课堂已更新")
+        if body.action == "resume" and not state["snapshot"]:
+            raise HTTPException(409, "请重新选择课程")
+        result = getattr(runtime, body.action)(sid, owner)
+    else:
+        kind = {"answer": "text", "help": "help"}.get(body.action, "click")
+        text = ""
+        if body.action == "answer":
+            if state["version"] == body.version and state["snapshot"]:
+                validate_answer(state["snapshot"]["exercise"], body)
+            text = clean(body.answer, limit=3000)
+        elif body.action == "ask":
+            text = "ask " + clean(body.answer)
+        elif kind == "click":
+            text = body.action
+        event = Event(
+            event_id=body.event_id,
+            version=body.version,
+            type=kind,
+            text=text,
+            pointing=body.pointing,
+        )
+        result = runtime.submit_event(
+            sid, owner, event, model_factory=lambda: ClassroomModel(body)
+        )
+    return await finish(runtime, sid, owner, result)
+
+
+class RobotRequest(Strict):
+    version: int = Field(ge=0)
+    channel: Literal["face", "voice"]
+    online_voice: bool = False
+
+
+@router.post("/lessons/{sid}/robot")
+async def interact(sid: Id, body: RobotRequest, owner: Owner, request: Request):
+    """One explicit action per version. No joints, client text or model-selected commands."""
+    speaking_api.check_origin(request)
+    runtime = request.app.state.runtime
+    state = lookup(runtime, sid, owner)
+    snap = state["snapshot"]
+    if (
+        state["version"] != body.version
+        or state["status"] != "running"
+        or not snap
+        or snap["quiet"]
+    ):
+        raise HTTPException(409, "当前话轮不可执行")
+    speak = body.channel == "voice"
+    if speak and (not body.online_voice or not can_read(snap)):
+        raise HTTPException(403, "只有授权过的口语对话可以在线朗读")
+    face = snap["robot"]["expression"]
+    if face not in ("smile", "grin", "thinking"):
+        raise HTTPException(409, "未确认表情")
+    with transaction() as c:
+        if not c.execute(
+            """INSERT OR IGNORE INTO course_dispatch
+               SELECT id, version, 'claimed' FROM agent_session
+               WHERE id=? AND version=? AND status='running'""",
+            (sid, body.version),
+        ).rowcount:
+            raise HTTPException(409, "本轮已有真机操作，请勿重复发送")
+    identifier = uid()
+    directive = {
+        "status": "running",
+        "device": {"directiveId": identifier},
+        "directiveId": identifier,
+        "sessionId": sid,
+        "allowSpeech": speak,
+        "utteranceEn": snap["exercise"]["passage"] if speak else "",
+        "speechRate": 0.85,
+        "expression": face,
+        "gesture": "rest",
+        "motionConfirmed": False,
+    }
+    result = await runtime.classroom.dispatch("robot.perform_claimed", directive)
+    status = (
+        "completed"
+        if result.get("face") == "completed"
+        and (not speak or result.get("voice") == "completed")
+        else "unconfirmed"
+    )
+    with transaction() as c:
+        c.execute(
+            "UPDATE course_dispatch SET status=? WHERE sid=? AND version=?",
+            (status, sid, body.version),
+        )
+        runtime.trace(
+            sid,
+            "robot.receipt",
+            {"status": status, "mode": "physical", "channel": body.channel},
+            conn=c,
+        )
+    return {"status": status, "mode": "physical"}

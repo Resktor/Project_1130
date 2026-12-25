@@ -103,6 +103,7 @@ def _map_perception_signal(req: PerceptionEventRequest) -> str | None:
 async def lifespan(_app: FastAPI):
     db.init_db()
     if not transfer.tablet:
+        classroom_auth.initialize()
         _app.state.runtime = create_runtime()
         _app.state.runtime.initialize()
     transfer.start()
@@ -124,8 +125,12 @@ app = FastAPI(
 )
 
 if not transfer.tablet:
+    from . import classroom_auth
     from .agent import create_runtime
     from .agent.api import router as agent_router
+    from .agent.skills.adaptive.api import router as classroom_router
+    app.include_router(classroom_auth.router)
+    app.include_router(classroom_router)
     app.include_router(agent_router)
     from .agent.api import legacy_profile
     app.add_api_route("/api/runtime/profile/{student_id}", legacy_profile, methods=["GET"])

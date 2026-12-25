@@ -3,5 +3,5 @@
 import re
 
 
-def clean(text):
-    return re.sub(r"(?i)sk-[\w-]{8,}|\S+@\S+|https?://\S+|\d{7,}", "…", text[:500])
+def clean(text, *, limit=500):
+    return re.sub(r"(?i)sk-[\w-]{8,}|\S+@\S+|https?://\S+|\d{7,}", "…", text[:limit])

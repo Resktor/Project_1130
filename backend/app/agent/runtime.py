@@ -105,6 +105,7 @@ class AgentRuntime:
     def create_session(self, owner, settings: Settings):
         if settings.skill not in self.skills:
             raise HTTPException(422, "unsupported skill")
+        self.skills[settings.skill].validate_settings(settings)
         self.practice.validate(settings)
         if settings.use_legacy_profile:
             from .profile import linked
@@ -173,9 +174,11 @@ class AgentRuntime:
                 task.cancel()
         return self.get_state(sid, owner)
 
-    def start(self, sid, owner):
+    def start(self, sid, owner, *, model_factory=None):
         self._transition(sid, owner, "running", ["created"])
-        return self.submit_event(sid, owner, Event(type="ready"))
+        return self.submit_event(
+            sid, owner, Event(type="ready"), model_factory=model_factory
+        )
 
     def pause(self, sid, owner):
         return self._transition(sid, owner, "paused", ["running"])
@@ -234,7 +237,9 @@ class AgentRuntime:
                 loop.call_later(max(0.05, check_at - now), fire, "silence")
             )
 
-    def submit_event(self, sid, owner, event, action=None, role="student"):
+    def submit_event(
+        self, sid, owner, event, action=None, role="student", *, model_factory=None
+    ):
         state = self.get_state(sid, owner)
         if event.type == "interrupt":
             return self.pause(sid, owner)
@@ -268,10 +273,12 @@ class AgentRuntime:
             for target, task in self.active.values():
                 if target == sid and task.get_name() == "silence":
                     task.cancel()
-        self.bus.publish(sid, (sid, owner, event, jid, action, role), self.consume)
+        self.bus.publish(
+            sid, (sid, owner, event, jid, action, role, model_factory), self.consume
+        )
         return self.store.job(jid, owner)
 
-    async def consume(self, sid, owner, event, jid, action, role):
+    async def consume(self, sid, owner, event, jid, action, role, model_factory=None):
         from .loop import run_turn
 
         with transaction() as c:
@@ -293,6 +300,9 @@ class AgentRuntime:
                     jid,
                     human=action is not None and role in ("teacher", "student"),
                 )
+                # Credentials supplied for one request must not survive the turn.
+                if model_factory is not None:
+                    ctx.model_factory = model_factory
                 return await run_turn(ctx, action, role), ctx
 
         task = asyncio.create_task(work(), name=event.type)

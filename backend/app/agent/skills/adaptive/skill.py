@@ -1,0 +1,299 @@
+"""Course-independent orchestration of a short, adaptive textbook lesson."""
+
+import time
+
+from fastapi import HTTPException
+
+from ...protocol import uid
+from ...skill import Skill
+from ...store import transaction
+from . import catalog, coaching, planner, syllabus
+from .curriculum import TARGETS, Exercise, assess
+from .generator import generate
+
+
+class Textbook(Skill):
+    skill_id = "textbook"
+    retain_dialogue = False
+    description = "教材个性化课堂"
+    learning_objectives = "围绕所选教材独立完成任务，并迁移到新的情境"
+    prompts = "根据教材、目标和学习证据设计下一个任务。"
+    success_criteria = "原文、地图事实或明确的语言表达要求通过本地核验"
+    completion_conditions = "完成本课计划，保留需复练的知识点"
+    assessment_policy = staticmethod(assess)
+    required_tools = (
+        "tablet.show_question",
+        "tablet.show_feedback",
+        "robot.expression",
+        "robot.speak",
+    )
+    memory = catalog.TextbookMemory()
+
+    def validate_settings(self, settings):
+        if (
+            not settings.course
+            or settings.mode not in ("full", "demo")
+            or settings.use_legacy_profile
+            or settings.previous_session_id
+        ):
+            raise HTTPException(422, "select a textbook and a chapter")
+        with transaction() as c:
+            try:
+                _, _, content = catalog.book(c, settings.course.unit)
+            except LookupError:
+                raise HTTPException(404, "教材不存在") from None
+        if content["catalog"]["book"]["id"] != settings.course.book:
+            raise HTTPException(404, "本书没有该章节")
+
+    def suppress_hint(self, ctx):
+        return True
+
+    async def run(self, ctx):
+        snap, event = ctx.snapshot, ctx.event
+        options = ctx.config.get("course")
+        if not options:
+            raise HTTPException(422, "select a course")
+        if event.type == "click" and event.text in ("invite", "dismiss"):
+            coaching.invite(ctx)
+            return ctx.progress()
+        if snap.get("invitation") and event.type == "help":
+            snap["declined"] = 0
+        snap.update(activity=time.time(), invitation=False)
+        snap.pop("clarification", None)
+        if event.type == "ready":
+            snap.update(
+                rounds=[], quiet=options["quiet"], offered=True, mandatory_done=0
+            )
+            await self.prepare(ctx)
+        elif event.type == "click":
+            if event.text in ("quiet_on", "quiet_off"):
+                snap["quiet"] = event.text == "quiet_on"
+                snap["robot"] = {
+                    "expression": "silent" if snap["quiet"] else "smile",
+                    "mode": "simulated",
+                }
+                return ctx.progress()
+            if event.text.startswith("ask ") and not snap["graded"]:
+                reply, assisted = coaching.clarify(snap, event.text[4:])
+                snap["clarification"] = reply
+                if assisted:
+                    snap["assisted"] = True
+                    self.observe(ctx, "support", "clarification")
+            elif (
+                event.text == "next"
+                and snap["graded"]
+                or (
+                    event.text == "change"
+                    and not snap["graded"]
+                    and not snap["required_id"]
+                )
+            ):
+                await self.prepare(ctx)
+            elif (
+                event.text == "skip" and not snap["graded"] and not snap["required_id"]
+            ):
+                self.finish_item(ctx, "skipped", "skip", "已跳过本题，不计入对错。")
+            elif event.text != "repeat":
+                raise HTTPException(409, "invalid lesson action")
+        elif event.type == "help" and not snap["graded"]:
+            item = Exercise.model_validate(snap["exercise"])
+            snap["assisted"] = True
+            snap["feedback"] = item.hint
+            self.observe(ctx, "support", "help")
+        elif event.type in ("text", "voice") and not snap["graded"]:
+            if event.confidence < 0.7:
+                snap["feedback"] = "没有听清，请再说一次或改用文字。这次不计入对错。"
+            else:
+                self.evaluate(ctx)
+        else:
+            raise HTTPException(409, "answer or select the next exercise")
+        # Optional prompts in this course are shown by the student-facing client.
+        snap["offered"] = True
+        await self.render(ctx)
+        return ctx.progress()
+
+    async def prepare(self, ctx):
+        snap = ctx.snapshot
+        options = ctx.config["course"]
+        with transaction() as c:
+            track, revision, book = catalog.book(
+                c, options["unit"], snap.get("book_revision")
+            )
+            version, _, progress = catalog.learner(c, catalog.scope_for(ctx))
+        ctx.local["planned_revision"] = version
+        if "syllabus" not in snap:
+            scenario = None
+            if track == "speaking":
+                scenario = "B" if progress.get("last_scenario") == "A" else "A"
+            tasks = syllabus.required(book, track, scenario)
+            snap.update(
+                syllabus=tasks,
+                scenario=scenario,
+                mandatory_total=len(tasks),
+                extras=planner.initial_extras(tasks, progress),
+            )
+        choice = planner.plan(
+            snap["syllabus"], snap["extras"], progress, snap["rounds"]
+        )
+        if not choice:
+            raise HTTPException(409, "lesson complete")
+        item = await generate(ctx, track, book, choice, options, progress)
+        snap.update(
+            task=uid(),
+            track=track,
+            book_revision=revision,
+            title=book["catalog"]["title"],
+            book_title=book["catalog"]["book"]["title"],
+            number=len(snap["rounds"]) + 1,
+            total=len(snap["syllabus"]) + len(snap["extras"]),
+            required_id=choice.required_id,
+            extra_index=choice.extra_index,
+            extra_total=len(snap["extras"]),
+            exercise=item.model_dump(),
+            attempts=0,
+            graded=False,
+            assisted=False,
+            level=choice.level,
+            reason=choice.reason,
+            feedback="",
+            target=TARGETS[choice.target].label,
+        )
+        snap.pop("example", None)
+        snap.pop("outcome", None)
+        ctx.committed_events.append(
+            (
+                "lesson.planned",
+                {"target": choice.target, "source": item.origin, "level": choice.level},
+            )
+        )
+
+    def evaluate(self, ctx):
+        snap = ctx.snapshot
+        item = Exercise.model_validate(snap["exercise"])
+        grade = self.assessment_policy(
+            item, snap["level"], ctx.event.text, ctx.event.pointing
+        )
+        if grade.passed:
+            if snap["track"] == "writing" and snap["required_id"] in (
+                "draft",
+                "outline",
+                "point",
+                "example",
+                "explain",
+                "solo",
+                "ending",
+                "revise",
+            ):
+                snap.setdefault("portfolio", {})[snap["required_id"]] = ctx.event.text
+            outcome = (
+                "assisted"
+                if snap["assisted"]
+                else "revised"
+                if snap["attempts"]
+                else "independent"
+            )
+            self.finish_item(ctx, outcome, grade.issue, grade.feedback)
+        else:
+            snap["attempts"] += 1
+            if snap["attempts"] >= 2:
+                self.finish_item(
+                    ctx, "failed", grade.issue, grade.feedback + " 先看看示范。"
+                )
+            else:
+                snap["feedback"] = grade.feedback
+                self.observe(ctx, "miss", grade.issue)
+
+    @staticmethod
+    def observe(ctx, outcome, issue):
+        snap = ctx.snapshot
+        item = snap["exercise"]
+        ctx.local["evidence"] = {
+            "outcome": outcome,
+            "issue": issue,
+            "target": item["target"],
+            "item": item["item"],
+            "instance": snap["task"],
+        }
+
+    def finish_item(self, ctx, outcome, issue, feedback):
+        snap = ctx.snapshot
+        self.observe(ctx, outcome, issue)
+        snap["rounds"].append(
+            {
+                **ctx.local["evidence"],
+                "level": snap["level"],
+                "required_id": snap["required_id"],
+                "extra_index": snap["extra_index"],
+                "label": snap["target"],
+            }
+        )
+        if snap["required_id"] is not None:
+            snap["mandatory_done"] += 1
+        planner.finish(
+            snap["extras"], snap["rounds"][-1], outcome, snap["mandatory_done"], issue
+        )
+        snap["extra_total"] = len(snap["extras"])
+        snap["total"] = snap["mandatory_total"] + snap["extra_total"]
+        snap.update(
+            graded=True,
+            outcome=outcome,
+            feedback=feedback,
+            completed=snap["mandatory_done"] == snap["mandatory_total"]
+            and all(row["done"] for row in snap["extras"]),
+        )
+        if outcome == "failed":
+            item = snap["exercise"]
+            keys = item["example"].split(",")
+            names = {r["id"]: r["label"] for r in item["choices"]}
+            if item["response"] == "fields":
+                snap["example"] = "\n".join(
+                    f"{k} · {names.get(v, v)}"
+                    for k, v in zip(item["fields"], item["example"].splitlines())
+                )
+            else:
+                snap["example"] = (
+                    " → ".join(names.get(k, k) for k in keys)
+                    if item["choices"]
+                    else item["example"]
+                )
+
+    @staticmethod
+    async def render(ctx):
+        snap = ctx.snapshot
+        item = snap["exercise"]
+        feedback = snap.get("clarification") or snap["feedback"]
+        await ctx.call(
+            "tablet.show_feedback" if feedback else "tablet.show_question",
+            {"text": (feedback or item["question"])[:500]},
+        )
+        if snap["quiet"]:
+            snap["robot"] = {"mode": "simulated", "expression": "silent"}
+            return
+        expression = (
+            "smile"
+            if not feedback
+            else "grin"
+            if snap.get("outcome") in ("assisted", "independent", "revised")
+            else "thinking"
+        )
+        line = feedback or item["question"]
+        snap["robot"] = {"mode": "simulated", "expression": expression, "line": line}
+        try:
+            await ctx.call("robot.expression", {"name": expression})
+            await ctx.call(
+                "robot.speak",
+                {"text": line[:500], "rate": 0.85 if snap["level"] == "easy" else 0.9},
+            )
+            if ctx.config["motion"] == "preview":
+                await ctx.call(
+                    "robot.gesture", {"name": "nod" if expression == "grin" else "rest"}
+                )
+        except (TimeoutError, ConnectionError, PermissionError, NotImplementedError):
+            snap["robot"]["error"] = "悟空暂时不可用，可在屏幕上继续。"
+            ctx.log("channel.degraded", {"recovery": "tablet"})
+
+    def summary(self, ctx):
+        return {
+            "unit": ctx.config["course"]["unit"],
+            "completed": len(ctx.snapshot["rounds"]),
+        }

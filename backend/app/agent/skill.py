@@ -48,6 +48,7 @@ class Skill(ABC):
     assessment_policy: Callable
     completion_conditions: str
     required_tools: tuple[str, ...] = ()
+    retain_dialogue: bool = True
     memory: SkillMemory | None = None
     practice: Practice | None = None
     followup: Callable | None = None
@@ -57,6 +58,10 @@ class Skill(ABC):
     @abstractmethod
     async def run(self, ctx: "Context") -> dict:
         """Process one lesson event using the turn's snapshot and policy-checked tools."""
+
+    def validate_settings(self, settings):
+        if settings.course is not None:
+            raise HTTPException(422, "this skill does not accept a textbook")
 
     def suppress_hint(self, ctx: "Context") -> bool:
         return False

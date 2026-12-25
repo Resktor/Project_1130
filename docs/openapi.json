@@ -5,6 +5,324 @@
     "version": "0.2.0"
   },
   "paths": {
+    "/api/classroom/me": {
+      "get": {
+        "tags": [
+          "Student login"
+        ],
+        "summary": "Me",
+        "operationId": "me_api_classroom_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/classroom/register": {
+      "post": {
+        "tags": [
+          "Student login"
+        ],
+        "summary": "Register",
+        "operationId": "register_api_classroom_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/classroom/login": {
+      "post": {
+        "tags": [
+          "Student login"
+        ],
+        "summary": "Login",
+        "operationId": "login_api_classroom_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/classroom/logout": {
+      "post": {
+        "tags": [
+          "Student login"
+        ],
+        "summary": "Logout",
+        "operationId": "logout_api_classroom_logout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/classroom/courses": {
+      "get": {
+        "tags": [
+          "Personalized classroom"
+        ],
+        "summary": "Courses",
+        "operationId": "courses_api_classroom_courses_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/classroom/lessons": {
+      "post": {
+        "tags": [
+          "Personalized classroom"
+        ],
+        "summary": "Start",
+        "operationId": "start_api_classroom_lessons_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Start"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/classroom/lessons/{sid}": {
+      "get": {
+        "tags": [
+          "Personalized classroom"
+        ],
+        "summary": "Read",
+        "operationId": "read_api_classroom_lessons__sid__get",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Sid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/classroom/lessons/{sid}/turns": {
+      "post": {
+        "tags": [
+          "Personalized classroom"
+        ],
+        "summary": "Submit",
+        "operationId": "submit_api_classroom_lessons__sid__turns_post",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Sid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__agent__skills__adaptive__api__Turn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/classroom/lessons/{sid}/robot": {
+      "post": {
+        "tags": [
+          "Personalized classroom"
+        ],
+        "summary": "Interact",
+        "description": "One explicit action per version. No joints, client text or model-selected commands.",
+        "operationId": "interact_api_classroom_lessons__sid__robot_post",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+              "title": "Sid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RobotRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [
@@ -4371,6 +4689,77 @@
   },
   "components": {
     "schemas": {
+      "Connection": {
+        "properties": {
+          "apiBaseUrl": {
+            "type": "string",
+            "maxLength": 240,
+            "title": "Apibaseurl"
+          },
+          "apiKey": {
+            "type": "string",
+            "format": "password",
+            "title": "Apikey",
+            "writeOnly": true
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Model"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "apiBaseUrl",
+          "apiKey",
+          "model"
+        ],
+        "title": "Connection"
+      },
+      "CourseOptions": {
+        "properties": {
+          "book": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+            "title": "Book"
+          },
+          "unit": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+            "title": "Unit"
+          },
+          "proactive": {
+            "type": "boolean",
+            "title": "Proactive",
+            "default": false
+          },
+          "interest": {
+            "type": "string",
+            "enum": [
+              "campus",
+              "sports",
+              "arts",
+              "technology"
+            ],
+            "title": "Interest",
+            "default": "campus"
+          },
+          "quiet": {
+            "type": "boolean",
+            "title": "Quiet",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "book",
+          "unit"
+        ],
+        "title": "CourseOptions"
+      },
       "Create": {
         "properties": {
           "studentId": {
@@ -4439,6 +4828,35 @@
         ],
         "title": "Create"
       },
+      "Credentials": {
+        "properties": {
+          "alias": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_\\-\\u4e00-\\u9fff]{2,24}$",
+            "title": "Alias"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "remember": {
+            "type": "boolean",
+            "title": "Remember",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "alias",
+          "password"
+        ],
+        "title": "Credentials"
+      },
       "Dialogue": {
         "properties": {
           "intent": {
@@ -4455,7 +4873,7 @@
           },
           "history": {
             "items": {
-              "$ref": "#/components/schemas/Turn"
+              "$ref": "#/components/schemas/app__writing_dialogue__Turn"
             },
             "type": "array",
             "maxItems": 16,
@@ -4649,6 +5067,9 @@
               "text",
               "voice",
               "focus_answer",
+              "activity",
+              "offer_response",
+              "review_answer",
               "speech_start",
               "speech_end",
               "click",
@@ -4708,6 +5129,56 @@
               }
             ],
             "title": "Version"
+          },
+          "activity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "editing_start",
+                  "editing_end",
+                  "hidden",
+                  "foreground",
+                  "playback_start",
+                  "playback_end",
+                  "quiet_on",
+                  "quiet_off"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity"
+          },
+          "offer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,100}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Id"
+          },
+          "response": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "shown",
+                  "accepted",
+                  "dismissed",
+                  "quiet"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response"
           }
         },
         "additionalProperties": false,
@@ -6678,6 +7149,35 @@
         ],
         "title": "RobotPlanStep"
       },
+      "RobotRequest": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Version"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "face",
+              "voice"
+            ],
+            "title": "Channel"
+          },
+          "online_voice": {
+            "type": "boolean",
+            "title": "Online Voice",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "channel"
+        ],
+        "title": "RobotRequest"
+      },
       "RoleplayProxyRequest": {
         "properties": {
           "round": {
@@ -6864,7 +7364,8 @@
             "enum": [
               "full",
               "quick",
-              "demo"
+              "demo",
+              "practice"
             ],
             "title": "Mode",
             "default": "full"
@@ -6944,6 +7445,16 @@
               }
             ],
             "title": "Previous Session Id"
+          },
+          "course": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CourseOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -7424,6 +7935,34 @@
         ],
         "title": "SpeechWordEvidence"
       },
+      "Start": {
+        "properties": {
+          "use_model": {
+            "type": "boolean",
+            "title": "Use Model",
+            "default": false
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Connection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "course": {
+            "$ref": "#/components/schemas/CourseOptions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "course"
+        ],
+        "title": "Start"
+      },
       "StepMetrics": {
         "properties": {
           "decisionMs": {
@@ -7497,26 +8036,6 @@
           "text"
         ],
         "title": "TeacherSpeech"
-      },
-      "Turn": {
-        "properties": {
-          "question": {
-            "type": "string",
-            "maxLength": 300,
-            "title": "Question"
-          },
-          "answer": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Answer"
-          }
-        },
-        "type": "object",
-        "required": [
-          "question",
-          "answer"
-        ],
-        "title": "Turn"
       },
       "ValidationError": {
         "properties": {
@@ -7628,6 +8147,105 @@
         },
         "type": "object",
         "title": "WukongPlayAudioRequest"
+      },
+      "app__agent__skills__adaptive__api__Turn": {
+        "properties": {
+          "use_model": {
+            "type": "boolean",
+            "title": "Use Model",
+            "default": false
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Connection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+            "title": "Event Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Version"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "answer",
+              "help",
+              "ask",
+              "invite",
+              "dismiss",
+              "next",
+              "repeat",
+              "change",
+              "skip",
+              "quiet_on",
+              "quiet_off",
+              "pause",
+              "resume",
+              "stop"
+            ],
+            "title": "Action"
+          },
+          "answer": {
+            "type": "string",
+            "maxLength": 3000,
+            "title": "Answer",
+            "default": ""
+          },
+          "pointing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "T",
+                  "R",
+                  "H"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pointing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_id",
+          "version",
+          "action"
+        ],
+        "title": "Turn"
+      },
+      "app__writing_dialogue__Turn": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Question"
+          },
+          "answer": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Answer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "answer"
+        ],
+        "title": "Turn"
       }
     },
     "securitySchemes": {

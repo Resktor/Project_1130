@@ -27,10 +27,11 @@ def __getattr__(name):
 
 
 def build_skills():
+    from .adaptive import Textbook
     from .speaking import Speaking
     from .writing import Writing
 
     skills = SkillRegistry()
-    for skill in (Speaking(), Writing()):
+    for skill in (Speaking(), Writing(), Textbook()):
         skills.register(skill)
     return skills

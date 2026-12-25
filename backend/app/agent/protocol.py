@@ -17,6 +17,14 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
 
+class CourseOptions(Strict):
+    book: Id
+    unit: Id
+    proactive: bool = False
+    interest: Literal["campus", "sports", "arts", "technology"] = "campus"
+    quiet: bool = False
+
+
 class Settings(Strict):
     student: Id
     skill: Id = "speaking"
@@ -30,6 +38,7 @@ class Settings(Strict):
     visual_consent: bool = False
     use_legacy_profile: bool = False
     previous_session_id: Id | None = None
+    course: CourseOptions | None = None
 
 
 class Event(Strict):

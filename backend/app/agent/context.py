@@ -91,6 +91,9 @@ class ContextManager:
         )
 
     def record(self, ctx: Context, before, now):
+        if not ctx.skill.retain_dialogue:
+            ctx.memory.stage_progress(ctx, before, now)
+            return
         ctx.snapshot["dialogue"] = (
             ctx.snapshot["dialogue"]
             + [
