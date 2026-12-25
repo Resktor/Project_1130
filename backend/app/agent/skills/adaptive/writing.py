@@ -38,16 +38,28 @@ NOTES = {
 }
 
 
-def compose(draft):
-    def combine(*parts):
-        return " ".join(draft.get(k, "").split("\n")[-1] for k in parts).strip()
+def paragraph(portfolio, *parts):
+    """Only the thesis field prefixes its text with a structured stance."""
+    lines = []
+    for key in parts:
+        text = portfolio.get(key, "").splitlines()
+        if (
+            key == "draft"
+            and len(text) > 1
+            and text[0].strip() in {"positive", "negative", "both"}
+        ):
+            text = text[1:]
+        lines.extend(line.strip() for line in text if line.strip())
+    return " ".join(lines)
 
+
+def compose(draft):
     return "\n\n".join(
         [
-            combine("outline", "draft"),
-            combine("point", "example", "explain"),
-            combine("solo"),
-            combine("ending"),
+            paragraph(draft, "outline", "draft"),
+            paragraph(draft, "point", "example", "explain"),
+            paragraph(draft, "solo"),
+            paragraph(draft, "ending"),
         ]
     ).strip()
 
@@ -105,12 +117,12 @@ def assignment(book, step, portfolio):
         response = "select"
     if step == "identify":
         response = "roles"
-        paragraph = portfolio.get("solo") or PARAGRAPH
-        fields = workshop.paragraph_rows([paragraph])
-        facts["paragraph"] = paragraph
+        original_solo = portfolio.get("solo") or PARAGRAPH
+        fields = workshop.paragraph_rows([original_solo])
+        facts["paragraph"] = original_solo
         choices = [{"id": k, "label": v} for k, v in workshop.ROLE_NAMES.items()]
         example = "P,Ev,Ex"
-        if paragraph != PARAGRAPH:
+        if original_solo != PARAGRAPH:
             # A student's paragraph may admit more than one analysis.
             example = "先找观点，再标出讲具体事件的例句和解释原因的句子。"
     if step == "revise":
@@ -126,9 +138,7 @@ def assignment(book, step, portfolio):
         "ending": ["draft"],
     }
     if step in context:
-        facts["draft"] = " ".join(
-            portfolio[k].split("\n")[-1] for k in context[step] if k in portfolio
-        )
+        facts["draft"] = paragraph(portfolio, *context[step])
     if step == "explain":
         facts["previous"] = [portfolio.get(k, "") for k in ("point", "example")]
     return Exercise(

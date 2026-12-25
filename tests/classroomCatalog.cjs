@@ -273,13 +273,18 @@ const credentials = randomBytes(18).toString('base64url');
         assert.equal(await essay.inputValue(), edited);
         await essay.fill(sample);
         await shot('essay');
-      } else await answer.fill(sample);
+      } else await answer.fill(key === 'solo' ? sample.replaceAll('. ', '.\n') : sample);
       await submit();
       if (i !== 11) await click('下一题');
     }
     await page.getByText('本次学习小结', { exact: true }).waitFor();
     assert.equal(await page.locator('.lesson-summary li').count(), 12);
-    await page.getByText('导出全文', { exact: true }).waitFor();
+    const exported = page.getByText('导出全文', { exact: true });
+    await exported.waitFor();
+    assert.equal(
+      decodeURIComponent((await exported.getAttribute('href')).split(',')[1]),
+      samples.writing.revise,
+    );
     assert.equal(
       await page.evaluate(() => Object.keys(sessionStorage).some((k) => k.startsWith('wk.classroom.draft.'))),
       false,

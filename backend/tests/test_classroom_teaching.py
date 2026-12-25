@@ -2,8 +2,9 @@
 
 from app.agent.skills.adaptive import curriculum, planner
 from app.agent.skills.adaptive.questions import grade_request
+from app.agent.skills.adaptive.writing import PARAGRAPH, SAMPLE, compose
 from app.agent.store import transaction
-from tests.test_classroom_catalog import ClassroomCase
+from tests.test_classroom_catalog import WRITE, ClassroomCase
 
 
 class Teaching(ClassroomCase):
@@ -125,6 +126,42 @@ class Teaching(ClassroomCase):
         self.assertEqual(
             [(a["target"], a["done"]) for a in agenda],
             [("units", True), ("access", False)],
+        )
+
+    def test_multiline_portfolio_preserves_every_sentence_through_revision(self):
+        self.start(WRITE)
+        for _ in range(8):
+            self.correct()
+            self.turn("next")
+        self.assertEqual(self.lesson["required_id"], "solo")
+        multi = PARAGRAPH.replace(". ", ".\n")
+        self.turn("answer", multi)
+        self.assertEqual(self.lesson["outcome"], "independent")
+        self.turn("next")
+        self.assertEqual(len(self.lesson["exercise"]["fields"]), 3)
+        self.turn("answer", "P,Ev,Ex")
+        self.turn("next")
+        self.correct()
+        self.turn("next")
+        draft = self.lesson["exercise"]["draft"]
+        paragraphs = draft.split("\n\n")
+        self.assertEqual(len(paragraphs), 4)
+        self.assertEqual(paragraphs[2], PARAGRAPH)
+        self.assertNotIn("both\n", draft)
+        self.assertEqual(draft, compose(SAMPLE))
+        self.turn("answer", draft)
+        self.assertEqual(self.lesson["status"], "completed")
+        self.assertEqual(self.client.get(self.url).json()["essay"], draft)
+
+    def test_compose_strips_only_a_recognized_stance(self):
+        self.assertEqual(
+            compose(
+                {"draft": "positive\r\nMy view.\r\nMy reason.", "point": "One.\nTwo."}
+            ),
+            "My view. My reason.\n\nOne. Two.",
+        )
+        self.assertEqual(
+            compose({"draft": "My view.\nMy reason."}), "My view. My reason."
         )
 
     def test_under_length_revision_stays_available_as_a_draft(self):
