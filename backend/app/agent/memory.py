@@ -10,7 +10,7 @@ from .store import MemoryRepository, transaction
 
 if TYPE_CHECKING:
     from .context import Context
-    from .skill import SkillRegistry
+    from .skill import SkillMemory, SkillRegistry
 
 
 @dataclass
@@ -20,7 +20,8 @@ class TurnMemory:
     values: dict
     changes: dict = field(default_factory=dict)
     episode: dict | None = None
-    refreshed: bool | None = None
+    adapter: "SkillMemory | None" = None
+    refreshed: bool = False
 
     def change_note(self, operation, key, note=None):
         key = "note_" + key
@@ -49,17 +50,23 @@ class MemoryManager:
     def __init__(self, store: MemoryRepository, skills: "SkillRegistry"):
         self.store = store
         self.skills = skills
+        self._initialized: set[str] = set()
 
     def initialize(self):
         for skill in self.skills.values():
             if skill.memory is not None:
-                with transaction() as c:
-                    skill.memory.initialize(c)
+                self.for_skill(skill.skill_id)
 
     def for_skill(self, skill_id):
         skill = self.skills.get(skill_id)
         if skill is None or skill.memory is None:
             raise HTTPException(404, "course memory unavailable")
+        # Also support a skill registered after the runtime started. Initialization
+        # is synchronous and runs once, before any turn's write transaction.
+        if skill_id not in self._initialized:
+            with transaction() as c:
+                skill.memory.initialize(c)
+            self._initialized.add(skill_id)
         return skill.memory
 
     def retrieve(self, owner, student):
@@ -88,15 +95,17 @@ class MemoryManager:
     def restore(self, ctx: "Context"):
         """Refresh a course snapshot before grading or just after creating it."""
         if ctx.skill.memory is not None:
+            adapter = self.for_skill(ctx.skill.skill_id)
             with transaction() as c:
-                ctx.memory.refreshed = ctx.skill.memory.restore(c, ctx)
+                ctx.memory.refreshed = adapter.restore(c, ctx)
+            ctx.memory.adapter = adapter
 
     def commit(self, c, ctx: "Context") -> list[str]:
         """Runs within the guarded job/session transaction. No await or external I/O."""
         owner, student = ctx.state["owner"], ctx.state["student"]
         pending = ctx.memory
-        if ctx.skill.memory is not None and pending.refreshed is not None:
-            ctx.skill.memory.commit(c, ctx)
+        if pending.adapter is not None:
+            pending.adapter.commit(c, ctx)
         if pending.episode is not None:
             # A different session may have appended an episode during model I/O.
             latest = self.store.get(c, owner, student, "episodes") or []
@@ -115,6 +124,7 @@ class MemoryManager:
         return data
 
     def forget(self, owner, student):
+        self.initialize()
         with transaction() as c:
             c.execute("BEGIN IMMEDIATE")
             if c.execute(

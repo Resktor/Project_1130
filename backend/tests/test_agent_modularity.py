@@ -201,13 +201,64 @@ class Extension(unittest.IsolatedAsyncioTestCase):
         history = state["snapshot"]["dialogue"]
         self.assertEqual([row["text"] for row in history], ["south", "east"])
         memory = runtime.memory.retrieve("owner", "one")
-        runtime.context.max_snapshot_bytes = 1
+        runtime.context.max_snapshot_chars = 1
         await self.wait(
             runtime.submit_event(sid, "owner", Event(type="text", text="north")),
             "failed",
         )
         self.assertEqual(runtime.get_state(sid, "owner"), state)
         self.assertEqual(runtime.memory.retrieve("owner", "one"), memory)
+
+    async def test_late_skill_memory_uses_the_same_transaction_and_student_scope(self):
+        class PracticeMemory:
+            def initialize(self, c):
+                c.execute("CREATE TABLE word_practice(owner, student, task)")
+
+            def restore(self, c, ctx):
+                ctx.local["task_before"] = ctx.snapshot["task"]
+                return False
+
+            def commit(self, c, ctx):
+                if ctx.snapshot["completed"]:
+                    c.execute(
+                        "INSERT INTO word_practice VALUES (?,?,?)",
+                        (
+                            ctx.state["owner"],
+                            ctx.state["student"],
+                            ctx.local["task_before"],
+                        ),
+                    )
+
+            def forget(self, c, owner, student):
+                return c.execute(
+                    "DELETE FROM word_practice WHERE owner=? AND student=?",
+                    (owner, student),
+                ).rowcount
+
+        class Practice(Vocabulary):
+            skill_id = "practice"
+            memory = PracticeMemory()
+
+        runtime = self.runtime
+        runtime.skills.register(Practice())
+        for student in ("one", "two"):
+            settings = Settings(skill="practice", student=student)
+            sid = runtime.create_session("owner", settings)["id"]
+            await self.wait(runtime.start(sid, "owner"))
+            with patch.object(runtime.context, "serialize", side_effect=ValueError):
+                await self.wait(
+                    runtime.submit_event(
+                        sid, "owner", Event(type="text", text="north")
+                    ),
+                    "failed",
+                )
+            await self.wait(
+                runtime.submit_event(sid, "owner", Event(type="text", text="north"))
+            )
+        runtime.memory.forget("owner", "one")
+        with transaction() as c:
+            rows = c.execute("SELECT owner,student,task FROM word_practice").fetchall()
+        self.assertEqual([tuple(row) for row in rows], [("owner", "two", "opposite")])
 
     async def test_unsupported_course_event_does_not_advance_lesson(self):
         runtime = self.runtime

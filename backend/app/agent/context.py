@@ -61,7 +61,7 @@ class Context:
 
 class ContextManager:
     max_dialogue = 80
-    max_snapshot_bytes = 1_000_000
+    max_snapshot_chars = 1_000_000
 
     def __init__(self, memory: MemoryManager):
         self.memory = memory
@@ -118,6 +118,7 @@ class ContextManager:
 
     def serialize(self, ctx: Context) -> str:
         snapshot = dump(ctx.snapshot)
-        if len(snapshot.encode("utf-8")) > self.max_snapshot_bytes:
+        # Keep the original serialized-character limit for existing multilingual lessons.
+        if len(snapshot) > self.max_snapshot_chars:
             raise ValueError("snapshot_limit")
         return snapshot
