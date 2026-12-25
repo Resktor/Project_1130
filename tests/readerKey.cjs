@@ -32,7 +32,7 @@ const assert=require("node:assert/strict");
     assert.equal(answer,"周末生活");
     return r.fulfill({json:{action:"resume",feedback:"把周末生活作为共同话题写进解释。",question:"",model:"fixture"}});
   });
-  await p.goto(process.env.WRITING_TEST_URL || "http://127.0.0.1:5173/");
+  await p.goto(process.env.WRITING_TEST_URL || "http://127.0.0.1:5173/?unit=unit-3");
   const btn=name=>p.getByRole("button",{name,exact:true});
   await btn("连接悟空").click();
   await btn("启用胸键").click();

@@ -2,7 +2,7 @@
 set -eu
 cd "${0:A:h}"
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
-url=http://127.0.0.1:5173/tablet.html
+url='http://127.0.0.1:5173/tablet.html?unit=unit-3'
 if curl -fsS http://127.0.0.1:5173/api/social 2>/dev/null | grep -q 'college students'; then
   open "$url"
   exit 0

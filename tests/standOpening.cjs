@@ -24,7 +24,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
      return r.fulfill({json:{motionPaused:true,poseIssue:"腰部偏离中位，已暂停手势",finished:["smile","headphones"]}});
    return r.fulfill({json:choice==="stand"?{finished:["arm_hello","smile","headphones"]}:{motionPaused:true,poseIssue:"本次坐姿开课",finished:["smile","headphones"]}});
  });
- await p.goto("http://127.0.0.1:5173/");
+ await p.goto("http://127.0.0.1:5173/?unit=unit-3");
  const click=name=>p.getByRole("button",{name,exact:true}).click();
  await p.locator(".lessonOpening").getByText(/你来说想法/).waitFor();
  await p.locator(".lessonOpening").getByText(/先来填四个空/).waitFor();

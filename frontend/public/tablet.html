@@ -7,7 +7,7 @@
     }
     body {
       margin: 0;
-      background: #23333f;
+      background: #211e4c;
       color: white;
       font: 14px system-ui;
     }
@@ -20,7 +20,7 @@
     }
     button,
     a {
-      background: #3e535e;
+      background: #494384;
       color: white;
       border: 0;
       padding: 8px 16px;
@@ -56,6 +56,7 @@
       if (sessionStorage.getItem("writing.model") === null)
         sessionStorage.setItem("writing.model", "on");
       entry.searchParams.delete("vision");
+      if (!entry.searchParams.has("unit")) entry.searchParams.set("unit", "unit-3");
       history.replaceState(null, "", entry);
     }
   </script>
@@ -65,7 +66,11 @@
       button = document.querySelector("button");
     const normal = document.querySelector("a");
     const speaking = entry.searchParams.get("unit") === "unit-speaking-welcome";
-    normal.href = speaking ? "/?unit=unit-speaking-welcome&output=robot" : "/";
+    const unit = entry.searchParams.get("unit");
+    const link = new URL("/", entry.origin);
+    if (unit) link.searchParams.set("unit", unit);
+    if (speaking) link.searchParams.set("output", "robot");
+    normal.href = link.href;
     frame.src = normal.href;
     normal.onclick = () => { normal.href = frame.contentWindow.location.href; };
     let landscape = true;

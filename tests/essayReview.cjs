@@ -35,7 +35,7 @@ const provider = require("node:http").createServer(async (req,res)=>{
       localStorage.setItem("wukong_llm_config_v1",JSON.stringify({apiBaseUrl:"http://127.0.0.1:"+port+"/v1",apiKey:"fixture",model:"fixture"}));
     },provider.address().port);
     await p.route("**/api/social/robot/**",r=>r.fulfill({json:{finished:[]}}));
-    await p.goto("http://127.0.0.1:5173/");
+    await p.goto("http://127.0.0.1:5173/?unit=unit-3");
     const field=p.getByLabel("修订全文",{exact:true});
     for(const draft of drafts){
       await field.fill(draft);

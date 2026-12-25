@@ -66,7 +66,7 @@ const real = wifi || process.env.WUKONG_USB_TEST === "1";
       if (r.status() >= 400) console.log(r.status(), r.url());
 
     });
-    await p.goto("http://127.0.0.1:5173/tablet.html");
+    await p.goto("http://127.0.0.1:5173/tablet.html?unit=unit-3");
     const f = p.frameLocator("iframe"),
       button = (name) => f.getByRole("button", { name, exact: true }),
       click = async name => {

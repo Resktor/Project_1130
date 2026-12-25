@@ -20,7 +20,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    assert.equal(questions,1);replies++;return r.fulfill({json:{choice}});
  });
  await p.route("**/api/social/guidance",r=>{helps++;return r.fulfill({json:{source:"model",model:"test",action:"ask",feedback:"一起想想。",question:"他们分享了什么？"}})});
- await p.goto("http://127.0.0.1:5173/tablet.html");
+ await p.goto("http://127.0.0.1:5173/tablet.html?unit=unit-3");
  const f=p.frameLocator("iframe"),field=f.locator("textarea").first();
  await f.getByRole("button",{name:"连接悟空",exact:true}).click();
  await f.getByRole("button",{name:"断开悟空",exact:true}).waitFor();

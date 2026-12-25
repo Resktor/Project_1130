@@ -29,7 +29,7 @@ const { chromium } = require("playwright"),
         if (/vision\/judge|teach-offer|social\/support/.test(r.url()))
           interventions.push(r.url());
       });
-      await p.goto("http://127.0.0.1:5173/tablet.html");
+      await p.goto("http://127.0.0.1:5173/tablet.html?unit=unit-3");
       const f = p.frameLocator("iframe");
       await f.getByRole("button", { name: "连接悟空", exact: true }).click();
       await f.getByRole("button", { name: "断开悟空", exact: true }).waitFor();

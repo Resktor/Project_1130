@@ -24,7 +24,7 @@ const assert = require("node:assert/strict");
         feedback:"先把共同兴趣和交流联系起来。", question:intent==="start"?"有什么变化？":"",
         stop:intent==="reply"}});
     });
-    await p.goto("http://127.0.0.1:5173/");
+    await p.goto("http://127.0.0.1:5173/?unit=unit-3");
     const button = name => p.getByRole("button",{name,exact:true});
     await button("连接悟空").click();
     await button("断开悟空").waitFor();

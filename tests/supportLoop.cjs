@@ -90,7 +90,7 @@ const fixture = require("node:http").createServer(async (req, res) => {
           await new Promise((resolve) => (release = resolve));
           await r.fulfill({ json: { source: "model", decision: "offer" } });
         });
-      await p.goto("http://127.0.0.1:5173/tablet.html");
+      await p.goto("http://127.0.0.1:5173/tablet.html?unit=unit-3");
       const f = p.frameLocator("iframe"),
         btn = (name) => f.getByRole("button", { name, exact: true }),
         click = (name) => btn(name).click(),

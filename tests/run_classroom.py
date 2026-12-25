@@ -1,0 +1,105 @@
+"""Browser verification of the compiled student portal, without a live classroom."""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+BACKEND = ROOT / "backend"
+
+
+def run():
+    if not (ROOT / "frontend/dist/index.html").is_file():
+        raise RuntimeError("Build the frontend first.")
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        for name in list(os.environ):
+            if name.startswith(("WUKONG_", "WK_TABLET_", "DEEPSEEK_")):
+                del os.environ[name]
+        os.environ.update(
+            DB_PATH=str(tmp / "classroom.db"),
+            WUKONG_DATA_DIR=str(tmp / "data"),
+            WUKONG_TRANSFER_DIR=str(tmp / "transfer"),
+            WUKONG_PAIR_FILE=str(tmp / "unpaired"),
+            WUKONG_ADB_PATH=str(tmp / "no-adb"),
+            WUKONG_PAUSE_MOTION="1",
+            WUKONG_SPEAKING_KEYCHAIN="0",
+            DEEPSEEK_API_KEY="",
+            PROACTIVE_ENABLED="1",
+            NO_PROXY="127.0.0.1,localhost",
+        )
+        sys.path.insert(0, str(BACKEND))
+        from app import speaking_workshop
+        from app.agent.skills.adaptive.writing import SAMPLE, compose
+
+        # Only the Playwright test driver reads the fixtures. No test APIs are installed.
+        fixture = tmp / "examples.json"
+        fixture.write_text(
+            json.dumps(
+                {
+                    "speaking": [c.example for c in speaking_workshop.cards("A")],
+                    "writing": {
+                        **SAMPLE,
+                        "identify": "P,Ev,Ex",
+                        "revise": compose(SAMPLE),
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        url = f"http://127.0.0.1:{port}"
+        server = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "classroom:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(port),
+                "--no-access-log",
+                "--log-level",
+                "error",
+            ],
+            cwd=BACKEND,
+        )
+        try:
+            for _ in range(150):
+                if server.poll() is not None:
+                    raise RuntimeError("server failed")
+                try:
+                    with urlopen(url + "/api/v1/health", timeout=1) as response:
+                        if response.status == 200:
+                            break
+                except OSError:
+                    time.sleep(0.1)
+            else:
+                raise RuntimeError("server timeout")
+            subprocess.run(
+                ["node", "tests/classroomCatalog.cjs"],
+                cwd=ROOT,
+                env=dict(os.environ, LESSON_URL=url, CLASSROOM_EXAMPLES=str(fixture)),
+                check=True,
+                timeout=210,
+            )
+        finally:
+            server.terminate()
+            try:
+                server.wait(5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+
+
+if __name__ == "__main__":
+    run()

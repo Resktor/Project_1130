@@ -32,7 +32,7 @@ const real = process.env.WUKONG_USB_TEST === "1";
     await p.route("**/api/social/robot/teach-offer**", (r) =>
       r.fulfill({ json: { finished: ["tilt","blink","headphones"] } }),
     );
-    await p.goto("http://127.0.0.1:5173/tablet.html");
+    await p.goto("http://127.0.0.1:5173/tablet.html?unit=unit-3");
     const f = p.frameLocator("iframe");
     await f.getByRole("button", { name: "连接悟空", exact: true }).click();
     await f.getByRole("button", { name: "断开悟空", exact: true }).waitFor();

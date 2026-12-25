@@ -27,7 +27,7 @@ const real=process.env.WUKONG_WIFI_TEST==="1";
     return r.fulfill({json:{transport:"fixture",motionPaused:true,finished:cue==="connect"?undefined:["headphones"]}})
   });
  }
- await p.goto("http://127.0.0.1:5173/");
+ await p.goto("http://127.0.0.1:5173/?unit=unit-3");
  await p.locator(".lessonBridge").getByText(/午餐邀请/).waitFor();
  await btn("连接悟空").click();
  await p.getByText(/已连接 · 关节动作已暂停/).waitFor();

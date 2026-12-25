@@ -16,7 +16,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    await p.route("**/api/social/robot/**",r=>r.fulfill({json:{transport:"fixture",finished:[]}}));
    await p.route("**/api/social/guidance",r=>r.fulfill({json:{action:"correct",source:"model",model:"fixture",feedback:"检查重复的内容。"}}));
    await p.route("**/api/social/vision/judge",r=>r.fulfill({json:{decision:"wait",checked:true,source:"model"}}));
-   await p.goto("http://127.0.0.1:5173/tablet.html");
+   await p.goto("http://127.0.0.1:5173/tablet.html?unit=unit-3");
    const f=p.frameLocator("iframe");
    await f.getByRole("button",{name:"连接悟空",exact:true}).click();
    await f.getByRole("button",{name:"断开悟空",exact:true}).waitFor();

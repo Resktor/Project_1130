@@ -37,7 +37,7 @@ async function run(browser) {
   };
 
   // 1. Verify unified global model config button in topbar across all 3 units (no duplicates in Unit 3 or Unit 1)
-  await p.goto(url);
+  await p.goto(url+'?unit=unit-3');
   await button('连接悟空').waitFor();
   await p.getByTestId('global-model-config-btn').waitFor();
   assert.equal(await p.getByRole('button', { name: '模型配置' }).count(), 1);

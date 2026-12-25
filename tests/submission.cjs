@@ -64,7 +64,7 @@ const provider = require("node:http").createServer(async (req, res) => {
         json: { transport: "fixture", finished: ["headphones"] },
       });
     });
-    await p.goto("http://127.0.0.1:5173/tablet.html");
+    await p.goto("http://127.0.0.1:5173/tablet.html?unit=unit-3");
     const f = p.frameLocator("iframe"),
       click = (name) => f.getByRole("button", { name, exact: true }).click();
     await click("连接悟空");

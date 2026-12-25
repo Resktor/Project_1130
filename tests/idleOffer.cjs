@@ -49,7 +49,7 @@ const real = process.env.WUKONG_USB_TEST === "1";
         return r.fulfill({json:{source:"model",decision:"offer",checked:true}});
       });
     }
-    await p.goto("http://127.0.0.1:5173/tablet.html");
+    await p.goto("http://127.0.0.1:5173/tablet.html?unit=unit-3");
     const f = p.frameLocator("iframe"),
       button = (name) => f.getByRole("button", { name, exact: true }),
       field = f.locator("textarea").nth(1),
