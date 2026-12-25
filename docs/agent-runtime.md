@@ -10,9 +10,13 @@
 |---|---|---|
 | 登录或退出 | POST `/register` / `/login` / `/logout`，GET `/me` | [本机账号](../backend/app/classroom_auth.py)校验学习名和密码。专属终端默认勾选 30 天，取消后只使用会话 Cookie，服务端最长 12 小时。再次登录使旧会话失效 |
 | 选书、选章和回看 | GET `/courses`，GET `/lessons/{sid}` | 后端从 Cookie 确定 owner，学生固定为该账号下的 learner。只返回本人的进度、在学课程和上一次已完成的小结 ID。可恢复原课或重新导出已保存的作文 |
-| 开课 | POST `/lessons` | `course` 提供 book、unit，可选 interest、proactive、quiet。后端校验书章对应关系，每章同时只允许一节在学课堂。无自选题数入口 |
+| 开课 | POST `/lessons` | `course` 提供 book、unit，可选 interest、minutes、proactive、quiet。时长为 5 至 90 分钟，默认 45 分钟。后端校验书章对应关系，每章同时只允许一节在学课堂。无自选题数入口 |
 | 回应、求助、暂停 | POST `/lessons/{sid}/turns` | 每次提交携带 event_id、version 和 action。统一经过 Runtime 和事务提交。题次、版本、选项与点图条件必须匹配。时长用尽会暂停，恢复后继续当前题 |
-| 真机互动 | POST `/lessons/{sid}/robot` | 需显式操作和同源检查。每个版本只认领一次，仅表情或口语课额外授权的英文朗读，禁止动作。回执不明时不自动重放 |
+| 查看记忆 | GET `/memory/{unit}` | 本章逐题结果、重点、复测和提醒统计。以 before 和 limit 翻页 |
+| 排除一次判定 | POST `/memory/{unit}/exclude` | 提交 revision、sid、instance 和 reason，排除该题次全部尝试并按原顺序重算。保留原结果、排除原因及教材完成位置 |
+| 清除本章记录 | POST `/memory/{unit}/clear` | 结束本章课堂后提交 revision、password 和 scope。learning 保留作品和课堂记录，chapter 同时删除本章课堂、小结和作文 |
+| 真机互动 | POST `/lessons/{sid}/robot` | 每个版本只认领一次，仅表情或口语课额外授权的英文朗读，禁止动作。指令编号、版本或所需通道回执不符时标记 unconfirmed，重启也不自动重放 |
+| 单次收音 | POST `/lessons/{sid}/microphone` | 逐次同意，绑定 event_id、version 和 task，点图题还需选点。最多 35 秒。学生核对识别结果、填入再主动提交，收音本身不判分 |
 
 普通请求使用 `X-Classroom: learning`，实体悟空沿用 `X-Classroom: speaking`。学习账号仅供本机或受信的同源 HTTPS 部署使用，默认没有学校统一身份、找回密码或管理员审批。凭据不写入课程快照或普通日志。账号表保存学习名、随机盐和 scrypt 派生值，Cookie 设置 HttpOnly 与 SameSite=Strict，HTTPS 下还设置 Secure。参考 [OWASP 密码存储指南](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)和[会话管理指南](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)。
 
@@ -20,9 +24,20 @@
 
 1. [目录导入](../backend/app/agent/skills/adaptive/catalog.py)读取[书目](../backend/kb/library.json)和各单元来源，按内容摘要保存版本。[课纲](../backend/app/agent/skills/adaptive/syllabus.py)固定听说题库、口语情境任务和写作步骤。修改教材重新启动服务后，新开课读取新版本，在学课仍按旧版本继续。素材和缺口见[教材清单](textbook-inventory.md)。
 2. [教材技能](../backend/app/agent/skills/adaptive/skill.py)通过 `validate_settings` 检查教材配置，使用 `retain_dialogue=False` 关闭通用原话历史。必做题干、评分依据与顺序不交给模型决定。没有模型仍可根据偏好、错因、已用素材与近期表现进行本地组题。
-3. [生成器](../backend/app/agent/skills/adaptive/generator.py)只在本章允许且启用全局模型配置时请求补充情境和提示。仅发送必要教材片段、目标、偏好、难度及最近两项结果类别。必做题保留原文。可生成开放式写作加练的情境与示例，通过本地检查再展示。单次生成最多等 10 秒，异常、超时或内容核验失败时回到本地材料。规则检查不能代替教研审阅。
-4. [规划器](../backend/app/agent/skills/adaptive/planner.py)先用历史重点预排加练，再依据错误、自行修正和受助情况更新。本地试用上限为每知识点 2 项、每章每次 6 项。换题、跳过只用于加练。未掌握的重点跨课保留。相同概念两次明确错误进入重点，需跨课并换题独立通过才可解除。相同口语卡只换情境编号不算换题。
-5. [主动帮助](../backend/app/agent/skills/adaptive/coaching.py)需开课时同意。页面在停顿 20 秒后才申请显示提示邀请，至少间隔 60 秒，每题一次，每次课最多三次，连续拒绝两次就停止。正在编辑、播放、隐藏、暂停或启用安静模式时不主动询问。主动查看提示才标记受助，未判定输入不计成绩。
+3. [生成器](../backend/app/agent/skills/adaptive/generator.py)只在授权使用模型且提供服务时发送必要教材片段、目标、偏好、难度和最近两项结果类别。选择题、地图和明确事实只允许模型选择预审过的提示策略。允许扩展的开放任务可生成情境和示例，通过本地检查再展示。单次最多等 10 秒，异常或核验失败时回到本地材料。模型不能改必做题、评分依据或掌握状态。
+4. [规划器](../backend/app/agent/skills/adaptive/planner.py)结合历史重点、到期状态、先修关系和剩余时间安排加练，每知识点至多 2 项、每章每次至多 6 项。时间不足时延后加练。换题、跳过只用于加练。相同概念两次明确错误进入重点，需跨课并换题独立通过才可解除。相同口语卡只换情境编号不算换题。掌握后撤掉尚未展示的常规加练，保留全部教材题。
+5. [主动帮助](../backend/app/agent/skills/adaptive/coaching.py)需开课时同意。通常停顿 20 秒后才申请提示邀请，反复出错时缩短到 3 秒。至少间隔 60 秒，每题一次，每节课最多三次，连续拒绝两次就停止。学生发言、编辑、播放、切到后台、暂停或启用安静模式时不主动询问。实际查看提示才标记受助。
+6. [插问](../backend/app/agent/skills/adaptive/clarification.py)优先使用本地释义。在线课堂还需单次授权才允许模型分类问题，最多等待 7 秒。[问路评分](../backend/app/agent/skills/adaptive/questions.py)检查说话人、目的地和出行意图。规则覆盖不到的表达先请学生澄清，不推进题目或记为知识错误。
+
+实体互动与收音均需学生显式操作。仅支持 `127.0.0.1` 或 `localhost` 的 HTTP 本机来源，端口限 5173 或 8000。麦克风沿用原设备锁，失焦或切后台时停止，不自动重新打开。识别依赖浏览器支持和学生授权，不能用时仍可打字。设备操作异常保留平板进度。
+
+### 扩展书架和替换依赖
+
+[CourseDefinition](../backend/app/agent/skills/adaptive/tracks.py) 由服务端注册，教材 JSON 不能导入代码。用 `key`、`module_type`、`label` 和 `targets` 描述课型，提供 `freeze`、`syllabus`、`task`、`practice` 和 `assess`。按需提供情境、作品记录和先修关系。书目新增章节时须使题目标识唯一且知识点有效。单章导入异常会提示并尽可能保留已有版本，不妨碍其他有效章节开课。
+
+参考可执行的[词汇课示例](../backend/tests/test_classroom_extensions.py)和[独立数据库示例](../backend/tests/test_classroom_store.py)。`create_runtime(courses=[VOCABULARY], store=Store(connect))` 将课型和存储限定在该 Runtime。`connect()` 每次返回新的 SQLite 连接，设置 `row_factory = sqlite3.Row`。登录、教材、执行记录和记忆使用同一存储。成绩、证据与进度共用一次提交。当前只验证了 SQLite。
+
+`model_factory` 可注入实现结构化输出的服务，书架保留逐轮授权限制。`device_factory` 按会话创建适配器，见下文预览示例。教师或学生在本人授权范围用 `GET /api/v1/students/{student}/courses/{unit}/evidence` 查询教材证据。同范围的教师可以用 `POST /api/v1/students/{student}/courses/{unit}/evidence/invalidate` 排除误判。原版口语课的 `/evidence` 接口继续独立工作。
 
 有关表关系、写入和遗忘策略，见[学生记忆说明](student-memory.md)。这些是本地试用参数。每次课默认 45 分钟，用尽后允许续课。待确认项见[需求与开发原则](../REQUIREMENTS.md)。
 
@@ -71,7 +86,7 @@ curl -NsS -H "$auth" "$base/sessions/$sid/stream?after=0"
 
 full 为默认在线模式。由服务端配置 DEEPSEEK_API_KEY 或项目原有钥匙串。完整课缺少凭证或推理异常时保留进度。quick 为口语快速规则练习，写作 quick 和 demo 共享本地检查。完整课会把必要文字、教学档案与近期学习摘要发给官方模型。只有具备授权的数据才可用于在线模式。v1 不接收音视频，camera 仅接受 hand、away、present 分类并检查 visual_consent。语音输入提交转写文字。旧课堂的 Ava、Chrome ASR、缓存和机身媒体权限仍见 [口语说明](speaking-agent.md)。
 
-每个回合最多 4 次规划、16 次工具调用、40 秒，课堂技能 35 秒，普通工具默认 5 秒。每次模型输出最多 700 token。每轮扣减序列化字节加输出预留，合计上限 64000。若需货币限额，按自己的合同同时填写 WUKONG_TURN_COST_LIMIT、WUKONG_INPUT_PER_MILLION、WUKONG_OUTPUT_PER_MILLION，使用同一币种。按输入字节与输出上限估算，无法替代供应商账单或账户限额。未配置价格时仅执行用量预算。
+每个回合最多 4 次规划、16 次工具调用、40 秒，课堂技能 35 秒，普通工具默认 5 秒。默认 v1 模型单次预留 700 个输出 token，书架服务预留 480 个。每次尝试扣减序列化输入字节、请求余量和输出预留，每轮合计上限 64000。默认只限制用量。配置 `WUKONG_TURN_COST_LIMIT` 后，还需按同一币种填写 `WUKONG_INPUT_PER_MILLION` 和 `WUKONG_OUTPUT_PER_MILLION`。缺少正数单价或预计超限将阻止调用。调用前按预估值扣减预算，调用后记录服务商返回的用量，费用以服务商账单为准。
 
 ## 架构与迁移边界
 
@@ -216,9 +231,11 @@ flowchart LR
 | course_book | 每个章节、版本一份只读教材内容及当前版本标记 |
 | course_account、course_login、course_throttle | 桌面端学习账号、凭证摘要与节流计数。分开管理 v1 教师授权 |
 | course_student、course_evidence | 个人偏好、错因和跨课重点，另存按题次去重的证据。启动时清理超过 90 天的证据，不按此期限清空未掌握重点 |
+| course_checkpoint | 证据写入前的知识点状态及排除记录，供纠错重算。随逐题证据清理 |
 | course_dispatch | 教材课堂显式真机操作的认领和回执状态，按会话与版本去重 |
+| course_capture | 按会话与请求标识认领一次收音，单会话同时最多一个有效请求。只存操作状态，不存录音和转写 |
 
-学生端保存必要的阶段性作文和定稿以便续写和回看，位于该账号的课程快照中，随数据库长期保留。清理证据或退出登录不会删除快照。当前尚无学生端自助删除或教师改判流程，请在试用前明确数据留存策略。升级前停止服务并备份 SQLite 文件，回退时停服再切回原版本。原表和迁移校验值保留，旧版看不到新增表中的课程记录。
+已提交的阶段性作文和定稿保存在课程快照中，清理逐题证据或退出登录仍可在下次登录回看。未提交的本页草稿在浏览器 `sessionStorage` 按会话与题次保留最多 12 小时，退出登录会清除。学生可[排除误判或清除本章记录](student-memory.md#怎样核对和纠正记录)。升级前停止服务并备份 SQLite 文件，回退时停服再切回原版本。原表和迁移校验值保留，旧版看不到新增表中的课程记录。
 
 ### 上下文与长期记忆
 
@@ -290,17 +307,21 @@ Skill 实例由多节课共享。每个学生的数据放在 `ctx.local` 或 `ct
 新设备先做模拟适配。生产硬件需另行实现受监督入口、权限校验、紧停和回执，保持通用 execute 对实体动作拒绝。
 
 ```python
-from app.agent.adapters import SimulatorAdapter
+from app.agent import create_runtime
+from app.agent.adapters import FutureRobotAdapter
 
-class Preview(SimulatorAdapter):
-    async def execute(self, name, params):
-        if name == "gesture" and params["name"] == "encourage":
-            params = {"name": "nod"}
-        return await super().execute(name, params)
+def preview_device(sid):
+    return FutureRobotAdapter(
+        "desk",
+        gestures={"nod": "head_nod", "rest": "idle"},
+        expressions={"grin": "smile", "smile": "ready", "thinking": "thinking"},
+        speech=True,
+    )
 
-# sid 取已创建的会话
-runtime.devices[sid] = Preview()
+runtime = create_runtime(device_factory=preview_device)
 ```
+
+上述映射只预览语义动作名。自定义模拟设备须声明 `simulated = True`，通过 `execute(name, params)` 返回字典。查询状态和连接操作返回布尔值 `connected`，查询能力返回 `capabilities` 列表。动作成功返回 `status="completed"`。回执携带的模式和动作必须与请求一致。状态缺失或类型不正确时接口返回 503。参见[设备契约测试](../backend/tests/test_classroom_devices.py)。
 
 外部服务只在运维注入后可用，默认无地址。以下是构造示例，不会主动发请求。配置前应确认学生数据处理授权。服务端绑定服务名、操作和固定 HTTPS 地址，禁止模型指定目的地。使用 Bearer、5 秒 HTTP 超时、无重定向、写入不重试。LocalBackend 和 MockBackend 使用同样的二元键映射异步函数。结果含 mode 和 data 或 error。九类服务名见 adapters.Service。
 
