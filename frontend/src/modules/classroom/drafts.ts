@@ -5,11 +5,13 @@ import type { Lesson } from './api';
 const prefix = 'wk.classroom.draft.';
 const key = (lesson: Lesson) => prefix + lesson.id + '.' + lesson.task;
 const editable = (lesson: Lesson) =>
-  lesson.track === 'writing' && ['essay', 'text', 'fields'].includes(lesson.exercise.response) &&
-  !lesson.graded && (lesson.status === 'running' || lesson.status === 'paused');
+  lesson.track === 'writing' &&
+  ['essay', 'text', 'fields'].includes(lesson.exercise.response) &&
+  !lesson.graded &&
+  (lesson.status === 'running' || lesson.status === 'paused');
 
 export function readDraft(lesson: Lesson) {
-  const fallback = lesson.exercise.response === 'essay' ? lesson.exercise.draft ?? '' : '';
+  const fallback = lesson.exercise.response === 'essay' ? (lesson.exercise.draft ?? '') : '';
   if (!editable(lesson)) return fallback;
   try {
     const record = JSON.parse(sessionStorage.getItem(key(lesson)) ?? 'null');

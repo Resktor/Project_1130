@@ -85,11 +85,17 @@ export function LessonCoach({
                 <MessageCircleQuestion size={17} />
                 问悟空
               </summary>
-              <p className="class-note">可以问本课词义、任务要求、教材出处或练习原因。查看词义或解题思路会标记为受助。</p>
+              <p className="class-note">
+                可以问本课词义、任务要求、教材出处或练习原因。查看词义或解题思路会标记为受助。
+              </p>
               {lesson.use_model && (
                 <label className="class-toggle">
-                  <input type="checkbox" checked={consult} disabled={busy}
-                    onChange={(e) => setConsult(e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={consult}
+                    disabled={busy}
+                    onChange={(e) => setConsult(e.target.checked)}
+                  />
                   本地不确定时，允许把这次问题发给已配置的模型。请勿填写个人信息。
                 </label>
               )}

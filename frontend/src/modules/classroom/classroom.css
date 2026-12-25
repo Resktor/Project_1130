@@ -292,3 +292,57 @@
   color: #565c7c;
   font-weight: 500;
 }
+
+.memory-panel {
+  width: min(562px, calc(100vw - 32px));
+}
+.memory-panel ol {
+  margin-block: 16px 8px;
+  padding: 0;
+  max-height: min(420px, 44dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid #e0e1ee;
+}
+.memory-panel li {
+  padding: 13px 3px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: center;
+}
+.memory-panel li + li {
+  border-top: 1px solid #eeedf6;
+}
+.memory-panel li :is(span, time) {
+  display: block;
+  font-size: 13px;
+  color: var(--class-muted);
+}
+.memory-panel :is(section, form) {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  font-size: 14px;
+}
+.memory-panel .book-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.memory-panel :is(input[type='password'], select) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #c9c9df;
+  border-radius: 10px;
+  background-color: white;
+  margin-top: 6px;
+  padding: 7px 12px;
+  font-size: 16px;
+}
+.book-info .memory-trigger {
+  align-self: flex-start;
+  font-size: 14px;
+}

@@ -1,3 +1,4 @@
+import { MemoryPanel } from './MemoryPanel';
 import { clearDrafts } from './drafts';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -97,6 +98,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
   const [notices, setNotices] = useState<string[]>([]);
   const [bookId, setBookId] = useState(() => new URLSearchParams(location.search).get('book'));
   const [selected, setSelected] = useState<Course>();
+  const [history, setHistory] = useState<Course>();
   const [current, setCurrent] = useState<Lesson>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -131,6 +133,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
       clearDrafts();
       setBooks([]);
       setNotices([]);
+      setHistory(undefined);
       setStudent(null);
       setCurrent(undefined);
       setSelected(undefined);
@@ -206,6 +209,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
     try {
       await signOut();
       notifyAccountChange();
+      setHistory(undefined);
       setStudent(null);
       window.history.replaceState(null, '', '/');
       onSelect('catalog');
@@ -365,7 +369,11 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
               </button>
             </div>
           )}
-          {notices.length > 0 && <p className="class-alert" role="status">{notices.join(' ')}</p>}
+          {notices.length > 0 && (
+            <p className="class-alert" role="status">
+              {notices.join(' ')}
+            </p>
+          )}
           {busy && !books.length && (
             <div className="class-loading" role="status">
               <Loader2 className="animate-spin" size={20} />
@@ -413,6 +421,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
                     select={() => void open(course)}
                     open={() => onSelect(course.unit)}
                     review={(id) => void review(id)}
+                    memoryDetails={() => setHistory(course)}
                   />
                 ))}
               </div>
@@ -426,6 +435,15 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
                 ? '定制课程按账号保存进度。原版课堂沿用本机原有记录。'
                 : '定制课程自动保存进度。下次登录，可以从上次的位置继续。'}
           </footer>
+          {history && (
+            <MemoryPanel
+              course={history}
+              close={(changed) => {
+                setHistory(undefined);
+                if (changed) setRefresh((v) => v + 1);
+              }}
+            />
+          )}
           {selected && (
             <CourseSettings
               course={selected}

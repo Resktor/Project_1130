@@ -101,7 +101,9 @@ export function CourseSettings({
             disabled={busy}
           >
             {[15, 25, 45, 60].map((minutes) => (
-              <option key={minutes} value={minutes}>{minutes} 分钟</option>
+              <option key={minutes} value={minutes}>
+                {minutes} 分钟
+              </option>
             ))}
           </select>
           <small>到时暂停，下次从原题继续</small>
@@ -185,6 +187,7 @@ export function CourseCard({
   select,
   open,
   review,
+  memoryDetails,
 }: {
   course: Course;
   records: boolean;
@@ -192,6 +195,7 @@ export function CourseCard({
   select: () => void;
   open: () => void;
   review: (id: string) => void;
+  memoryDetails: () => void;
 }) {
   const details = courseDetails(course),
     { memory, session } = course;
@@ -242,7 +246,10 @@ export function CourseCard({
               重点复练　{memory.priorities.join('、')}
             </span>
           ) : memory.due?.length ? (
-            <span><Clock3 size={15} />到期复测　{memory.due.join('、')}</span>
+            <span>
+              <Clock3 size={15} />
+              到期复测　{memory.due.join('、')}
+            </span>
           ) : records && memory.mastered.length ? (
             <span>
               <Check size={16} />
@@ -255,6 +262,12 @@ export function CourseCard({
             </span>
           )}
         </div>
+        {records && (
+          <button className="class-link memory-trigger" type="button" disabled={busy} onClick={memoryDetails}>
+            <BookOpen size={16} />
+            查看与管理记忆
+          </button>
+        )}
         <div className="book-actions">
           <button className="class-primary" disabled={busy} onClick={select}>
             {session ? '继续学习' : '开始学习'}
@@ -265,11 +278,13 @@ export function CourseCard({
               查看上次小结
               <ArrowRight size={16} />
             </button>
-          ) : course.legacy_entry !== false && (
-            <button className="class-link" disabled={busy} onClick={open}>
-              原版课堂
-              <ArrowUpRight size={16} />
-            </button>
+          ) : (
+            course.legacy_entry !== false && (
+              <button className="class-link" disabled={busy} onClick={open}>
+                原版课堂
+                <ArrowUpRight size={16} />
+              </button>
+            )
           )}
         </div>
       </div>

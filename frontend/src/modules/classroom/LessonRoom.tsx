@@ -16,19 +16,20 @@ import {
   Trophy,
 } from 'lucide-react';
 import { BackendError, toFriendlyMessage } from '../../api/backendClient';
-import { dispatch, getLesson, submitTurn, type Action, type Lesson, type Outcome, type Point } from './api';
+import {
+  dispatch,
+  getLesson,
+  submitTurn,
+  outcomes,
+  type Action,
+  type Lesson,
+  type Outcome,
+  type Point,
+} from './api';
 import { Companion } from './Artwork';
 import { LessonMaterial } from './LessonMaterial';
 import { LessonCoach } from './LessonCoach';
 import { AnswerInput, completeInput } from './AnswerInput';
-
-const outcomes: Record<Outcome, string> = {
-  independent: '独立完成',
-  revised: '自行修正',
-  assisted: '受助完成',
-  failed: '仍需练习',
-  skipped: '已跳过',
-};
 
 function Feedback({ lesson }: { lesson: Lesson }) {
   if (!lesson.feedback) return null;
@@ -78,12 +79,14 @@ function Summary({ lesson, home, records }: { lesson: Lesson; home: () => void; 
         )}
         <Feedback lesson={lesson} />
         <dl className="course-stats">
-          {(Object.keys(outcomes) as Outcome[]).map((key) => (
-            <div key={key}>
-              <dt>{outcomes[key]}</dt>
-              <dd>{count(key)}</dd>
-            </div>
-          ))}
+          {(Object.keys(outcomes) as Outcome[])
+            .filter((key) => key !== 'withdrawn' || count(key))
+            .map((key) => (
+              <div key={key}>
+                <dt>{outcomes[key]}</dt>
+                <dd>{count(key)}</dd>
+              </div>
+            ))}
         </dl>
         <ol>
           {lesson.rounds.map((round, i) => (
@@ -105,9 +108,10 @@ function Summary({ lesson, home, records }: { lesson: Lesson; home: () => void; 
         </p>
         {lesson.learning.upcoming?.length ? (
           <p className="review-note">
-            下次复测建议　{lesson.learning.upcoming.map((item) =>
-              item.label + ' · ' + new Date(item.at * 1000).toLocaleDateString('zh-CN')
-            ).join('，')}
+            下次复测建议　
+            {lesson.learning.upcoming
+              .map((item) => item.label + ' · ' + new Date(item.at * 1000).toLocaleDateString('zh-CN'))
+              .join('，')}
           </p>
         ) : null}
         <button className="class-primary wide" onClick={home}>
@@ -424,7 +428,9 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
               />
               {localSave !== undefined && (
                 <p className="class-note" role="status">
-                  {localSave ? '未提交的编辑暂存在本标签页，退出登录时清除。' : '浏览器无法暂存编辑，请先提交再刷新。'}
+                  {localSave
+                    ? '未提交的编辑暂存在本标签页，退出登录时清除。'
+                    : '浏览器无法暂存编辑，请先提交再刷新。'}
                 </p>
               )}
               <div className="exercise-actions">

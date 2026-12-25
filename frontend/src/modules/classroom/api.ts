@@ -49,7 +49,7 @@ export type Course = {
   } | null;
   review_id: string | null;
 };
-export type Outcome = 'independent' | 'revised' | 'assisted' | 'failed' | 'skipped';
+export type Outcome = 'independent' | 'revised' | 'assisted' | 'failed' | 'skipped' | 'withdrawn';
 export type Point = 'T' | 'H' | 'R';
 export type Exercise = {
   response: 'text' | 'select' | 'sequence' | 'stress' | 'roles' | 'fields' | 'essay';
@@ -175,7 +175,8 @@ function generation(enabled: boolean) {
   return { use_model: true, connection: buildLlmOverride(loadLlmConfig()) };
 }
 
-export const getCourses = (signal?: AbortSignal) => send<{ books: Book[]; notices?: string[] }>('courses', undefined, signal);
+export const getCourses = (signal?: AbortSignal) =>
+  send<{ books: Book[]; notices?: string[] }>('courses', undefined, signal);
 export const getLesson = (id: string, signal?: AbortSignal) => {
   if (!/^[0-9a-f]{32}$/.test(id)) throw Error('课堂链接无效');
   return send<Lesson>('lessons/' + id, undefined, signal);
@@ -200,3 +201,39 @@ export const dispatch = (lesson: Lesson, voice: boolean) =>
     channel: voice ? 'voice' : 'face',
     online_voice: voice,
   });
+
+export const outcomes: Record<Outcome, string> = {
+  independent: '独立完成',
+  revised: '自行修正',
+  assisted: '受助完成',
+  failed: '仍需练习',
+  skipped: '已跳过',
+  withdrawn: '判定已排除',
+};
+
+export type Exclusion = 'grading' | 'recognition' | 'device' | 'accidental';
+export type Evidence = {
+  seq: number;
+  sid: string;
+  instance: string;
+  number: number | null;
+  required_id: string | null;
+  label: string;
+  outcome: Outcome;
+  created: number;
+  excluded_at: number | null;
+  reason: Exclusion | null;
+};
+export type ChapterHistory = {
+  records: Evidence[];
+  revision: number;
+  learning: Course['memory'];
+  next: number | null;
+};
+const memoryPath = (unit: string) => 'memory/' + encodeURIComponent(unit);
+export const getEvidence = (unit: string, before?: number, signal?: AbortSignal) =>
+  send<ChapterHistory>(memoryPath(unit) + (before ? '?before=' + before : ''), undefined, signal);
+export const excludeGrade = (unit: string, revision: number, row: Evidence, reason: Exclusion) =>
+  send(memoryPath(unit) + '/exclude', { revision, sid: row.sid, instance: row.instance, reason });
+export const clearMemory = (unit: string, revision: number, password: string, includeWork: boolean) =>
+  send(memoryPath(unit) + '/clear', { revision, password, scope: includeWork ? 'chapter' : 'learning' });

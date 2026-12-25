@@ -279,13 +279,65 @@ const credentials = randomBytes(18).toString('base64url');
     await page.getByText('本次学习小结', { exact: true }).waitFor();
     assert.equal(await page.locator('.lesson-summary li').count(), 12);
     await page.getByText('导出全文', { exact: true }).waitFor();
-    assert.equal(await page.evaluate(() => Object.keys(sessionStorage).some((k) => k.startsWith('wk.classroom.draft.'))), false);
+    assert.equal(
+      await page.evaluate(() => Object.keys(sessionStorage).some((k) => k.startsWith('wk.classroom.draft.'))),
+      false,
+    );
     await click('返回课程目录');
     await page.getByTestId('learning-records').click();
     await click('查看上次小结', page.getByTestId('course-unit-3'));
     await page.getByText('导出全文', { exact: true }).waitFor();
     assert.equal(await page.locator('.essay-review p').textContent(), samples.writing.revise);
     await click('返回学习记录');
+    const panel = page.locator('dialog.memory-panel');
+    const closeMemory = async () => {
+      await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith('/api/classroom/courses') && r.ok()),
+        click('关闭学习记忆'),
+      ]);
+    };
+    await click('查看与管理记忆', chapter);
+    const failed = panel.locator('li').filter({ hasText: '仍需练习' });
+    await failed.waitFor();
+    await sizes('memory');
+    await click('排除判定', failed);
+    await click('取消', panel);
+    await click('排除判定', failed);
+    await click('确认排除', panel);
+    await panel.getByText('已排除 · 判定有误').waitFor();
+    await closeMemory();
+    await chapter.getByText('已练 21 题').waitFor();
+    assert.doesNotMatch(await chapter.innerText(), /重点复练.*询问目的地/);
+    await click('查看上次小结', chapter);
+    await page.locator('.lesson-summary li').getByText('判定已排除', { exact: true }).waitFor();
+    assert.equal(
+      await page
+        .locator('.lesson-summary dt', { hasText: '判定已排除' })
+        .locator('..')
+        .locator('dd')
+        .textContent(),
+      '1',
+    );
+    assert.equal(await page.locator('.lesson-summary li').count(), 22);
+    await click('返回学习记录');
+    const writing = page.getByTestId('course-unit-3');
+    await click('查看与管理记忆', writing);
+    await click('清除本章记录', panel);
+    const includeWork = panel.getByLabel('同时删除本章全部课堂、小结和作文');
+    assert.equal(await includeWork.isChecked(), false);
+    await includeWork.check();
+    await button('删除本章全部记录', panel).waitFor();
+    await click('取消', panel);
+    await click('清除本章记录', panel);
+    await panel.getByLabel('输入登录密码确认').fill(credentials);
+    await click('仅清除学习记忆', panel);
+    await panel.getByText('暂无可查看的逐题判定。').waitFor();
+    await closeMemory();
+    await page.reload();
+    await click('查看上次小结', writing);
+    assert.equal(await page.locator('.essay-review p').textContent(), samples.writing.revise);
+    await click('返回学习记录');
+    await chapter.getByText('已练 21 题').waitFor();
     await page.getByTestId('catalog-home').click();
     await click('查看章节');
     await click('原版课堂', page.getByTestId('course-unit-3'));
@@ -293,7 +345,7 @@ const credentials = randomBytes(18).toString('base64url');
     assert.deepEqual(errors, []);
     assert.ok(!calls.some((p) => p.endsWith('/robot')));
     console.log(
-      'PASS 43 mandatory tasks + 2 targeted extras, student sign-in, book and chapter, typed answers, variant, pause, login recovery, network failure, long-term review, idle hint, audio, saved essay and original lesson',
+      'PASS 43 mandatory tasks + 2 targeted extras, student sign-in, book and chapter, typed answers, variant, pause, login recovery, network failure, long-term review, idle hint, audio, saved essay, exclusion, scoped reset and original lesson',
     );
   } finally {
     await browser.close();
