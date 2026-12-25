@@ -248,14 +248,18 @@ def review_results(c, scope, since):
             if point:
                 previous = previous.get("points", {}).get(point, {})
             relapse += int(bool(previous.get("mastered")))
-        if outcome == "independent" and not evidence.eligible(
-            row["target"], row["variant"], row["issue"]
+        variant = evidence.test_id(row["variant"])
+        if (
+            outcome in FINAL
+            and key in origin
+            and variant != origin[key]
+            and evidence.counts_as_review(
+                row["target"], row["variant"], outcome, row["issue"]
+            )
         ):
-            continue
-        if outcome in FINAL and key in origin and row["variant"] != origin[key]:
             tested.setdefault(key, outcome)
         if outcome in ("miss", "failed", "assisted", "revised"):
-            origin.setdefault(key, row["variant"])
+            origin.setdefault(key, variant)
     return {
         "targets": len(origin),
         "reviewed": len(tested),

@@ -315,7 +315,11 @@ def _update(state, result, sid, now):
             state.get("needs_review") or state.get("priority") or "review_at" in state
         )
         state["needs_review"] = False
-        if prior and prior["sid"] != sid and prior["item"] != result["item"]:
+        if (
+            prior
+            and prior["sid"] != sid
+            and evidence.test_id(prior["item"]) != evidence.test_id(result["item"])
+        ):
             state.update(priority=False, mastered=True, errors=0)
             state.pop("last_error", None)
             state.pop("last_error_item", None)

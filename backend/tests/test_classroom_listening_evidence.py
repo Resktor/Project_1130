@@ -14,6 +14,25 @@ SUBJECT = "听写学科名称"
 
 
 class ListeningVariants(unittest.TestCase):
+    def test_changing_only_the_lead_in_does_not_establish_transfer(self):
+        profile = {}
+        for sid, item in enumerate(
+            ("transfer:subject:audio0", "transfer:subject:audio1", "lis-q3")
+        ):
+            planner.learn(
+                profile,
+                {
+                    "target": focus.DETAIL,
+                    "item": item,
+                    "issue": "audio_verified",
+                    "outcome": "independent",
+                },
+                str(sid),
+            )
+            self.assertEqual(
+                focus.get(profile, focus.DETAIL, "subject")["mastered"], sid == 2
+            )
+
     def test_each_listening_objective_uses_the_pinned_voice_and_a_new_prompt(self):
         book = kb_service.load_kb(LISTEN)
         for key in (
@@ -106,6 +125,17 @@ class ListeningEvidence(ClassroomCase):
         self.answer_with_audio()
         self.assertNotIn(SUBJECT, self.lesson["learning"]["mastered"])
         self.assertEqual(self.records()["review"]["independent"], 1)
+
+    def test_text_only_help_and_retries_are_not_listening_coverage(self):
+        self.fail_subject()
+        self.turn("help")
+        self.correct()
+        self.assertEqual(self.records()["review"]["reviewed"], 0)
+        self.turn("next")
+        self.turn("answer", "history")
+        self.turn("answer", "history")
+        self.assertEqual(self.records()["review"]["reviewed"], 0)
+        self.assertIn(SUBJECT, self.records()["learning"]["priorities"])
 
     def test_two_heard_independent_tests_master_then_excluding_one_undoes_it(self):
         self.fail_subject()

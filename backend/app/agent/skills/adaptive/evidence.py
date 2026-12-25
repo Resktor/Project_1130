@@ -20,8 +20,12 @@ def check_playback(task, item, played_task):
 
 
 def record_playback(item, grade, played):
-    if not grade.passed or not listening(item.target, item.item):
+    if grade.passed is None or not listening(item.target, item.item):
         return grade
+    if not grade.passed:
+        # Keep the error type, so spelling/selection can still be practised.
+        prefix = "audio_error:" if played else "text_only:"
+        return Grade(False, prefix + grade.issue, grade.feedback)
     if played:
         return Grade(True, "audio_verified", grade.feedback)
     return Grade(
@@ -52,10 +56,29 @@ def eligible(group, item, issue):
     return not required or issue == required
 
 
+def test_id(item):
+    # Two lead-in lengths use the same final line and the same listening
+    # question. The textbook sentence cloze is a different task.
+    if item.startswith("transfer:subject:audio"):
+        return "transfer:subject:audio"
+    return item
+
+
+def counts_as_review(group, item, outcome, issue):
+    if outcome == "independent":
+        return eligible(group, item, issue)
+    if listening(group, item):
+        return issue == "audio_verified" or issue.startswith("audio_error:")
+    return True
+
+
 def label(name, group, item, outcome, issue):
-    if outcome in ("independent", "assisted", "revised") and listening(group, item):
-        if issue == "text_only":
+    if listening(group, item):
+        if issue == "text_only" or issue.startswith("text_only:"):
             return name + "（仅文字作答）"
-        if issue != "audio_verified":
+        if (
+            outcome in ("independent", "assisted", "revised")
+            and issue != "audio_verified"
+        ):
             return name + "（原音未核验）"
     return name
