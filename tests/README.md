@@ -44,7 +44,7 @@ backend/.venv/bin/python tests/run_practice.py
 - `--races` 运行 [classroomRaces.cjs](classroomRaces.cjs)，验证两个标签页先后删除同一章、旧窗口保护新作文、未完成的错答可排除，以及提示响应延迟时首次作答、断网和版本冲突。
 - `--voice` 运行 [classroomVoice.cjs](classroomVoice.cjs)。用[静音 WAV 夹具](../backend/tests/test_classroom_narration.py)替换 Ava，缓存写入临时目录。检查授权、选课、滚动准备、停止在途合成、安静模式和断网重试。测试会拦截设备请求。
 - `--listen` 运行 [classroomListening.cjs](classroomListening.cjs)。临时服务使用[静音 PCM](../backend/tests/test_classroom_auto_voice.py)替代机身音频，Chrome 接收远端音轨，识别结果由测试提供。检查授权、最终识别置信度、选点与换路线、听不清时确认、改文字、求助、自动重试作答、断流和切窗。测试禁止调用平板麦克风、在线合成、真实识别和设备。
-- `--transfer` 运行 [classroomTransfer.cjs](classroomTransfer.cjs)，通过模拟平板触控检查单词错因、主动邀请、跨课复测、新路线计算与回到教材。另从 `/tablet.html` 续课，使用预览页的转屏按钮核对题目、进度与未提交答案。
+- `--transfer` 运行 [classroomTransfer.cjs](classroomTransfer.cjs)，通过模拟平板触控检查单词错因、主动邀请、跨课复测、新路线计算与回到教材。另从 `/tablet.html` 续课，使用预览页的转屏按钮核对题目、进度与未提交答案。[听辨和独立性测试](classroomEvidence.cjs)在同一浏览器连续上课，使用本地教材音频。核对中途暂停、跳到结尾、只填文字、评分后复听、换题后重新播放、无关插问和跨课达标。路线复练从本题表格读取台阶条件并作答。
 - `runtimePractice.cjs` 由 `run_practice.py` 启动隔离服务，检查 v1 模拟台的主动提示、复习与同意设置。旧课堂测试通过明确的 `?unit=unit-3` 等参数选择课型，学生默认入口由上一项覆盖。
 - `node tests/backendReconnect.cjs` 在 Chrome 中模拟三课型断网、超时、异常课程列表和延迟回包，检查重连后的草稿、口语会话和听说答案。需启动使用临时数据库、未配置模型密钥的本地服务，可通过 `LESSON_URL` 指定地址。
 - `courseSwitch.cjs`：三单元切换与写作草稿保留

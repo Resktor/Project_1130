@@ -6,7 +6,7 @@
 
 | 验证 | 结果 | 核对方式 |
 |---|---|---|
-| 后端回归 | 主分支基线 253 项，`34e47ed` 时 342 项，`01006a6` 时 399 项，本轮 427 项通过 | Python 3.12，临时 SQLite，包含独立进程、并发、取消、语音准备、口语收音和失败恢复。另从 Git 归档运行一键检查，构建产物与浏览器测试版本一致 |
+| 后端回归 | 主分支基线 253 项，`34e47ed` 时 342 项，`01006a6` 时 399 项，`09fbea5` 时 427 项，本轮 459 项通过 | Python 3.12，临时 SQLite，包含独立进程、并发、取消、语音准备、口语收音和失败恢复。另从 Git 归档运行一键检查，构建产物与浏览器测试版本一致 |
 | 新增课程 | 通过 | 单独运行词汇课和抽题工具，完成答错、重试、结课及记忆写入。进程未加载内置课程、USB 和无线设备模块。另通过独立服务 HTTP 接口验证教师不能直接执行仅限技能使用的工具 |
 | 课堂与个人记忆 | 通过 | 同一学生两节课可并发追加记录，旧题卡刷新后不误判，写作提示和模型历史工具不会读入口语弱项。注入写入故障后，重点、学情证据、快照与 KV 一起回滚 |
 | 新技能自有记忆 | 通过 | Runtime 启动后注册带独立数据表的课程，验证只初始化一次、失败重试不重复写入、按学生清除 |
@@ -28,17 +28,22 @@
 
 ### 评分与记忆复查
 
-在 `09fbea5` 重新运行了 427 项后端测试，均通过。再用临时学习账号、独立 SQLite 库和 Chrome 测试了下列反例。已有测试未覆盖这些组合，问题尚未修复。状态汇总见[仍未解决的问题](../REQUIREMENTS.md#仍未解决的问题)。
+在 `09fbea5` 上，旧的 427 项测试均通过，但临时账号仍能复现下表中的误判。修复后使用独立 SQLite、模拟收音和本地教材音频重新验收。增加 32 项后端测试，并把听写复测、插问和新路线表加入平板浏览器回归。
 
-| 场景 | 复现步骤和实际结果 | 复核位置 |
+| 旧行为 | 修复后实测 | 复现入口 |
 |---|---|---|
-| 选点正确但说法相反 | 校园问路第 17 题，A 情境点 Glass Hall 并说 “Avoid Glass Hall.”，下一课 B 情境点 Market Ramp 并说 “Avoid Market Ramp.”。两次都得到「独立完成」，第二次后「临时改道」进入已掌握。文字和模拟语音均可复现。模拟识别每次完整返回原话，置信度为 0.98 | [必做题判分](../backend/app/agent/skills/adaptive/mandatory.py)、[路线语义判断](../backend/app/speaking_workshop.py) |
-| 同类口语评分问题 | 另在 A 情境用课堂接口分别作答。第 1 题问 “Where did you go last summer?”，第 5 题说 “Go straight away from Central Plaza.”，第 8 题选中坡道后说 “Market Ramp is nowhere near the middle path.”，第 19 题从 Student Center 经广场返回 Main Gate。四项均被写为独立正确。这些是专门构造的反例，不能用于估计总体误判率 | [询问目的地](../backend/app/agent/skills/adaptive/curriculum.py)、[方向和地标](../backend/app/speaking_workshop.py) |
-| 同一主题提前解除复练 | 第 7 题要求列出两条无台阶路线，两次回答 “Neither Market Ramp nor Glass Hall is step free.”。加练变成询问能否走楼梯。答对加练并完成其余教材题，下一课第 2 题再答对能否走楼梯，系统即将「无障碍需求」标为已掌握。记录中第 7 题仍只有错误证据 | [目标映射](../backend/app/agent/skills/adaptive/focus.py)、[口语加练](../backend/app/agent/skills/adaptive/materials.py)、[掌握判定](../backend/app/agent/skills/adaptive/planner.py) |
-| 听写证据不足 | 听说课 `lis-q3` 两次回答 `history`，随后在没有音频的加练中填 `math`。下一课原题仍填 `math`。两课网页记录到的播放事件均为零，系统已显示「听写学科名称」已掌握。现有判断能验证填词结果，无法由此确定听辨能力 | [词汇练习](../backend/app/agent/skills/adaptive/word_practice.py)、[材料播放](../frontend/src/modules/classroom/LessonMaterial.tsx)、[掌握判定](../backend/app/agent/skills/adaptive/planner.py) |
-| 受助范围过宽 | 在听说课 `voc-q2` 问「headphones 是什么意思？」后首次填对 `prepared`，被记为受助并追加 1 题。问路第 1 题插问 `seconds` 词义后也有相同结果。复核时还应保留真正讲解本题词形后的受助标记 | [插问分类](../backend/app/agent/skills/adaptive/clarification.py)、[受助标记](../backend/app/agent/skills/adaptive/skill.py) |
+| 选对开放路线，说出“避开它”也被判对，第二课误报掌握 | 第 17 题，A 情境选 Glass Hall 后说 “Avoid Glass Hall.”，B 情境选 Market Ramp 后说 “Avoid Market Ramp.”。两次都指出了点选与说法冲突。各情境连续说错两次后，「临时改道」仍是重点，追加 1 项练习。模拟识别置信度为 0.98 | [自动提交](../backend/tests/test_classroom_auto_voice.py)、[方向判断](../backend/tests/test_classroom_directions.py) |
+| 第 1、5、8、19 题分别接受了询问去年旅行、背离广场、否认坡道位置和从终点向校门带路 | 原例均不再获得独立正确。检查当前目的地、否定范围、指图和途经顺序。无法判定时先澄清，保留题次 | [任务意图](../backend/app/agent/skills/adaptive/curriculum.py)、[指路核验](../backend/app/agent/skills/adaptive/directions.py) |
+| 列错无台阶路线后，答对“能否走楼梯”就能解除复练 | 第 7 题两次答 “Neither Market Ramp nor Glass Hall is step free.” 后，改用新路线表复测列举能力。下一课答对第 2 题仍保留该重点。跨课独立列对路线后才撤下未展示的加练。每节仍有 20 项必做 | [细分目标与回退](../backend/tests/test_classroom_oral_focus.py)、[平板路线表](../tests/classroomTransfer.cjs) |
+| 听写题 `lis-q3` 错填两次 `history`，两课只填 `math` 从未播放原音也能掌握 | 只填文字保留成绩和复习资格。中断、跳到末尾、已评分后补听和其他题次的播放都不能补记。分别在对话加练和下一课的单句填空中听完原音再独立答对，才解除重点。只改变前置对话长度仍算同一加练 | [播放与复测](../backend/tests/test_classroom_listening_evidence.py)、[浏览器连续三课](../tests/classroomEvidence.cjs) |
+| 在 `prepared` 题问 `headphones`，或在问路开场问 `seconds`，都会记受助并多加 1 题 | 两例首次答对均计独立完成，未新增加练。实际解释本题的词形、举例泄露答案或帮忙排除选项仍计受助。答对 `gather` 不能解除 `prepare` 错点 | [插问与解释](../backend/tests/test_classroom_explanation.py)、[词形复测](../backend/tests/test_classroom_focus.py) |
+| 写作加练更换兴趣后，同一修订题会被当作新题 | 同一组草稿只改兴趣或重排选项，仍只算一种任务。模拟旧题号回放后，两次独立成绩都保留，完成另一道修订任务才确认掌握。暂停中的段落、题次与作文预览保持不变 | [写作复测与旧记录](../backend/tests/test_classroom_upgrade.py) |
 
-**已验证的边界**　原有的 `prepare` 和 `gather` 串词问题已有[回归用例](../backend/tests/test_classroom_focus.py)。当前听说课定义了 17 个细分目标，其中包含旧版加练使用的词。这个数量不能代表全部词汇或所有课型的覆盖率。
+[加练组合检查](../backend/tests/test_classroom_practice_matrix.py)遍历四种兴趣和三个难度，核验 1,608 组配置（口语 612、听说 588、写作 408）。核对示范答案可提交、归属正确、相同作答条件未重复计算，以及教材库内容没有被改动。这里统计的是配置次数，包含同一道题在不同条件下的检查。
+
+**升级、回退和再升级**　用 `c9a79ea` 生成有旧版听写掌握和口语归组问题的临时库。连续两次启动新版后，63 条原始证据逐条不变，重新列出「听写学科名称」与「列出无台阶路线」两个重点。旧版可读取并答完已发加练。再次升级后按题号归类，问路课完成 20 项必做。另用 `01006a6` 验证 14 条原始证据和听说课 11 项必做。详见[旧版判定与回退](student-memory.md#旧版判定与回退)。
+
+**结果边界**　另外构造了 100 条问路表达检查能否判对，均符合开发时的预期。这组例句用于调整规则，不能估算课堂误判率。听说课的 17 个细分目标中有 7 个要求原音播放依据。`math` 在现有教材只有一句，复测改变的是任务和对话范围。播放记录来自客户端，不能证明学生实际听到或听懂。后续范围见[仍未解决的问题](../REQUIREMENTS.md#仍未解决的问题)。
 
 **主动提示待确认**　开启停顿提示后，在三组独立浏览器会话内各观察 22.5 秒。正常空闲收到一次邀请，编辑文字时没有邀请。自动收音收到静默结果后音轨已结束，页面等待重说或文字确认，也没有邀请。[计时条件](../frontend/src/modules/classroom/LessonRoom.tsx)检查整个自动收音模式是否开启。等待确认时是否再提供帮助，留待试课决定。
 

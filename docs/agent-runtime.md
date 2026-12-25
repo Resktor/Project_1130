@@ -30,11 +30,19 @@
 3. [生成器](../backend/app/agent/skills/adaptive/generator.py)只在授权使用模型且提供服务时发送必要教材片段、目标、偏好、难度和最近两项结果类别。选择题、地图和明确事实只允许模型选择预审过的提示策略。问目的地时仅允许从符合所选兴趣的场景中选择，保留本地题干和提示。开放写作示例须通过本地检查。单次最多等 10 秒，异常或核验失败时回到本地材料。模型不能改必做题、评分依据或掌握状态。
 4. [规划器](../backend/app/agent/skills/adaptive/planner.py)结合历史重点、到期状态、先修关系和剩余时间安排加练，每个具体学习目标至多 2 项、每章每次至多 6 项。时间不足时延后加练。换题、跳过只用于加练。相同目标两次明确错误进入重点，需跨课并换题独立通过才可解除。相同口语卡只换情境编号不算换题。掌握后撤掉尚未展示的常规加练，保留全部教材题。
 5. [主动帮助](../backend/app/agent/skills/adaptive/coaching.py)需开课时同意。通常停顿 20 秒后才申请提示邀请，反复出错时缩短到 3 秒。至少间隔 60 秒，每题一次，每节课最多三次，连续拒绝两次就停止。学生发言、编辑、播放、切到后台、暂停或启用安静模式时不主动询问。邀请不算受助，出现实质性答案线索才算。邀请返回前已点击的作答仅在同一未判题次上提交一次。冲突时保留输入并提示核对。
-6. [插问](../backend/app/agent/skills/adaptive/clarification.py)优先使用本地释义。在线课堂还需单次授权才允许模型分类问题，最多等待 7 秒。[问路评分](../backend/app/agent/skills/adaptive/questions.py)检查说话人、目的地和出行意图。规则覆盖不到的表达先请学生澄清，不推进题目或记为知识错误。
+6. [插问](../backend/app/agent/skills/adaptive/clarification.py)优先使用本地释义。在线课堂还需单次授权才允许模型分类问题，最多等待 7 秒。无论由谁选题，服务端按当前任务和实际回复判断是否提供线索。格式、出处、无关词义不影响独立性。本题词形规则、能排除选项的释义或直接给出答案的例句会计为受助。
+7. [问路意图](../backend/app/agent/skills/adaptive/questions.py)和[指路核验](../backend/app/agent/skills/adaptive/directions.py)同时检查任务、时态、方向、否定对象、路标顺序和本题选点。语音转写可能没有问号。询问能否选择一条路线与实际推荐这条路线分开处理。明确说反会得到纠错，无法确定时先请学生澄清，保留题次和尝试次数。
 
 [单词变式](../backend/app/agent/skills/adaptive/word_practice.py)先核对本课版本中的词条和原题，再从已编写的句型中选择新语境。时间与地点练习可换活动顺序、教室和集合条件。只改变兴趣标签不会产生新的独立复测证据。[词形反馈](../backend/app/agent/skills/adaptive/word_coach.py)区分原形、第三人称单数、-ing 形式和常见拼写错误，学生能追问过去式的原因。解释范围以已接入的教材词条和规则为限。
 
-[问路加练](../backend/app/agent/skills/adaptive/route_practice.py)根据错题、偏好和难度改变两条无台阶路线的数据，明确标为练习用。线路名称、方向、台阶及教材原地图保持不变。表格和[数值核验](../backend/app/agent/skills/adaptive/route_claims.py)使用同一题次的数据。题意不明时请求确认，题目与表格矛盾时不计分。原题和加练分别编号。
+[数值加练](../backend/app/agent/skills/adaptive/route_practice.py)改变时间、距离和偏好，保留教材中的路线名称和台阶条件。[口语复练](../backend/app/agent/skills/adaptive/oral_practice.py)按具体错点出题。练习识别通行条件时可给出新路线和不同的台阶位置，标为「新设练习数据」。表格和[判分](../backend/app/agent/skills/adaptive/route_claims.py)读取同一组数据。点图题继续使用教材原图，原题和加练分别编号。
+
+### 教材原音与听辨证据
+
+- [听辨加练](../backend/app/agent/skills/adaptive/listening_practice.py)只取所选版本的音频索引和带时间标记的原对话。当前 7 个听辨或听写目标需要播放依据。考查 `prepare` 过去式等词形题可独立用文字完成，即便教材也提供了示范音频。
+- 当课堂返回 `exercise.listening_check` 时，[播放器](../frontend/src/modules/classroom/LessonMaterial.tsx)核对浏览器连续播放的时间范围。播放到结尾且范围覆盖本题音频，才在本次 `answer` 中附上 `played_task`，值为当前 `task`。只有点播放、中断、定位到末尾或换题都不能取得新题的播放依据。刷新后须重新听完。播放本身不提交答案。评分后仍可复听，但不会补记听辨或改变下一题的记录。
+- [服务端](../backend/app/agent/skills/adaptive/evidence.py)按课次、事件、版本、题次和题型校验。错题次返回 409，无对应听辨任务或混入其他操作返回 422。通用 v1 教材课堂可在带版本的 `text` 事件附相同字段。旧客户端省略该字段仍能完成作答。没有新增设备权限、外部合成或音频上传。
+- 播放完成由学生端报告，可核对本题是否播完。系统无法据此判断学生当时是否专心、设备是否发声或是否真正听懂。见[听辨与文字的记录规则](student-memory.md#听辨与文字怎样分开记录)。
 
 实体互动和收音需要分别授权。仅支持 `127.0.0.1` 或 `localhost` 的 HTTP 本机来源，端口限 5173 或 8000。设备操作异常保留平板进度。
 
