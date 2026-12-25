@@ -3,6 +3,7 @@
 import secrets
 
 from .... import speaking_workshop
+from . import word_coach
 from .curriculum import TARGETS, Exercise, Grade, grade_destination, norm
 from .materials import INTERESTS
 from .questions import CHECKS, grade_request
@@ -77,7 +78,7 @@ def choice_task(key, target, source, passage, question, q, clip=None):
         choices=choices,
         instruction=instruction,
         example=example,
-        hint=TARGETS[target].clue,
+        hint=word_coach.hint_for(target, key, TARGETS[target].clue),
         audio=clip,
         facts={
             "kind": "quiz",
@@ -146,7 +147,7 @@ def grade_task(item, answer, pointing):
             correct = sorted(actual.split(",")) == sorted(expected.split(","))
         if correct:
             return Grade(True, "verified", facts["explanation"] or "选择符合教材。")
-        return Grade(
+        return word_coach.correction(item, answer) or Grade(
             False, "detail", TARGETS[item.target].clue + " 再核对教材中的信息。"
         )
     key = facts["card"]

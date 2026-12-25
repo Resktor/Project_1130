@@ -104,6 +104,7 @@ export type Lesson = {
   feedback: string;
   clarification?: string;
   invitation: boolean;
+  invitation_text?: string;
   invite_after: number | null;
   graded: boolean;
   assisted: boolean;

@@ -109,7 +109,7 @@ class Textbook(Skill):
             if event.text.startswith(("ask ", "consult ")) and not snap["graded"]:
                 mode, _, question = event.text.partition(" ")
                 reply, assisted = await clarify(
-                    ctx, question, consult=mode == "consult"
+                    ctx, question, store=self.memory.store, consult=mode == "consult"
                 )
                 snap["clarification"] = reply
                 if assisted:
@@ -134,7 +134,8 @@ class Textbook(Skill):
         elif event.type == "help" and not snap["graded"]:
             item = Exercise.model_validate(snap["exercise"])
             snap["assisted"] = True
-            snap["feedback"] = item.hint
+            snap["feedback"] = coaching.hint(snap, item)
+            snap["help_count"] = snap.get("help_count", 0) + 1
             self.observe(ctx, "support", "help")
         elif event.type in ("text", "voice") and not snap["graded"]:
             if event.confidence < 0.7:
@@ -241,6 +242,8 @@ class Textbook(Skill):
             extra_total=len(snap["extras"]),
             exercise=item.model_dump(),
             attempts=0,
+            last_issue=choice.issue,
+            help_count=0,
             graded=False,
             assisted=item.shows_answer_clue(),
             level=choice.level,
@@ -282,6 +285,7 @@ class Textbook(Skill):
             )
             self.finish_item(ctx, outcome, grade.issue, grade.feedback)
         else:
+            snap["last_issue"] = grade.issue
             snap["attempts"] += 1
             if snap["attempts"] >= 2:
                 self.finish_item(
@@ -318,7 +322,11 @@ class Textbook(Skill):
         if snap["required_id"] is not None:
             snap["mandatory_done"] += 1
         planner.finish(
-            snap["extras"], snap["rounds"][-1], outcome, snap["mandatory_done"], issue
+            snap["extras"],
+            snap["rounds"][-1],
+            outcome,
+            snap["mandatory_done"],
+            snap.get("last_issue") or issue,
         )
         # Project the same update as the pending evidence transaction. Doing
         # this before completion also handles mastery on the last required item.

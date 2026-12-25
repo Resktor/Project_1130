@@ -71,7 +71,7 @@ export function LessonCoach({
         )}
         {lesson.invitation && !busy && !editing && !playing && !quiet && (
           <div className="coach-offer" role="status">
-            <strong>需要一点提示吗？</strong>
+            <strong>{lesson.invitation_text ?? '需要一点提示吗？'}</strong>
             <div className="class-row">
               <button className="class-link" onClick={() => void act('help')}>
                 看看提示

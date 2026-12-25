@@ -5,6 +5,7 @@ import time
 from fastapi import HTTPException
 
 from ...proactive import ProactivePolicy, Signals, enabled
+from . import focus, word_coach
 
 
 def decision(snap, options, now):
@@ -52,3 +53,41 @@ def invite(ctx):
         ctx.committed_events.append(("lesson.hint_dismissed", {"task": snap["task"]}))
     else:
         raise HTTPException(409, "no active invitation")
+
+
+def offer(snap):
+    """A choice of help, not an answer. Use the same consent/turn gate as invite()."""
+    item = snap["exercise"]
+    point = focus.identify(item["target"], item["item"])
+    if point == "past":
+        if snap.get("last_issue") == "past_spelling":
+            return "要一起检查动词的拼写吗？"
+        return "想用另一个动词做个对比吗？"
+    if item["target"] in {"units", "comparison"}:
+        if snap.get("last_issue") == "wrong_unit":
+            return "要一起辨认这题该用哪种单位吗？"
+        return "要一起看怎么比较两条路线吗？"
+    if point:
+        return "要我帮你找一句和这题有关的线索吗？"
+    if snap["track"] == "writing":
+        return "想一起看看这一步要写什么吗？"
+    return "需要一点提示吗？"
+
+
+def hint(snap, item):
+    if focus.identify(item.target, item.item) == "past":
+        if snap.get("help_count", 0) >= 2:
+            return word_coach.PAST_REASON
+        if snap.get("help_count"):
+            return word_coach.PAST_EXAMPLE
+        if (
+            snap.get("offer_task") == snap["task"]
+            and snap.get("last_issue") != "past_spelling"
+        ):
+            return "比较 I dance every day 和 I danced yesterday。过去的动作改变了动词的词尾。请找找这句的时间线索。"
+        if snap.get("last_issue") == "past_spelling":
+            return (
+                "先写出原形 prepare，再检查词尾。这个动词已经有 e，变过去式时只加 d。"
+            )
+        return word_coach.PAST_HINT
+    return item.hint

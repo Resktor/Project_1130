@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from pydantic import Field
 
 from ...protocol import Strict
+from . import catalog, word_coach
 
 # A cue is help, including when a student phrases the request as a vocabulary question.
 TERMS = {
@@ -83,11 +84,13 @@ def responses(snap):
     return options
 
 
-async def clarify(ctx, question, *, consult=False):
+async def clarify(ctx, question, *, store, consult=False):
     snap = ctx.snapshot
     options = responses(snap)
     if re.search(
-        r"为什么.*(学|练|做|这题)|why.*(task|exercise|study)", question, re.IGNORECASE
+        r"为什么(?:要|安排|需要|还要|又要|还|又|我)?(学|练|做)|why.*(?:task|exercise|study)",
+        question,
+        re.IGNORECASE,
     ):
         return options["purpose"]
     if re.search(
@@ -98,6 +101,13 @@ async def clarify(ctx, question, *, consult=False):
         return options["format"]
     if re.search(r"原文|出处|教材|来源|source", question, re.IGNORECASE):
         return options["source"]
+    if snap["track"] == "listening":
+        with store.transaction() as c:
+            _, _, book = catalog.book(
+                c, ctx.config["course"]["unit"], snap["book_revision"]
+            )
+        if explanation := word_coach.explanation(book, snap["exercise"], question):
+            return explanation, True
     for key in TRACK_TERMS.get(snap["track"], ()):
         if re.search(TERMS[key][0], question, re.IGNORECASE):
             return options[key]

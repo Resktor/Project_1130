@@ -200,6 +200,8 @@ def visible(state):
     view["invite_after"] = (
         coaching.delay(snap, view["course"]) if state["status"] == "running" else None
     )
+    if snap.get("invitation"):
+        view["invitation_text"] = coaching.offer(snap)
     item = Exercise.model_validate(snap["exercise"])
     view["exercise"] = {
         **item.public(),

@@ -246,6 +246,7 @@ def _speaking(item, answer):
 
 
 def assess(item, level, answer, pointing=None):
+    from . import word_coach
     from .mandatory import grade_task
     from .writing import grade_writing
 
@@ -262,8 +263,12 @@ def assess(item, level, answer, pointing=None):
             *(norm(s) for s in item.facts.get("alternatives", [])),
         }
         if norm(answer) in acceptable:
+            if item.facts.get("transfer"):
+                return Grade(True, "verified", "这次换了情境，你的答案符合新题的条件。")
             return Grade(True, "verified", "和教材原文一致。")
-        return Grade(False, "detail", TARGETS[key].clue + " 只填空缺的部分。")
+        return word_coach.correction(item, answer) or Grade(
+            False, "detail", TARGETS[key].clue + " 只填空缺的部分。"
+        )
     # The local rubric verifies a language feature, not the truth of a claim.
     text = norm(answer)
     tokens = words(text)
