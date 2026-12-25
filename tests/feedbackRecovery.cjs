@@ -14,6 +14,8 @@ const real=process.env.WUKONG_WIFI_TEST==="1";
  const btn=name=>p.getByRole("button",{name,exact:true});
  const actions=[];
  if(!real){
+  // This fixture exercises the disconnected headset path, not browser playback.
+  await p.addInitScript(()=>localStorage.setItem("writing.output","bluetooth"));
   let ready=true;
   await p.route("**/api/social/output",r=>r.fulfill({json:{name:"test headset"}}));
   await p.route("**/api/social/robot/**",r=>{

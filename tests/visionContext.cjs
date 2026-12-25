@@ -42,16 +42,20 @@ const { chromium } = require("playwright"),
           await field.fill("This is");
           await field.fill("");
         }
-        await p.clock.fastForward(6500);
-        await f
-          .getByText(/取帧失败/)
-          .first()
-          .waitFor();
-        assert.equal(n, 3);
-        assert.deepEqual(interventions, []);
+        // Repeated erasure offers help directly, without camera or model access.
+        const offer = p.waitForRequest(r => r.url().includes("/robot/teach-offer?"));
+        await p.clock.fastForward(1700);
+        const popup = f.getByRole("dialog", { name: "悟空写作帮助" });
+        await popup.getByText(/刚才你改了几次/).waitFor();
+        await offer;
+        assert.equal(await popup.locator("canvas,img").count(), 0);
+        assert.equal(n, 0);
+        assert.equal(interventions.length, 1);
+        assert.match(interventions[0], /teach-offer/);
         await f.getByRole("button", { name: "我想自己写" }).click();
         await p.clock.fastForward(90000);
-        assert.equal(n, 3);
+        assert.equal(n, 0);
+        assert.equal(interventions.length, 1);
         await p.close();
         console.log("PASS declined help does not restart camera");
         continue;

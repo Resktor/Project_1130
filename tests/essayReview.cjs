@@ -29,6 +29,8 @@ const provider = require("node:http").createServer(async (req,res)=>{
     p.setDefaultTimeout(6000);
     await p.addInitScript(port=>{
       sessionStorage.setItem("writing.model","on");
+      // Review the draft without waiting for the optional local audio narration.
+      localStorage.setItem("writing.volume","0");
       if (!localStorage.getItem("writing.social.v1")) localStorage.setItem("writing.social.v1",JSON.stringify({step:11, texts:{11:""}}));
       localStorage.setItem("wukong_llm_config_v1",JSON.stringify({apiBaseUrl:"http://127.0.0.1:"+port+"/v1",apiKey:"fixture",model:"fixture"}));
     },provider.address().port);
