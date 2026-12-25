@@ -2,10 +2,12 @@
 
 import asyncio
 import os
+import time
 from typing import Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import Field, SecretStr, model_validator
 
 from .... import llm_service, speaking_api
@@ -366,7 +368,17 @@ async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
 
 @router.post(
     "/lessons/{sid}/microphone",
-    responses={200: {"content": {"application/octet-stream": {}}}},
+    response_class=StreamingResponse,
+    responses={
+        200: {
+            "description": "One consented PCM16LE 16 kHz mono turn, at most 35 seconds",
+            "content": {
+                "application/octet-stream": {
+                    "schema": {"type": "string", "format": "binary"}
+                }
+            },
+        }
+    },
 )
 def microphone(sid: Id, body: voice.Listen, owner: Owner, request: Request):
     speaking_api.check_origin(request)
@@ -390,6 +402,7 @@ async def interact(sid: Id, body: RobotRequest, owner: Owner, request: Request):
         state["version"] != body.version
         or state["status"] != "running"
         or not snap
+        or time.time() >= snap["deadline"]
         or snap["quiet"]
         or snap.get("speaking")
     ):
@@ -431,7 +444,7 @@ async def interact(sid: Id, body: RobotRequest, owner: Owner, request: Request):
         if (
             isinstance(result, dict)
             and not result.get("error")
-            and result.get("directiveId", identifier) == identifier
+            and result.get("directiveId") == identifier
             and result.get("face") == "completed"
             and (not speak or result.get("voice") == "completed")
         ):

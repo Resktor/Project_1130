@@ -758,8 +758,15 @@ class Classroom(ClassroomCase):
         send(403, "voice")
         send(422, motionConfirmed=True)
         self.robot.assert_not_called()
-        self.robot.side_effect = None
-        self.robot.return_value = {"face": "completed"}
+
+        async def respond(_, directive):
+            return {
+                "directiveId": directive["directiveId"],
+                "face": "completed",
+                "voice": "unconfirmed",
+            }
+
+        self.robot.side_effect = respond
         self.assertEqual(send(200)["status"], "completed")
         directive = self.robot.await_args.args[1]
         self.assertFalse(directive["motionConfirmed"])
@@ -770,7 +777,6 @@ class Classroom(ClassroomCase):
         self.turn("quiet_on")
         send(409)
         self.turn("quiet_off")
-        self.robot.return_value = {"face": "completed", "voice": "unconfirmed"}
         self.assertEqual(send(200, "voice", online_voice=True)["status"], "unconfirmed")
         send(409, "voice", online_voice=True)
         self.assertEqual(self.robot.await_count, 2)

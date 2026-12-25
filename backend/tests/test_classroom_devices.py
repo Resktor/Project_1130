@@ -84,6 +84,10 @@ class Dispatch(ClassroomCase):
     def test_late_and_mismatched_receipts(self):
         self.start()
         self.robot.side_effect = None
+        self.robot.return_value = {"face": "completed"}
+        self.assertEqual(self.face()["status"], "unconfirmed")
+        self.face(409)
+        self.turn("repeat")
         self.robot.return_value = {"face": "completed", "directiveId": "previous"}
         self.assertEqual(self.face()["status"], "unconfirmed")
         self.turn("help")
@@ -94,7 +98,7 @@ class Dispatch(ClassroomCase):
                     "UPDATE agent_session SET version=version+1 WHERE id=?",
                     (directive["sessionId"],),
                 )
-            return {"face": "completed"}
+            return {"face": "completed", "directiveId": directive["directiveId"]}
 
         self.robot.side_effect = late
         self.assertEqual(self.face()["status"], "unconfirmed")
