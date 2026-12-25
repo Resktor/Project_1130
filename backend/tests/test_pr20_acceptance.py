@@ -8,6 +8,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from app.agent.store import transaction
 from tests.test_classroom_catalog import SPEAK, URL, WRITE, ClassroomCase, app, uid
 
 
@@ -160,6 +161,23 @@ class BeforeMerge(ClassroomCase):
 
     def test_03_explicit_help_control(self):
         self.check_assistance(manual=True)
+
+    def test_03_pre_upgrade_clue_survives_pause_without_independent_credit(self):
+        self.fail_destination()
+        self.turn("next")
+        self.turn("pause")
+        with transaction() as c:
+            c.execute(
+                """UPDATE agent_session SET snapshot=json_set(snapshot,'$.exercise.instruction',
+                   '请用英文回答。 ' || json_extract(snapshot,'$.exercise.hint'))
+                   WHERE id=?""",
+                (self.lesson["id"],),
+            )
+        self.turn("resume")
+        self.correct()
+        self.assertTrue(self.lesson["assisted"])
+        self.assertEqual(self.lesson["outcome"], "assisted")
+        self.assertEqual(self.memory()["review"]["independent"], 0)
 
     def test_04_pause_cannot_overwrite_exclusion(self):
         self.check_concurrent_correction("pause")

@@ -101,6 +101,25 @@ class Exercise(Strict):
     def public(self):
         return self.model_dump(exclude={"facts", "example", "hint", "item", "anchor"})
 
+    def shows_answer_clue(self):
+        """Also recognise in-progress practice saved before clues moved behind Help."""
+        target = TARGETS.get(self.target)
+        return bool(
+            self.facts.get("answer_clue")
+            or (self.hint and self.hint in self.instruction)
+            or (target and target.clue and target.clue in self.instruction)
+            or (self.audio and "首字母是" in self.question)
+            or (self.target == "via" and "via、through" in self.question)
+            or (
+                self.anchor
+                and target
+                and target.pattern
+                and re.search(
+                    target.pattern, f"{self.question} {self.passage}".casefold()
+                )
+            )
+        )
+
 
 def words(value):
     return re.findall(r"[a-z]+(?:'[a-z]+)?", value.lower().replace("’", "'"))

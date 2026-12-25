@@ -155,6 +155,14 @@ class Materials(unittest.TestCase):
                         item = materials.supplement(
                             track, book, plan, {"interest": interest}, recent
                         )
+                        self.assertFalse(item.shows_answer_clue(), (key, item.item))
+                        if (
+                            level == "easy"
+                            and item.facts.get("gap_fill")
+                            and item.audio
+                        ):
+                            self.assertNotIn("首字母", item.question)
+                            self.assertIn("首字母", item.hint)
                         self.assertTrue(
                             curriculum.assess(item, level, item.example).passed,
                             (key, item.example),

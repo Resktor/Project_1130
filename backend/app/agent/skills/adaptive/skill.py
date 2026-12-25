@@ -177,7 +177,7 @@ class Textbook(Skill):
             exercise=item.model_dump(),
             attempts=0,
             graded=False,
-            assisted=False,
+            assisted=item.shows_answer_clue(),
             level=choice.level,
             reason=choice.reason,
             feedback="",
@@ -206,6 +206,7 @@ class Textbook(Skill):
         if definition.record:
             definition.record(snap, ctx.event.text, grade)
         if grade.passed:
+            snap["assisted"] = snap["assisted"] or item.shows_answer_clue()
             outcome = (
                 "assisted"
                 if snap["assisted"]

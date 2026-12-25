@@ -110,7 +110,7 @@ def listening(book, plan, options, recent):
     prompt = f"为{role}小组整理英语社团的留言。听 {row['speaker']} 的原话，补全「{kp['titleZh']}」。"
     clue = row["textZh"]
     if plan.level == "easy":
-        prompt += f"这处有 {len(term.split())} 个单词，首字母是 {term[0].upper()}。"
+        clue = f"这处有 {len(term.split())} 个单词，首字母是 {term[0].upper()}。" + clue
     elif plan.level == "hard":
         prompt = "先听原音，再根据上下文复原空缺。" + prompt
     return gap(
@@ -174,7 +174,7 @@ def speaking(book, plan, options, recent):
                 text = f"How do I get to {names['D']} through {name}?"
                 choices["via_" + k] = (
                     text,
-                    "说明分支方向，使用 via、through 或 along 加上路线全名。",
+                    "说明分支方向，再用表示途经的介词连接路线全名。",
                     f"Take the {side} path via {name}.",
                     {"name": name, "side": side, "wrong": routes[other]["side"]},
                 )
@@ -218,7 +218,8 @@ def speaking(book, plan, options, recent):
         source=source,
         passage=f"I'm here for {group}. " + line,
         question=question,
-        instruction="请用英文回答。" + (" " + clue if plan.level == "easy" else ""),
+        instruction="请用英文回答。"
+        + ("需要帮助时可以点「提示」。" if plan.level == "easy" else ""),
         example=answer,
         hint=clue,
         facts=facts,
@@ -267,7 +268,7 @@ def writing(book, plan, options, recent):
         {f"{key}_{noun}_{i}": value for i, value in enumerate(contexts)}, recent
     )
     question = {
-        "writing_opinion": "这种使用方式对大学生的社交生活有帮助吗？用 I think 或另一种立场表达写出观点。",
+        "writing_opinion": "这种使用方式对大学生的社交生活有帮助吗？用表示个人立场的句式写出观点。",
         "writing_example": "用一个具体例子说明这件事怎样影响同学之间的关系。请使用举例连接词。",
         "writing_explain": "解释为什么这种行为会影响大学生的线下交往。请使用因果连接词。",
         "writing_ending": "写一句结论回应原题。请使用总结性连接词并重申观点。",
