@@ -160,14 +160,14 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
     update(next);
   }
 
-  async function act(action: Action, text = '') {
+  async function act(action: Action, text = '', consult = false) {
     if (locked.current) return;
     const silent = action === 'invite';
     locked.current = true;
     if (!silent) setBusy(true);
     setError('');
     try {
-      const next = await submitTurn(lesson, action, text, action === 'answer' ? point : undefined);
+      const next = await submitTurn(lesson, action, text, action === 'answer' ? point : undefined, consult);
       show(next);
       if (next.status === 'running' && action === 'answer' && !next.graded) {
         requestAnimationFrame(() => {

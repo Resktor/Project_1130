@@ -169,8 +169,8 @@ export const getLesson = (id: string, signal?: AbortSignal) => {
 export function startLesson(book: string, unit: string, prefs: Preferences, model: boolean) {
   return send<Lesson>('lessons', { course: { book, unit, ...prefs }, ...generation(model) });
 }
-export function submitTurn(lesson: Lesson, action: Action, answer = '', pointing?: Point) {
-  const generate = ['next', 'change'].includes(action) && lesson.use_model;
+export function submitTurn(lesson: Lesson, action: Action, answer = '', pointing?: Point, consult = false) {
+  const generate = (['next', 'change'].includes(action) || (action === 'ask' && consult)) && lesson.use_model;
   return send<Lesson>('lessons/' + lesson.id + '/turns', {
     event_id: randomId(),
     version: lesson.version,

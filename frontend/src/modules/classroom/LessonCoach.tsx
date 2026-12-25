@@ -3,7 +3,7 @@ import { Bot, Lightbulb, MessageCircleQuestion, Moon, Send, Smile, Sun, Volume2 
 import type { Action, Lesson } from './api';
 import { Companion } from './Artwork';
 
-export type Act = (action: Action, text?: string) => Promise<void>;
+export type Act = (action: Action, text?: string, consult?: boolean) => Promise<void>;
 export function LessonCoach({
   lesson,
   act,
@@ -24,6 +24,7 @@ export function LessonCoach({
   blocked: boolean;
 }) {
   const [question, setQuestion] = useState('');
+  const [consult, setConsult] = useState(false);
   const quiet = lesson.quiet;
   const [voice, setVoice] = useState(false);
   return (
@@ -84,11 +85,21 @@ export function LessonCoach({
                 <MessageCircleQuestion size={17} />
                 问悟空
               </summary>
-              <p className="class-note">可以问任务要求、教材出处或练习原因。查看解题思路会标记为受助。</p>
+              <p className="class-note">可以问本课词义、任务要求、教材出处或练习原因。查看词义或解题思路会标记为受助。</p>
+              {lesson.use_model && (
+                <label className="class-toggle">
+                  <input type="checkbox" checked={consult} disabled={busy}
+                    onChange={(e) => setConsult(e.target.checked)} />
+                  本地不确定时，允许把这次问题发给已配置的模型。请勿填写个人信息。
+                </label>
+              )}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (question.trim()) void act('ask', question.trim());
+                  if (question.trim()) {
+                    void act('ask', question.trim(), consult);
+                    setConsult(false);
+                  }
                 }}
               >
                 <input

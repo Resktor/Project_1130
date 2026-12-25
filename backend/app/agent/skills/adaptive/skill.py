@@ -8,6 +8,7 @@ from ...protocol import uid
 from ...skill import Skill
 from ...store import transaction
 from . import catalog, coaching, planner, syllabus
+from .clarification import clarify
 from .curriculum import TARGETS, Exercise, assess
 from .generator import generate
 
@@ -73,8 +74,11 @@ class Textbook(Skill):
                     "mode": "simulated",
                 }
                 return ctx.progress()
-            if event.text.startswith("ask ") and not snap["graded"]:
-                reply, assisted = coaching.clarify(snap, event.text[4:])
+            if event.text.startswith(("ask ", "consult ")) and not snap["graded"]:
+                mode, _, question = event.text.partition(" ")
+                reply, assisted = await clarify(
+                    ctx, question, consult=mode == "consult"
+                )
                 snap["clarification"] = reply
                 if assisted:
                     snap["assisted"] = True

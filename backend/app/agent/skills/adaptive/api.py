@@ -304,7 +304,9 @@ async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
                 validate_answer(state["snapshot"]["exercise"], body)
             text = clean(body.answer, limit=3000)
         elif body.action == "ask":
-            text = "ask " + clean(body.answer)
+            text = ("consult " if body.use_model else "ask ") + clean(
+                body.answer, limit=160
+            )
         elif kind == "click":
             text = body.action
         event = Event(
