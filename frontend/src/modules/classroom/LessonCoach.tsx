@@ -1,11 +1,23 @@
 import { useState } from 'react';
-import { Bot, Lightbulb, MessageCircleQuestion, Moon, Send, Smile, Sun, Volume2 } from 'lucide-react';
+import {
+  Bot,
+  Lightbulb,
+  MessageCircleQuestion,
+  Moon,
+  Send,
+  Smile,
+  Sun,
+  Volume2,
+  AudioLines,
+} from 'lucide-react';
 import type { Action, Lesson } from './api';
+import type { VoicePreparation } from './useLessonVoice';
 import { Companion } from './Artwork';
 
 export type Act = (action: Action, text?: string, consult?: boolean) => Promise<void>;
 export function LessonCoach({
   lesson,
+  preparation,
   act,
   busy,
   playing,
@@ -15,6 +27,7 @@ export function LessonCoach({
   editing,
 }: {
   lesson: Lesson;
+  preparation: VoicePreparation;
   act: Act;
   busy: boolean;
   playing: boolean;
@@ -149,6 +162,24 @@ export function LessonCoach({
           <p>暂时没有反复出错的知识点。</p>
         )}
       </section>
+      {preparation.available && preparation.enabled && (
+        <div className="lesson-narration">
+          <p className="class-note" role="status">
+            <AudioLines size={17} />
+            {preparation.note}
+          </p>
+          <div className="class-row">
+            {preparation.failed && (
+              <button type="button" className="class-link" onClick={() => preparation.toggle(true)}>
+                重试合成
+              </button>
+            )}
+            <button type="button" className="class-link muted" onClick={() => preparation.toggle(false)}>
+              停止提前合成
+            </button>
+          </div>
+        </div>
+      )}
       {!quiet && (
         <details className="robot-controls">
           <summary>
@@ -156,6 +187,16 @@ export function LessonCoach({
             连接实体悟空
           </summary>
           <p className="class-note">每轮仅可发送一次。默认只同步表情，不执行肢体动作。</p>
+          {preparation.available && (
+            <label className="class-toggle">
+              <input
+                type="checkbox"
+                checked={preparation.enabled}
+                onChange={(e) => preparation.toggle(e.target.checked)}
+              />
+              同意让 Ava 在线提前合成本课必做对话，每次最多准备 4 句，保存在本机
+            </label>
+          )}
           {lesson.exercise.can_read && (
             <label className="class-toggle">
               <input
@@ -164,7 +205,7 @@ export function LessonCoach({
                 disabled={blocked || busy}
                 onChange={(e) => setVoice(e.target.checked)}
               />
-              同意将本题英文发给 Ava 在线朗读
+              使用本题语音，未备好时同意发给 Ava 在线朗读
             </label>
           )}
           <button

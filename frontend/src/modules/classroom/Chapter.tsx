@@ -40,7 +40,7 @@ export function CourseSettings({
   busy: boolean;
   error: string;
   close: () => void;
-  start: (prefs: Preferences, useModel: boolean) => void;
+  start: (prefs: Preferences, useModel: boolean, prepareVoice: boolean) => void;
 }) {
   const [prefs, setPrefs] = useState<Preferences>({
     interest: 'campus',
@@ -50,6 +50,7 @@ export function CourseSettings({
     ...course.preferences,
   });
   const [model, setModel] = useState(false);
+  const [prepareVoice, setPrepareVoice] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const details = courseDetails(course);
   useEffect(() => {
@@ -84,7 +85,7 @@ export function CourseSettings({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          start(prefs, model && usingModel);
+          start(prefs, model && usingModel, prepareVoice && !prefs.quiet);
         }}
       >
         <div className="fixed-syllabus">
@@ -128,7 +129,10 @@ export function CourseSettings({
             type="checkbox"
             checked={prefs.quiet}
             disabled={busy}
-            onChange={(e) => setPrefs({ ...prefs, quiet: e.target.checked })}
+            onChange={(e) => {
+              if (e.target.checked) setPrepareVoice(false);
+              setPrefs({ ...prefs, quiet: e.target.checked });
+            }}
           />
           安静学习，关闭主动提醒和悟空互动
         </label>
@@ -141,6 +145,22 @@ export function CourseSettings({
           />
           停顿时，让悟空问我是否需要提示
         </label>
+        {course.track === 'speaking' && (
+          <label className="class-toggle">
+            <input
+              type="checkbox"
+              checked={prepareVoice}
+              disabled={busy || prefs.quiet}
+              onChange={(e) => setPrepareVoice(e.target.checked)}
+            />
+            同意让 Ava 在线提前合成本课必做对话
+          </label>
+        )}
+        {prepareVoice && (
+          <p className="class-note">
+            开课后按进度提前准备最多 4 句教材英文，保存在本机。不会自动播放，也不发送你的回答。
+          </p>
+        )}
         {usingModel ? (
           <label className="class-toggle">
             <input

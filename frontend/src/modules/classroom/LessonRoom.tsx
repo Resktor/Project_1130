@@ -16,6 +16,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { useLessonTurns } from './useLessonTurns';
+import { useLessonVoice } from './useLessonVoice';
 import { outcomes, type Lesson, type Outcome, type Point } from './api';
 import { Companion } from './Artwork';
 import { LessonMaterial } from './LessonMaterial';
@@ -120,9 +121,15 @@ function Summary({ lesson, home, records }: { lesson: Lesson; home: () => void; 
   );
 }
 
-type Props = { lesson: Lesson; update: (lesson: Lesson) => void; home: () => void; records: boolean };
+type Props = {
+  lesson: Lesson;
+  update: (lesson: Lesson) => void;
+  home: () => void;
+  records: boolean;
+  prepareOnEntry: boolean;
+};
 
-export function LessonRoom({ lesson, update, home, records }: Props) {
+export function LessonRoom({ lesson, update, home, records, prepareOnEntry }: Props) {
   const [draft, setDraft] = useState(() => readDraft(lesson));
   const [localSave, setLocalSave] = useState<boolean>();
   const [point, setPoint] = useState<Point>();
@@ -168,6 +175,7 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
       }),
   );
 
+  const preparation = useLessonVoice(lesson, prepareOnEntry, !!conflict);
   const actionRef = useRef(act);
   actionRef.current = act;
   useEffect(() => {
@@ -433,6 +441,7 @@ export function LessonRoom({ lesson, update, home, records }: Props) {
         </section>
         <LessonCoach
           key={task}
+          preparation={preparation}
           lesson={lesson}
           act={act}
           busy={busy}

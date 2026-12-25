@@ -157,7 +157,7 @@ async function send<T>(path: string, data?: object, signal?: AbortSignal) {
       cache: 'no-store',
       headers: { 'X-Classroom': path.endsWith('/robot') ? 'speaking' : 'learning' },
       body: data ? JSON.stringify(data) : undefined,
-      timeoutMs: path.endsWith('/robot') ? 65000 : 20000,
+      timeoutMs: path.endsWith('/prepare-voice') ? 100000 : path.endsWith('/robot') ? 65000 : 20000,
       signal,
     });
   } catch (err) {
@@ -198,6 +198,13 @@ export function submitTurn(lesson: Lesson, action: Action, answer = '', pointing
     ...generation(generate),
   });
 }
+export const prepareVoice = (id: string, version: number, signal: AbortSignal) =>
+  send<{ ready: number; total: number; stopped: boolean }>(
+    'lessons/' + id + '/prepare-voice',
+    { version, online_voice: true },
+    signal,
+  );
+
 export const dispatch = (lesson: Lesson, voice: boolean) =>
   send<{ status: string }>('lessons/' + lesson.id + '/robot', {
     version: lesson.version,

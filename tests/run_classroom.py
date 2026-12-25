@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 
 
-def run(*, extension=False, races=False):
+def run(*, extension=False, races=False, voice=False):
     if not (ROOT / "frontend/dist/index.html").is_file():
         raise RuntimeError("Build the frontend first.")
     with tempfile.TemporaryDirectory() as folder:
@@ -29,6 +29,7 @@ def run(*, extension=False, races=False):
             WUKONG_TRANSFER_DIR=str(tmp / "transfer"),
             WUKONG_PAIR_FILE=str(tmp / "unpaired"),
             WUKONG_ADB_PATH=str(tmp / "no-adb"),
+            WUKONG_AVA_CACHE=str(tmp / "ava"),
             WUKONG_PAUSE_MOTION="1",
             WUKONG_SPEAKING_KEYCHAIN="0",
             DEEPSEEK_API_KEY="",
@@ -58,16 +59,17 @@ def run(*, extension=False, races=False):
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         url = f"http://127.0.0.1:{port}"
+        host = ["classroom:app"]
+        if extension:
+            host = ["tests.test_classroom_extensions:extension_app", "--factory"]
+        elif voice:
+            host = ["tests.test_classroom_narration:narration_app", "--factory"]
         server = subprocess.Popen(
             [
                 sys.executable,
                 "-m",
                 "uvicorn",
-                *(
-                    ["tests.test_classroom_extensions:extension_app", "--factory"]
-                    if extension
-                    else ["classroom:app"]
-                ),
+                *host,
                 "--host",
                 "127.0.0.1",
                 "--port",
@@ -95,6 +97,8 @@ def run(*, extension=False, races=False):
                 driver = "classroomExtension"
             elif races:
                 driver = "classroomRaces"
+            elif voice:
+                driver = "classroomVoice"
             subprocess.run(
                 ["node", f"tests/{driver}.cjs"],
                 cwd=ROOT,
@@ -123,5 +127,10 @@ if __name__ == "__main__":
         "--races",
         action="store_true",
         help="Test stale tabs and delayed classroom actions.",
+    )
+    scenario.add_argument(
+        "--voice",
+        action="store_true",
+        help="Check consent and rolling preparation against a local WAV fixture.",
     )
     run(**vars(parser.parse_args()))
