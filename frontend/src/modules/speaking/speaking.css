@@ -1,12 +1,12 @@
 .welcome {
   min-height: 100%;
-  background: #f6f5ef;
-  color: #1b3741;
+  background: #f6f6fc;
+  color: #212541;
   font: 16px/1.7 system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --green: #116859;
-  --ink: #1b3741;
-  --muted: #627476;
-  --border: #e5e4de;
+  --accent: #5146cb;
+  --ink: #212541;
+  --muted: #626981;
+  --border: #e1e2f1;
   overflow-wrap: anywhere;
 }
 
@@ -23,7 +23,7 @@
 
 .welcome button:focus-visible,
 .welcome summary:focus-visible {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -38,7 +38,7 @@
   flex-wrap: wrap;
   gap: 14px;
   background: #ffffff;
-  border-bottom: 1px solid #e5e4dd;
+  border-bottom: 1px solid #e4e5f1;
   padding: 10px max(4vw, calc((100% - 1140px) / 2));
 }
 
@@ -46,7 +46,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--green);
+  color: var(--accent);
   font-size: 20px;
 }
 
@@ -66,18 +66,18 @@
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
-  border: 1px solid #d6dcd8;
+  border: 1px solid #d7d9eb;
   border-radius: 10px;
   font-size: 14px;
   font-weight: 550;
   background: #ffffff;
-  color: var(--green);
+  color: var(--accent);
 }
 
 .welcome-header-actions > button:hover:enabled {
-  border-color: var(--green);
-  background: #e1f1e9;
-  color: #155544;
+  border-color: var(--accent);
+  background: #eeeeff;
+  color: #38328e;
 }
 
 .welcome-mode-switch {
@@ -85,7 +85,7 @@
   align-items: center;
   padding: 3px;
   border-radius: 11px;
-  background: #f0efe8;
+  background: #eeeff8;
   border: 1px solid #e3e2da;
   gap: 3px;
 }
@@ -99,13 +99,13 @@
   border: none;
   font-size: 13px;
   font-weight: 600;
-  color: #516667;
+  color: #5b617c;
   background: transparent;
 }
 
 .welcome-mode-switch button[aria-pressed='true'] {
   background: #ffffff;
-  color: var(--green);
+  color: var(--accent);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
@@ -129,7 +129,7 @@
   display: block;
   font-size: 12px;
   letter-spacing: 1.5px;
-  color: var(--green);
+  color: var(--accent);
   font-weight: 700;
 }
 
@@ -164,8 +164,8 @@
   border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
-  color: #627476;
-  background: #ecebe4;
+  color: #626981;
+  background: #eeeff8;
 }
 
 .welcome-stages li span {
@@ -175,13 +175,13 @@
 }
 
 .welcome-stages li.active {
-  background: var(--green);
+  background: var(--accent);
   color: #ffffff;
 }
 
 .welcome-stages li.passed {
-  background: #dfeee7;
-  color: #116859;
+  background: #ebeaff;
+  color: #5146cb;
 }
 
 .welcome-error {
@@ -234,7 +234,7 @@
   display: block;
   font-size: 12px;
   letter-spacing: 1.4px;
-  color: var(--green);
+  color: var(--accent);
   font-weight: 700;
 }
 
@@ -253,7 +253,7 @@
 }
 
 .welcome-guide-box {
-  background: #f8f7f2;
+  background: #f8f8fe;
   border: 1px solid #e6e5dc;
   border-radius: 16px;
   padding: 18px 20px;
@@ -281,7 +281,7 @@
 }
 
 .welcome-guide-box li::marker {
-  color: var(--green);
+  color: var(--accent);
   font-weight: 700;
 }
 
@@ -300,7 +300,7 @@
 }
 
 .welcome-guide-box li.heard small {
-  color: var(--green);
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -318,15 +318,15 @@
   gap: 10px;
   padding: 11px 22px;
   border-radius: 12px;
-  border: 1px solid var(--green);
-  background: var(--green);
+  border: 1px solid var(--accent);
+  background: var(--accent);
   color: #ffffff;
   font-size: 15px;
   font-weight: 650;
 }
 
 .welcome-primary:hover:enabled {
-  background: #0d5649;
+  background: #171165;
 }
 
 .welcome-secondary {
@@ -336,16 +336,16 @@
   gap: 8px;
   padding: 10px 18px;
   border-radius: 12px;
-  border: 1px solid #d6dcd8;
+  border: 1px solid #d7d9eb;
   background: #ffffff;
-  color: var(--green);
+  color: var(--accent);
   font-size: 14px;
   font-weight: 600;
 }
 
 .welcome-secondary:hover:enabled {
-  border-color: var(--green);
-  background: #e1f1e9;
+  border-color: var(--accent);
+  background: #eeeeff;
 }
 
 .welcome-mode-note {
@@ -361,9 +361,9 @@
   gap: 14px;
   padding: 16px 18px;
   border-radius: 16px;
-  border: 1px solid #c9dfd4;
-  background: #eef6f2;
-  color: #145447;
+  border: 1px solid #c9c7e1;
+  background: #eeedf7;
+  color: #181269;
   margin-bottom: 20px;
 }
 
@@ -375,15 +375,15 @@
 .welcome-listening-status p {
   margin: 2px 0 0;
   font-size: 13.5px;
-  color: #365f56;
+  color: #3c3870;
 }
 
 .welcome-retry-inline {
   margin-left: auto;
   padding: 7px 14px;
   border-radius: 10px;
-  border: 1px solid var(--green);
-  background: var(--green);
+  border: 1px solid var(--accent);
+  background: var(--accent);
   color: #ffffff;
   font-size: 13px;
   font-weight: 600;
@@ -398,7 +398,7 @@
 }
 
 .welcome-companion {
-  background: #173f40;
+  background: #302a68;
   color: #ffffff;
   border-radius: 20px;
   padding: 22px;
@@ -409,12 +409,12 @@
   font-size: 11px;
   letter-spacing: 1.4px;
   font-weight: 700;
-  color: #b5dbcb;
+  color: #cbc9fa;
   margin-bottom: 6px;
 }
 
 .welcome-goals .welcome-side-kicker {
-  color: var(--green);
+  color: var(--accent);
 }
 
 .welcome-companion b {
@@ -427,7 +427,7 @@
   display: block;
   margin-top: 4px;
   font-size: 13px;
-  color: #b5dbcb;
+  color: #cbc9fa;
 }
 
 .welcome-location {
@@ -440,14 +440,14 @@
   background: rgba(255, 255, 255, 0.12);
   font-size: 13.5px;
   font-weight: 600;
-  color: #eef9f4;
+  color: #eeedfa;
 }
 
 .welcome-side-desc {
   margin: 10px 0 0;
   font-size: 14px;
   line-height: 1.75;
-  color: #dcebe5;
+  color: #dcdbec;
 }
 
 .welcome-goals,
@@ -477,13 +477,13 @@
 }
 
 .welcome-goals ul li::marker {
-  color: var(--green);
+  color: var(--accent);
 }
 
 .welcome-phrases {
   font-family: Georgia, serif;
   font-size: 14px;
-  color: #1b3741;
+  color: #212541;
 }
 
 /* Map Card Header & Architectural Floorplan */
@@ -504,8 +504,8 @@
 .welcome-floor-pill {
   padding: 5px 12px;
   border-radius: 999px;
-  background: #e4f1eb;
-  color: var(--green);
+  background: #eeedff;
+  color: var(--accent);
   font-size: 13px;
   font-weight: 650;
 }
@@ -513,8 +513,8 @@
 .welcome-map-frame {
   border-radius: 16px;
   overflow: hidden;
-  border: 1px solid #dde4dd;
-  background: #f3f4ef;
+  border: 1px solid #dddce5;
+  background: #efeef4;
 }
 
 .welcome-map {
@@ -539,10 +539,10 @@
   align-items: center;
   gap: 16px;
   padding: 10px 14px;
-  border-top: 1px solid #e0e6e0;
+  border-top: 1px solid #e0dfe7;
   background: #fafaf7;
   font-size: 12px;
-  color: #516667;
+  color: #5b617c;
 }
 
 .welcome-map-legend span {
@@ -562,11 +562,11 @@
 }
 
 .legend-dashed {
-  border-top: 3px dashed #116859;
+  border-top: 3px dashed #5146cb;
 }
 
 .legend-confirmed {
-  border-top: 4px solid #116859;
+  border-top: 4px solid #5146cb;
 }
 
 /* Route Board & Companion Controls */
@@ -603,7 +603,7 @@
 
 .tag-pref {
   background: rgba(181, 219, 203, 0.2);
-  color: #d8f5e7;
+  color: #d7d5f8;
   border: 1px solid rgba(181, 219, 203, 0.35);
 }
 
@@ -658,7 +658,7 @@
 .welcome-options > div {
   padding: 11px 12px;
   border-radius: 12px;
-  border: 1px solid #ecebe4;
+  border: 1px solid #eeeff8;
   background: #fafaf7;
 }
 
@@ -721,8 +721,8 @@
 }
 
 .welcome-status {
-  color: #145447;
-  background: #e2f1ea;
+  color: #181269;
+  background: #e2e0f2;
 }
 
 .welcome-hint {
@@ -754,8 +754,8 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: #dff0e8;
-  color: var(--green);
+  background: #dfddf2;
+  color: var(--accent);
   flex-shrink: 0;
 }
 
@@ -767,8 +767,8 @@
   margin: 0 0 18px;
   padding: 12px 16px;
   border-radius: 12px;
-  background: #f4f8f6;
-  border: 1px solid #d5e5dd;
+  background: #f4f4f8;
+  border: 1px solid #d5d3e7;
   font-family: Georgia, serif;
   font-size: 16px;
   font-weight: 600;
@@ -778,7 +778,7 @@
 .welcome-result span + span::before {
   content: '→';
   margin: 0 8px;
-  color: var(--green);
+  color: var(--accent);
 }
 
 .welcome-done-actions {
@@ -790,12 +790,12 @@
 
 .welcome-done-actions .welcome-primary {
   background: #ffffff;
-  color: #173f40;
+  color: #302a68;
   border-color: #ffffff;
 }
 
 .welcome-done-actions .welcome-primary:hover:enabled {
-  background: #e1f1e9;
+  background: #eeeeff;
 }
 
 .welcome-done-actions .welcome-secondary {
@@ -826,7 +826,7 @@
 }
 
 .welcome-evidence-list li svg {
-  color: var(--green);
+  color: var(--accent);
   flex-shrink: 0;
 }
 
@@ -837,13 +837,13 @@
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #eef2f0;
+  background: #eeeef2;
   color: #4f6466;
 }
 
 .welcome-evidence-list li em[data-perf='independent'] {
-  background: #dff0e8;
-  color: #116859;
+  background: #dfddf2;
+  color: #5146cb;
 }
 
 .welcome-evidence-list li em[data-perf='assisted'] {
@@ -854,7 +854,7 @@
 .welcome-next-tip {
   margin: 14px 0 0;
   padding-top: 12px;
-  border-top: 1px solid #ecebe4;
+  border-top: 1px solid #eeeff8;
   font-size: 13.5px;
   color: #425a60;
 }
@@ -864,7 +864,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  background: #173f40;
+  background: #302a68;
   color: #ffffff;
   font-size: 13px;
   font-weight: 600;
@@ -890,7 +890,7 @@
 }
 
 .welcome-tools {
-  color: #1a4540;
+  color: #1e1a58;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -919,7 +919,7 @@
 
 .welcome-tools blockquote {
   padding: 9px 11px;
-  background: #edf4ed;
+  background: #edecf5;
   font-weight: 550;
   font-size: 14px;
   margin: 6px 0;
@@ -930,7 +930,7 @@
 .welcome-tools select,
 .welcome-tools textarea {
   background: #fbfaf6;
-  border: 1px solid #cddbd5;
+  border: 1px solid #cdccdc;
   border-radius: 8px;
   padding: 6px 8px;
   margin: 3px 4px 2px 0;
@@ -940,9 +940,9 @@
 
 .welcome-tools button:hover:enabled,
 .welcome-tools button[aria-pressed='true'] {
-  background: var(--green);
+  background: var(--accent);
   color: #ffffff;
-  border-color: var(--green);
+  border-color: var(--accent);
 }
 
 .welcome-tools fieldset {
@@ -968,14 +968,14 @@
   margin: 6px 0;
   padding: 6px 8px;
   border-radius: 8px;
-  background: #f6f5ef;
+  background: #f6f6fc;
   font-size: 12px;
-  color: #35525a;
+  color: #414969;
 }
 
 .welcome-tools summary {
   margin: 7px 0;
-  color: var(--green);
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -1008,18 +1008,18 @@
   }
 }
 
-.welcome-turn { margin: 10px 0; padding: 10px 12px; background: #edf6f2; border-radius: 10px; color: #14574b; }
+.welcome-turn { margin: 10px 0; padding: 10px 12px; background: #f2f1ff; border-radius: 10px; color: #373183; }
 .welcome-turn div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.welcome-turn button { background: white; border: 1px solid #b4d3c8; border-radius: 8px; padding: 4px 9px; font-size: 13px; }
-.welcome-turn button:hover { background: #d4ebe1; }
+.welcome-turn button { background: white; border: 1px solid #b3b1d6; border-radius: 8px; padding: 4px 9px; font-size: 13px; }
+.welcome-turn button:hover { background: #d4d2ed; }
 
-.voice-input { display:flex; align-items:center; gap:12px; margin-top:10px; color:#48615a; font-size:13px; line-height:1.45; }
-.voice-input button { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; background:#edf6f2; color:#116859; border-radius:9px; padding:9px 12px; font-weight:600; }
-.voice-input[data-listening=true] span { color:#096256; font-weight:600; }
-.voice-input[data-listening=true] span::before { content:''; display:inline-block; width:9px; height:9px; border-radius:50%; background:#15976b; margin-right:8px; }
+.voice-input { display:flex; align-items:center; gap:12px; margin-top:10px; color:#504d6f; font-size:13px; line-height:1.45; }
+.voice-input button { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; background:#f2f1ff; color:#5146cb; border-radius:9px; padding:9px 12px; font-weight:600; }
+.voice-input[data-listening=true] span { color:#18126c; font-weight:600; }
+.voice-input[data-listening=true] span::before { content:''; display:inline-block; width:9px; height:9px; border-radius:50%; background:#251ca4; margin-right:8px; }
 .volunteer-answer { display: flex; gap: 8px; margin-top: 12px; }
-.volunteer-answer input { min-width: 0; flex: 1; border: 1px solid #acbdb6; border-radius: 9px; padding: 8px 10px; font-size: 15px; }
-.volunteer-answer button { color: white; background: #116859; border-radius: 9px; padding: 8px 14px; }
+.volunteer-answer input { min-width: 0; flex: 1; border: 1px solid #acaabf; border-radius: 9px; padding: 8px 10px; font-size: 15px; }
+.volunteer-answer button { color: white; background: #5146cb; border-radius: 9px; padding: 8px 14px; }
 @media (min-width: 900px) and (max-width: 1100px) {
   .welcome-desk { padding: 14px 0 24px; width: 96%; }
   .welcome-heading { margin-bottom: 12px; }
@@ -1029,37 +1029,37 @@
   .welcome-map { max-height: 300px; }
 }
 
-.welcome-reaction { display: flex; gap: 10px; align-items: center; margin: 10px 0; padding: 7px 10px; background: #edf6f2; color: #14574b; border-radius: 10px; }
+.welcome-reaction { display: flex; gap: 10px; align-items: center; margin: 10px 0; padding: 7px 10px; background: #f2f1ff; color: #373183; border-radius: 10px; }
 .welcome-reaction svg { width: 86px; height: 48px; }
 .welcome-reaction b { font-size: 14px; }
-.welcome-reaction small { display: block; margin: 0; color: #42665d; font-size: 12px; }
+.welcome-reaction small { display: block; margin: 0; color: #494676; font-size: 12px; }
 .welcome-reaction .wukong-act-tilt_head { animation-iteration-count: 1; }
 .welcome-reaction .wukong-act-raise_hand svg > g:first-child { transform-origin: 162px 56px; animation: welcomeInvite .75s ease-out; }
 @keyframes welcomeInvite { from { transform: rotate(100deg); } to { transform: rotate(0); } }
-.welcome-stand { padding: 10px 14px; border: 1px solid var(--green); border-radius: 10px; color: var(--green); white-space: nowrap; }
+.welcome-stand { padding: 10px 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .welcome-reaction * { animation: none !important; } }
 
-.lesson-choice {display:inline-flex;gap:4px;background:#edf2ef;border-radius:12px;padding:4px;margin-bottom:12px}
-.lesson-choice button{font-size:14px;color:#46615b;border-radius:9px;padding:7px 12px}
-.lesson-choice [aria-pressed=true]{color:white;background:#116859}
-.lesson-plan{border-left:3px solid #1f806a;background:#edf6f2;border-radius:0 12px 12px 0;padding:14px 18px;margin:16px 0;color:#205348}
+.lesson-choice {display:inline-flex;gap:4px;background:#edecf3;border-radius:12px;padding:4px;margin-bottom:12px}
+.lesson-choice button{font-size:14px;color:#4e4b6f;border-radius:9px;padding:7px 12px}
+.lesson-choice [aria-pressed=true]{color:white;background:#5146cb}
+.lesson-plan{border-left:3px solid #221a99;background:#f2f1ff;border-radius:0 12px 12px 0;padding:14px 18px;margin:16px 0;color:#241f67}
 .lesson-plan p{font-size:14px;margin-top:5px}
 .workshop .welcome-stages{gap:4px}
 .workshop .welcome-stages li{font-size:12px;padding:5px 8px}
 .workshop .welcome-heading h1{font-size:clamp(24px,2.8vw,34px)}
 .lesson-step,.lesson-routes p{display:flex;justify-content:space-between;align-items:center;gap:4px}
-.lesson-step b,.lesson-point{color:var(--green)}
-.lesson-step span,.lesson-routes p{font-size:13px;color:#465f61}
+.lesson-step b,.lesson-point{color:var(--accent)}
+.lesson-step span,.lesson-routes p{font-size:13px;color:#4e4b6f}
 .lesson-routes p{margin:5px 0}
 .lesson-routes span{font-weight:600}
-.workshop progress{display:block;width:100%;height:6px;margin:8px 0;accent-color:#128068}
+.workshop progress{display:block;width:100%;height:6px;margin:8px 0;accent-color:#20188d}
 .lesson-goal{font-size:16px;font-weight:600;margin:8px 0}
 .lesson-speech{font:19px/1.34 Georgia,serif;margin:10px 0;color:white}
 .workshop .welcome-map-legend{display:none}
 .workshop .welcome-map{max-height:clamp(225px,37vh,360px)}
 .workshop .welcome-turn{margin-bottom:0}
-.workshop .welcome-turn b,.workshop .welcome-companion .welcome-reaction b{color:#14574b;font-size:14px}
-.lesson-review summary{font-weight:600;color:#116859}
+.workshop .welcome-turn b,.workshop .welcome-companion .welcome-reaction b{color:#373183;font-size:14px}
+.lesson-review summary{font-weight:600;color:#5146cb}
 .lesson-review p{margin:10px 0}
 .lesson-review small{color:#52676a}
 .lesson-shake{animation:lessonShake .9s ease}
@@ -1068,27 +1068,27 @@
 @keyframes lessonWave{from{transform:rotate(-100deg)}to{transform:rotate(0)}}
 @media (min-width: 901px) { .workshop .welcome-desk { width: min(92%, 1140px); } }
 
-.turn-note{display:flex;align-items:center;gap:10px;background:#e8f6f0;color:#135849;border-radius:10px;padding:7px 10px;margin:8px 0;font-size:14px;line-height:1.45}
-.turn-note b{white-space:nowrap;background:#116859;color:#fff;border-radius:6px;font-size:12px;padding:3px 7px}
+.turn-note{display:flex;align-items:center;gap:10px;background:#e8e7f7;color:#18126c;border-radius:10px;padding:7px 10px;margin:8px 0;font-size:14px;line-height:1.45}
+.turn-note b{white-space:nowrap;background:#5146cb;color:#fff;border-radius:6px;font-size:12px;padding:3px 7px}
 .turn-check{background:#fff3de;color:#754411}
 .turn-check b{background:#8a4c0d}
-.review-note{display:block;color:#116859!important}
+.review-note{display:block;color:#5146cb!important}
 .workshop .turn-note + .lesson-goal{margin:6px 0}
 .workshop .turn-note ~ .welcome-map-frame .welcome-map{max-height:clamp(205px,33vh,325px)}
 .workshop .lesson-point{display:block;margin-top:5px}
 @media (prefers-reduced-motion:no-preference){.turn-note{animation:feedbackAppear .22s ease-out}}
 @keyframes feedbackAppear{from{transform:translateY(3px);opacity:.55}to{transform:translateY(0);opacity:1}}
 .tutor-connect{margin-top:10px;font-size:13px;line-height:1.6}
-.tutor-connect button,.tutor-connect input{font:inherit;color:#135b4d;background:white;border:1px solid #9fc9bc;border-radius:8px;padding:4px 9px;margin-right:8px}
+.tutor-connect button,.tutor-connect input{font:inherit;color:#19136f;background:white;border:1px solid #9e9bcd;border-radius:8px;padding:4px 9px;margin-right:8px}
 .tutor-connect summary{cursor:pointer;margin:4px 0}
-.workshop .tutor-status{font-size:12px;color:#baf4da;margin-left:10px;display:inline}
+.workshop .tutor-status{font-size:12px;color:#bebbf3;margin-left:10px;display:inline}
 .workshop .tutor-resume{color:white;text-decoration:underline;margin-top:8px;font-size:13px}
 
-.lesson-observe {margin-top:9px;font-size:13px;color:#e0f0ec}
+.lesson-observe {margin-top:9px;font-size:13px;color:#e0def2}
 .lesson-observe label {display:flex;align-items:center;justify-content:space-between;gap:5px}
-.lesson-observe select {border:1px solid #81afa4;border-radius:7px;padding:3px;background:#164d44;color:#fff;font:inherit;cursor:pointer}
+.lesson-observe select {border:1px solid #807cb4;border-radius:7px;padding:3px;background:#191463;color:#fff;font:inherit;cursor:pointer}
 .lesson-observe span {display:block;color:#ffe5a4;margin-top:5px}
-.workshop .offer-english {font:16px/1.25 Georgia,serif;color:#12453c;margin:0 0 4px}
+.workshop .offer-english {font:16px/1.25 Georgia,serif;color:#15105b;margin:0 0 4px}
 
 @media (min-width: 901px) and (max-height: 820px) {
   .workshop .welcome-card:not(.welcome-map-card) { padding:18px 22px; }
@@ -1098,12 +1098,12 @@
   .workshop .welcome-card-actions { gap:10px; }
 }
 
-.mic-source {font:inherit; font-weight:600; padding:6px 5px; border:1px solid #91b8ad; color:#12594d; background:white; border-radius:8px; }
+.mic-source {font:inherit; font-weight:600; padding:6px 5px; border:1px solid #908dbc; color:#18126c; background:white; border-radius:8px; }
 .mic-source:disabled {opacity:1}
 .voice-input .mic-source {flex:none}
 .lesson-instruction{display:flex;align-items:center;gap:6px;justify-content:space-between}
-.gesture-demo{flex:none;display:flex;align-items:center;color:#17584e;font-size:13px;border-radius:10px;background:#eef7f3;padding:0 9px 0 0}
-.gesture-demo small{display:block;color:#44635d;font-size:11px}
+.gesture-demo{flex:none;display:flex;align-items:center;color:#1a136f;font-size:13px;border-radius:10px;background:#f1f0ff;padding:0 9px 0 0}
+.gesture-demo small{display:block;color:#4b4872;font-size:11px}
 .gesture-demo .demo-leg{transform-origin:44px 45px}
 .gesture-demo .demo-arm{transform-origin:39px 31px}
 @media(prefers-reduced-motion:no-preference){
@@ -1118,8 +1118,8 @@
 @keyframes lessonStep{0%,100%{transform:rotate(0)}25%{transform:rotate(-31deg) translateY(-3px)}75%{transform:rotate(28deg)}}
 @keyframes lessonOpen{0%,100%{transform:rotate(0)}35%,72%{transform:rotate(72deg)}}
 
-.welcome-header-actions > .restart-button { background:#e1f4ec; border-color:#a1d7c1; }
-.lesson-restart { margin:auto; width:min(440px,92vw); padding:24px; border:0; border-radius:18px; color:#153d3b; background:white; box-shadow:0 14px 70px #132d3844; }
+.welcome-header-actions > .restart-button { background:#e1dff6; border-color:#a09cdc; }
+.lesson-restart { margin:auto; width:min(440px,92vw); padding:24px; border:0; border-radius:18px; color:#191550; background:white; box-shadow:0 14px 70px #132d3844; }
 .lesson-restart::backdrop { background:#10283280; }
 .lesson-restart h2 { font-size:21px; margin:0 0 12px; }
 .lesson-restart p { font-size:15px; line-height:1.6; margin:8px 0; }
@@ -1131,34 +1131,34 @@
 }
 
 .lesson-restart label { display:flex; gap:8px; align-items:center; margin:10px 0; font-size:15px; }
-.lesson-restart input { width:17px; height:17px; accent-color:var(--green); }
+.lesson-restart input { width:17px; height:17px; accent-color:var(--accent); }
 .lesson-script-choice { display:flex; gap:8px; align-items:center; padding:6px 0; }
 .lesson-script { display:flex; gap:10px; align-items:center; padding:8px 12px; margin:6px 0; background:#edf4fa; color:#153756; font-size:16px; line-height:1.35; border-radius:10px; }
-.lesson-script[data-listening=true] { color:#065239; background:#e3f6ed; }
+.lesson-script[data-listening=true] { color:#15105c; background:#e3e1f8; }
 .lesson-script button { flex:none; border:1px solid currentColor; border-radius:8px; color:inherit; background:white; padding:6px; font-size:13px; }
 
 .speaking-reflection { margin: 16px 0 20px; line-height: 1.55; }
 .speaking-reflection h3 { margin: 18px 0 8px; font-size: 16px; }
-.reflection-pair { padding: 14px 16px; background: #f4f7f5; border-radius: 12px; margin: 8px 0; }
+.reflection-pair { padding: 14px 16px; background: #f4f4f7; border-radius: 12px; margin: 8px 0; }
 .reflection-pair div { display: grid; grid-template-columns: 4.5em 1fr; gap: 10px; align-items: baseline; }
-.reflection-pair div + div { margin-top: 6px; color: var(--green); }
-.reflection-quote { border-left: 3px solid #80bba7; padding-left: 14px; margin: 10px 0; }
+.reflection-pair div + div { margin-top: 6px; color: var(--accent); }
+.reflection-quote { border-left: 3px solid #7f7ac1; padding-left: 14px; margin: 10px 0; }
 .reflection-quote p, .reflection-pair p { font-size: 14px; margin: 5px 0 0; color: #4b6468; }
-.reflection-check, .practice-check { padding: 8px 12px; border-radius: 10px; background: #e6f4ee; color: #125948; font-size: 14px; }
+.reflection-check, .practice-check { padding: 8px 12px; border-radius: 10px; background: #e6e5f5; color: #18126c; font-size: 14px; }
 .practice-check { margin-top: 6px; }
 .practice-check b { margin-right: 6px; }
 .practice-target { border-top: 1px solid #ffffff38; padding-top: 10px; margin-top: 14px; }
 .practice-target strong { display: block; margin-top: 4px; }
 
-.lesson-focus {background:#eef8f3;border:1px solid #bcdfd2;border-radius:14px;padding:14px;color:#194d43}
+.lesson-focus {background:#eeedf9;border:1px solid #bbb9e2;border-radius:14px;padding:14px;color:#1d1862}
 .lesson-focus b,.lesson-focus small {display:block;font-size:14px;line-height:1.5}
 .lesson-focus small + b {margin-top:10px}
 .lesson-focus p {margin:8px 0 12px;font-size:17px}
 .lesson-focus div,.lesson-focus footer {display:flex;align-items:center;justify-content:space-between;gap:8px}
-.lesson-focus div button {flex:1;padding:10px 4px;border-radius:9px;background:white;color:#105848;border:1px solid #80b5a4}
-.lesson-focus div button:hover {background:#116859;color:white}
+.lesson-focus div button {flex:1;padding:10px 4px;border-radius:9px;background:white;color:#181269;border:1px solid #7f7bba}
+.lesson-focus div button:hover {background:#5146cb;color:white}
 .lesson-focus footer {margin-top:9px;font-size:13px}
-.lesson-focus footer button {color:#405e56;text-decoration:underline;padding:6px}
+.lesson-focus footer button {color:#47446d;text-decoration:underline;padding:6px}
 
 /* The actual lesson area narrows when the desktop mirror rail opens. */
 .welcome-columns > *, .welcome-columns-map > * { min-width: 0; }

@@ -256,7 +256,7 @@ export function TelemetryDrawer({
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-900">本地适配器与模型状态</span>
                 <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-600">
-                  <KeyRound className="h-3 w-3 text-[#116859]" />
+                  <KeyRound className="h-3 w-3 text-[#5146cb]" />
                   {hasApiKey ? '全局模型已配置' : '规则模式（顶栏可配）'}
                 </span>
               </div>

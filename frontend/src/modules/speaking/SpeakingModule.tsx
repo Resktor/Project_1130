@@ -381,7 +381,7 @@ export default function SpeakingModule(_props: CourseModuleProps) {
       <header className="welcome-topbar">
         <div className="welcome-brand">
           <MessageSquare size={20} />
-          <strong>悟空伴学 · 情境口语</strong>
+          <strong>情境口语</strong>
         </div>
 
         {playing && (

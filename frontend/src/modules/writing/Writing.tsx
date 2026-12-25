@@ -992,7 +992,7 @@ export default function Writing() {
         <header>
           <strong>
             <Feather />
-            悟空伴学 · 英语写作
+            英语写作
           </strong>
           <button
             disabled={busy}

@@ -39,11 +39,11 @@ export function ListeningAtomicCard({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-xl font-bold text-[#1b3741]">{propsData.titleZh}</h3>
-          <p className="mt-1 text-sm text-[#627476]">{propsData.subtitleZh}</p>
+          <h3 className="text-xl font-bold text-[#212541]">{propsData.titleZh}</h3>
+          <p className="mt-1 text-sm text-[#626981]">{propsData.subtitleZh}</p>
         </div>
 
-        <div className="flex items-center gap-1 rounded-xl bg-[#f0efe8] p-1 text-xs">
+        <div className="flex items-center gap-1 rounded-xl bg-[#eeeff8] p-1 text-xs">
           {([0.75, 1.0] as PlaybackRate[]).map((rate) => (
             <button
               key={rate}
@@ -51,8 +51,8 @@ export function ListeningAtomicCard({
               onClick={() => onChangePlaybackRate(rate)}
               className={`rounded-lg px-3 py-1.5 font-mono text-xs font-semibold transition ${
                 playbackRate === rate
-                  ? 'bg-white text-[#116859] shadow-2xs'
-                  : 'text-[#516667] hover:text-[#1b3741]'
+                  ? 'bg-white text-[#5146cb] shadow-2xs'
+                  : 'text-[#5b617c] hover:text-[#212541]'
               }`}
             >
               {rate}x

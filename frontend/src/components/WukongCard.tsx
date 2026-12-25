@@ -87,7 +87,7 @@ export function WukongDigitalMirrorSvg({
   const glowColor = isSilent
     ? '#64748b'
     : isHappy
-      ? '#34d399'
+      ? '#382cdb'
       : isFocus
         ? '#f43f5e'
         : isListen
@@ -121,19 +121,19 @@ export function WukongDigitalMirrorSvg({
       {/* Right Arm Indicator (raised hand inviting student to speak) */}
       {(gesture === 'both_cheer' || gesture === 'left_invite') && (
         <g className="lesson-left-arm">
-          <path d="M23 56 L8 29" stroke="#10b981" strokeWidth="7" strokeLinecap="round" />
-          <circle cx="8" cy="27" r="5" fill="#34d399" />
+          <path d="M23 56 L8 29" stroke="#2b20bc" strokeWidth="7" strokeLinecap="round" />
+          <circle cx="8" cy="27" r="5" fill="#382cdb" />
         </g>
       )}
       {invitingSpeak && gesture !== 'left_invite' && (
         <g>
           <path
             d="M162 56 L176 34"
-            stroke="#10b981"
+            stroke="#2b20bc"
             strokeWidth="7"
             strokeLinecap="round"
           />
-          <circle cx="177" cy="31" r="4.5" fill="#34d399" />
+          <circle cx="177" cy="31" r="4.5" fill="#382cdb" />
         </g>
       )}
 

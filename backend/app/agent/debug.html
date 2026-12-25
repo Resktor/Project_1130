@@ -1,22 +1,22 @@
 <!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>悟空 · Agent 调试台</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;max-width:1260px;padding:3vw;color:#172e39;background:#f1f5f5;font:15px/1.6 system-ui}
+*{box-sizing:border-box}body{margin:auto;max-width:1260px;padding:3vw;color:#212541;background:#f6f6fc;font:15px/1.6 system-ui}
 header,form,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h1{font-size:25px}h2{font-size:16px;margin:0 0 12px}
-strong{color:#00776d}input,select,button{font:inherit;padding:7px 12px;border:1px solid #cad7d7;border-radius:7px;background:white}
-button{cursor:pointer}button:hover,button[type=submit]{background:#065d5c;color:white}article{background:white;border-radius:14px;padding:18px;min-width:0}
+strong{color:#4b3fc5}input,select,button{font:inherit;padding:7px 12px;border:1px solid #d6d7e9;border-radius:7px;background:white}
+button{cursor:pointer}button:hover,button[type=submit]{background:#5146cb;color:white}article{background:white;border-radius:14px;padding:18px;min-width:0}
 main{display:grid;grid-template-columns:2fr 3fr;gap:16px;margin:20px 0}pre,code{font:13px/1.7 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 #timeline{height:55vh;overflow:auto}section{padding:10px 0;border-bottom:1px solid #ddd}small{color:#516876}#sid{flex:1}#msg{color:#ae4529}
 [hidden]{display:none!important}input,select,button{min-width:0;max-width:100%}button:disabled{opacity:.5;cursor:default}
-button:focus-visible,input:focus-visible{outline:3px solid #088b82;outline-offset:2px}
+button:focus-visible,input:focus-visible{outline:3px solid #20188e;outline-offset:2px}
 #practiceSetup{margin-top:12px;padding:16px 18px;border-radius:12px;background:#fff}
 #practiceSetup p{margin:0 0 10px;flex-basis:100%}#practiceSetup label{display:flex;align-items:center;gap:6px}
-#practiceSetup input{accent-color:#065d5c;width:17px;height:17px}
+#practiceSetup input{accent-color:#5146cb;width:17px;height:17px}
 #lessonLine{font-size:20px;line-height:1.4;font-weight:600;margin:14px 0 4px}
 #lessonGoal,#coachPlan,#coachText{margin:6px 0}#coachPlan{display:block}
-#invitation,#reviewBlock{margin:14px 0;padding:14px;border-radius:10px;background:#e5f5f1}
-#invitation p,#reviewPrompt{margin:0 0 9px}#coachText{color:#00695f;font-weight:600}
-#coachAccept,#practiceOpen,#startPractice{background:#065d5c;color:white}
+#invitation,#reviewBlock{margin:14px 0;padding:14px;border-radius:10px;background:#e5e3f7}
+#invitation p,#reviewPrompt{margin:0 0 9px}#coachText{color:#4736be;font-weight:600}
+#coachAccept,#practiceOpen,#startPractice{background:#5146cb;color:white}
 #send,#routes,#coachControls{margin:12px 0}#answer,#reviewAnswer{flex:1 1 150px}
 #reviewForm,#coachControls,#routes{flex-wrap:wrap}#quiet[aria-pressed=true]{background:#19384a;color:#fff}
 #msg{overflow-wrap:anywhere}#statePanel{margin:12px 0}body.replaying :is(#send,#routes,#controls,#focus,#practiceSetup,#coach,#practiceOpen,#create){pointer-events:none;opacity:.6}

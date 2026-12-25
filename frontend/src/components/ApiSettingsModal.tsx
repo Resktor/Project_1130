@@ -111,11 +111,11 @@ export function ApiSettingsModal({
       aria-modal="true"
       aria-labelledby="api-settings-title"
     >
-      <div className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-[#e5e4dd] bg-white shadow-2xl">
+      <div className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-[#e4e5f1] bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <div className="flex items-center gap-2">
-            <KeyRound className="h-5 w-5 text-[#116859]" />
-            <h2 id="api-settings-title" className="text-base font-semibold text-[#1b3741]">
+            <KeyRound className="h-5 w-5 text-[#5146cb]" />
+            <h2 id="api-settings-title" className="text-base font-semibold text-[#212541]">
               全局模型配置
             </h2>
           </div>
@@ -133,11 +133,11 @@ export function ApiSettingsModal({
           <div
             className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs ${
               enabled && hasEndpoint
-                ? 'border-[#b9dbcc] bg-[#eef7f3] text-[#174a3f]'
-                : 'border-slate-200 bg-[#f8f7f2] text-[#425a60]'
+                ? 'border-[#b8b6de] bg-[#f1f0ff] text-[#1a155f]'
+                : 'border-slate-200 bg-[#f8f8fe] text-[#425a60]'
             }`}
           >
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#116859]" />
+            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#5146cb]" />
             <div>
               所有课程单元共用本配置，支持 OpenAI 兼容接口与本地免 Key 服务器。密钥仅保存在本机浏览器，留空将尝试使用后端{' '}
               <code>.env</code> 配置；关闭总开关时自动使用本地规则引擎。
@@ -154,7 +154,7 @@ export function ApiSettingsModal({
               value={form.apiBaseUrl}
               onChange={(e) => setForm({ ...form, apiBaseUrl: e.target.value })}
               placeholder="https://api.deepseek.com/v1 或 http://127.0.0.1:11434/v1"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-[#116859] focus:ring-2 focus:ring-[#116859]/15"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-[#5146cb] focus:ring-2 focus:ring-[#5146cb]/15"
             />
           </div>
 
@@ -167,7 +167,7 @@ export function ApiSettingsModal({
               value={form.apiKey}
               onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
               placeholder="sk-...（仅保存在本地浏览器 localStorage）"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-[#116859] focus:ring-2 focus:ring-[#116859]/15"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-[#5146cb] focus:ring-2 focus:ring-[#5146cb]/15"
             />
           </div>
 
@@ -180,23 +180,23 @@ export function ApiSettingsModal({
               value={form.model}
               onChange={(e) => setForm({ ...form, model: e.target.value })}
               placeholder="deepseek-flash"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-[#116859] focus:ring-2 focus:ring-[#116859]/15"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-[#5146cb] focus:ring-2 focus:ring-[#5146cb]/15"
             />
           </div>
 
           {/* Universal 4 Learning Support Switches (shared across all units) */}
           <div className="space-y-2.5">
-            <label className="block cursor-pointer rounded-xl border border-[#cfe5da] bg-[#eef7f3] p-3 text-xs text-[#174a3f]">
+            <label className="block cursor-pointer rounded-xl border border-[#cfcde7] bg-[#f1f0ff] p-3 text-xs text-[#1a155f]">
               <span className="flex items-center gap-2 font-semibold">
                 <input
                   type="checkbox"
                   checked={enabled}
                   onChange={(e) => setEnabled(e.target.checked)}
-                  className="h-4 w-4 rounded accent-[#116859]"
+                  className="h-4 w-4 rounded accent-[#5146cb]"
                 />
                 本标签页启用大模型
               </span>
-              <span className="mt-1 block text-[11px] leading-relaxed text-[#386058]">
+              <span className="mt-1 block text-[11px] leading-relaxed text-[#3e3b71]">
                 所有课程单元通用。开启后自动复用上述模型接口；关闭时优先使用本地规则或后端默认配置。
               </span>
             </label>
@@ -207,7 +207,7 @@ export function ApiSettingsModal({
                   type="checkbox"
                   checked={observe}
                   onChange={(e) => setObserve(e.target.checked)}
-                  className="h-4 w-4 rounded accent-[#116859]"
+                  className="h-4 w-4 rounded accent-[#5146cb]"
                 />
                 允许悟空在停顿时短暂取景
               </span>
@@ -223,7 +223,7 @@ export function ApiSettingsModal({
                   checked={images}
                   disabled={!enabled || !observe}
                   onChange={(e) => setImages(e.target.checked)}
-                  className="h-4 w-4 rounded accent-[#116859]"
+                  className="h-4 w-4 rounded accent-[#5146cb]"
                 />
                 让大模型直接看悟空画面
               </span>
@@ -242,7 +242,7 @@ export function ApiSettingsModal({
                       type="checkbox"
                       checked={onlineVoice}
                       onChange={(e) => setOnlineVoice(e.target.checked)}
-                      className="h-4 w-4 rounded accent-[#116859]"
+                      className="h-4 w-4 rounded accent-[#5146cb]"
                     />
                     朗读个性化反馈
                   </span>
@@ -263,7 +263,7 @@ export function ApiSettingsModal({
                 onChange={(e) =>
                   setForm({ ...form, enableWukongVoice: e.target.checked })
                 }
-                className="h-4 w-4 rounded accent-[#116859]"
+                className="h-4 w-4 rounded accent-[#5146cb]"
               />
             </label>
           )}
@@ -294,7 +294,7 @@ export function ApiSettingsModal({
                 type="button"
                 disabled={testing}
                 onClick={() => void handleTestConnection()}
-                className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#b9dbcc] bg-[#eef7f3] px-2.5 text-xs font-medium text-[#116859] hover:bg-[#dfeee7] disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#b8b6de] bg-[#f1f0ff] px-2.5 text-xs font-medium text-[#5146cb] hover:bg-[#ebeaff] disabled:opacity-50"
               >
                 <Wifi className="h-3.5 w-3.5" />
                 {testing ? '测试中...' : '测试连接'}
@@ -311,7 +311,7 @@ export function ApiSettingsModal({
               </button>
               <button
                 type="submit"
-                className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#116859] px-4 text-xs font-semibold text-white hover:bg-[#0d5448]"
+                className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#5146cb] px-4 text-xs font-semibold text-white hover:bg-[#161164]"
               >
                 {savedToast ? (
                   <>

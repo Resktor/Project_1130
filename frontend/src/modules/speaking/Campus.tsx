@@ -1,13 +1,13 @@
 import { routes, type Materials, type NodeId, type Route, type Session } from './session';
 
-// Restrained architectural map palette aligned with WritingModule (#116859 emerald + neutral slate/earth tones)
+// Restrained architectural map palette aligned with WritingModule (#5146cb indigo + neutral slate/earth tones)
 export const ink: Record<NodeId, string> = {
   T: '#a35638',
   R: '#9c6a15',
   H: '#2f648a',
-  G: '#116859',
-  P: '#35525a',
-  D: '#116859',
+  G: '#5146cb',
+  P: '#414969',
+  D: '#5146cb',
 };
 
 const paths: Record<'G' | Route, string> = {
@@ -34,23 +34,23 @@ function ArchitecturalBase() {
 
       {/* Quiet architectural lawn quadrants */}
       <rect x="34" y="34" width="692" height="464" rx="14" fill="#eef1ea" stroke="#d9e0d7" strokeWidth="1.5" />
-      <rect x="64" y="148" width="76" height="172" rx="8" fill="#e2ebe1" />
-      <rect x="234" y="156" width="108" height="156" rx="8" fill="#e2ebe1" />
-      <rect x="418" y="156" width="108" height="156" rx="8" fill="#e2ebe1" />
-      <rect x="624" y="148" width="76" height="172" rx="8" fill="#e2ebe1" />
+      <rect x="64" y="148" width="76" height="172" rx="8" fill="#e5e4f4" />
+      <rect x="234" y="156" width="108" height="156" rx="8" fill="#e5e4f4" />
+      <rect x="418" y="156" width="108" height="156" rx="8" fill="#e5e4f4" />
+      <rect x="624" y="148" width="76" height="172" rx="8" fill="#e5e4f4" />
       <rect x="64" y="378" width="246" height="90" rx="8" fill="#e5ece4" />
       <rect x="450" y="378" width="246" height="90" rx="8" fill="#e5ece4" />
 
       {/* Clean architectural building footprints (plan view, no cartoon facades) */}
       {/* Student Center (North) */}
       <g>
-        <rect x="278" y="48" width="204" height="52" rx="6" fill="#ffffff" stroke="#c3cfc7" strokeWidth="1.8" />
-        <rect x="292" y="58" width="176" height="32" rx="3" fill="#f5f8f5" stroke="#dce5de" strokeWidth="1" />
+        <rect x="278" y="48" width="204" height="52" rx="6" fill="#ffffff" stroke="#d0d3e6" strokeWidth="1.8" />
+        <rect x="292" y="58" width="176" height="32" rx="3" fill="#f5f8f5" stroke="#e2e3ef" strokeWidth="1" />
       </g>
 
       {/* Library Building (West) */}
       <g>
-        <rect x="66" y="182" width="72" height="102" rx="6" fill="#ffffff" stroke="#c3cfc7" strokeWidth="1.8" />
+        <rect x="66" y="182" width="72" height="102" rx="6" fill="#ffffff" stroke="#d0d3e6" strokeWidth="1.8" />
         <line x1="66" y1="216" x2="138" y2="216" stroke="#e2e8e2" strokeWidth="1.2" />
         <line x1="66" y1="250" x2="138" y2="250" stroke="#e2e8e2" strokeWidth="1.2" />
       </g>
@@ -81,10 +81,10 @@ function ArchitecturalBase() {
 
       {/* Central Plaza circular architectural node */}
       <circle cx="380" cy="350" r="36" fill="#ffffff" stroke="#cdd7cf" strokeWidth="2" />
-      <circle cx="380" cy="350" r="24" fill="#f6f5ef" stroke="#dce3dc" strokeWidth="1.2" />
+      <circle cx="380" cy="350" r="24" fill="#f6f6fc" stroke="#dce3dc" strokeWidth="1.2" />
 
       {/* Main Gate entrance threshold (South) */}
-      <rect x="334" y="454" width="92" height="16" rx="4" fill="#ffffff" stroke="#c3cfc7" strokeWidth="1.5" />
+      <rect x="334" y="454" width="92" height="16" rx="4" fill="#ffffff" stroke="#d0d3e6" strokeWidth="1.5" />
 
       {/* Stair step hatching indicator on Library Terrace (attribute icon, distinct from dashed route state) */}
       <g transform="translate(154 258)" stroke="#a35638" strokeWidth="1.6" opacity="0.85">
@@ -96,15 +96,15 @@ function ArchitecturalBase() {
       {/* Minimal North Arrow & Scale Indicator */}
       <g transform="translate(64 68)" fill="#4d6760" textAnchor="middle">
         <circle r="16" fill="#ffffff" stroke="#d4ddd6" strokeWidth="1.2" />
-        <path d="M0 -10 L5 5 L0 2 L-5 5 Z" fill="#116859" />
+        <path d="M0 -10 L5 5 L0 2 L-5 5 Z" fill="#5146cb" />
         <text y="28" fontSize="11" fontWeight="700" letterSpacing="1">
           N
         </text>
       </g>
-      <g transform="translate(626 486)" fill="#627476">
-        <line x1="0" y1="0" x2="72" y2="0" stroke="#627476" strokeWidth="2" />
-        <line x1="0" y1="-4" x2="0" y2="4" stroke="#627476" strokeWidth="1.5" />
-        <line x1="72" y1="-4" x2="72" y2="4" stroke="#627476" strokeWidth="1.5" />
+      <g transform="translate(626 486)" fill="#626981">
+        <line x1="0" y1="0" x2="72" y2="0" stroke="#626981" strokeWidth="2" />
+        <line x1="0" y1="-4" x2="0" y2="4" stroke="#626981" strokeWidth="1.5" />
+        <line x1="72" y1="-4" x2="72" y2="4" stroke="#626981" strokeWidth="1.5" />
         <text x="36" y="-6" fontSize="10" fontWeight="600" textAnchor="middle">
           100 m
         </text>
@@ -118,8 +118,11 @@ export function Campus({
   map,
   onPoint,
 }: {
-  s: Session;
-  map: Materials;
+  s: Pick<Session,'chosenRoute'|'confirmedRoute'|'activePointing'|'candidate'|'retellIndex'> & {
+    currentDirective: Pick<Session["currentDirective"],"mapFocus">;
+    workshop?: {closed?:Route};
+  };
+  map: Pick<Materials,'nodes'|'routes'>;
   onPoint: (key: Route) => void;
 }) {
   const chosen = s.chosenRoute;
@@ -153,7 +156,7 @@ export function Campus({
 
           {/* Selected / Confirmed Route Overlay: dashed = pending confirmation, solid = confirmed */}
           {route && (
-            <g stroke="#116859" strokeLinecap="round" strokeLinejoin="round">
+            <g stroke="#5146cb" strokeLinecap="round" strokeLinejoin="round">
               <path d={paths.G + ' ' + route} stroke="#ffffff" strokeWidth="13" />
               {[paths.G, route].map((seg, i) => (
                 <path
@@ -166,7 +169,7 @@ export function Campus({
               ))}
               {!fixed && part > 0 && part < 4 && (
                 <path
-                  stroke="#1c9c7d"
+                  stroke="#665ace"
                   strokeWidth="15"
                   opacity="0.28"
                   d={part === 1 ? paths.G : route}
@@ -210,6 +213,7 @@ export function Campus({
               transform={`translate(${x} ${y})`}
               textAnchor="middle"
               role={pointing ? 'button' : undefined}
+              aria-pressed={pointing ? active : undefined}
               aria-label={pointing ? '指向 ' + label : undefined}
               tabIndex={pointing ? 0 : undefined}
               onClick={pointing}
@@ -233,7 +237,7 @@ export function Campus({
               )}
               <circle
                 r="15"
-                fill={isChosen ? '#116859' : ink[k]}
+                fill={isChosen ? '#5146cb' : ink[k]}
                 stroke="#ffffff"
                 strokeWidth="3"
               />
@@ -256,7 +260,7 @@ export function Campus({
                 y={labelOffsetY + 2}
                 fontSize="13.5"
                 fontWeight="700"
-                fill="#1b3741"
+                fill="#212541"
               >
                 {label}
               </text>
@@ -270,7 +274,7 @@ export function Campus({
                     width="136"
                     height="19"
                     rx="9.5"
-                    fill={routeMeta?.stairs ? '#faebe4' : '#e4f1eb'}
+                    fill={routeMeta?.stairs ? '#faebe4' : '#eeedff'}
                     stroke={routeMeta?.stairs ? '#e2c1b4' : '#c2ddd0'}
                     strokeWidth="1"
                   />
@@ -278,7 +282,7 @@ export function Campus({
                     y="3"
                     fontSize="10.5"
                     fontWeight="600"
-                    fill={routeMeta?.stairs ? '#8f3f24' : '#116859'}
+                    fill={routeMeta?.stairs ? '#8f3f24' : '#5146cb'}
                   >
                     {metaText}
                   </text>
