@@ -142,6 +142,24 @@ class TeachingSupport(ClassroomCase):
         self.correct()
         self.assertEqual(self.lesson["outcome"], "assisted")
 
+    def test_explicit_other_words_do_not_trigger_the_current_grammar_rule(self):
+        self.verb()
+        for question, word in (
+            ("headphones 是动词吗？", "耳机"),
+            ("gather 的过去式是什么？", "gathered"),
+        ):
+            self.turn("ask", question)
+            self.assertIn(word, self.lesson["clarification"])
+            self.assertNotIn("prepared", self.lesson["clarification"])
+            self.assertFalse(self.lesson["assisted"])
+        self.correct()
+        self.turn("next")
+        self.assertEqual(self.lesson["required_id"], "pro-q1")
+        self.turn("ask", "headphones 是什么意思？")
+        self.assertFalse(self.lesson["assisted"])
+        self.turn("ask", "gather 是什么意思？")
+        self.assertTrue(self.lesson["assisted"])
+
     def test_speaking_help_is_scoped_to_the_current_task_even_with_a_model(self):
         self.provider.side_effect = None
         self.provider.return_value = ('{"strategy":"focus"}', 1, "mock")

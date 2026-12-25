@@ -151,5 +151,5 @@ def hide_clue(view, snap):
     ]
     view["learning"] = learning
     for row in view["rounds"]:
-        if row["label"] == previous:
-            row["label"] = name
+        if row["label"] == previous or row["label"].startswith(previous + "（"):
+            row["label"] = name + row["label"][len(previous) :]

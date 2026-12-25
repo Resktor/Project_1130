@@ -175,7 +175,9 @@ async def clarify(ctx, question, *, store, consult=False):
                 c, ctx.config["course"]["unit"], snap["book_revision"]
             )
         if explanation := word_coach.explanation(book, snap["exercise"], question):
-            return explanation, word_coach.gives_clue(snap["exercise"], explanation)
+            return explanation, word_coach.gives_clue(
+                snap["exercise"], question, explanation
+            )
     for key in TRACK_TERMS.get(snap["track"], ()):
         if re.search(TERMS[key][0], question, re.IGNORECASE):
             return options[key]

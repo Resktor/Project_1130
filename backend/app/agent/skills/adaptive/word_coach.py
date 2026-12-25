@@ -104,8 +104,15 @@ def correction(item, answer):
     return None
 
 
-def gives_clue(item, reply):
+def gives_clue(item, question, reply):
     """Check the content actually shown, including examples and distractors."""
+    if item["response"] == "stress":
+        # Function words in an unrelated example cannot explain stress.
+        # A named content word or a quote covering the tested phrase can.
+        words = item["example"].split(",")
+        return any(
+            contains(question, word) and contains(reply, word) for word in words
+        ) or all(contains(reply, word) for word in words)
     if item["choices"]:
         # Compare the words, never the letter or index of an option.
         terms = [row["label"] for row in item["choices"]]
@@ -131,12 +138,15 @@ def explanation(book, item, question):
         question,
         re.IGNORECASE,
     )
+    named = tokens.intersection(vocabulary)
+    if named == {"gather"} and re.search(r"过去式|\bpast\b", question, re.IGNORECASE):
+        return "gather 表示「集合」。它的过去式是 gathered，在词尾加 ed。"
     if "prepare" in vocabulary and (
         "prepared" in tokens
         or (
             verb
             and (
-                asks_rule
+                (asks_rule and not (named - {"prepare"}))
                 or (
                     verb_question
                     and re.search(
