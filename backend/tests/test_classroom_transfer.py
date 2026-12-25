@@ -86,6 +86,14 @@ class RouteVariations(unittest.TestCase):
         item.facts.update(gap=25, unit="meters")
         for answer in ("25 m", "25 metres", "twenty five meters", "twenty-five metres"):
             self.assertTrue(curriculum.assess(item, "normal", answer).passed, answer)
+        for unsure in (
+            "25 metres?",
+            "26 米？",
+            "20 seconds？",
+            "maybe 25 m",
+            "25 or 10 meters",
+        ):
+            self.assertIsNone(curriculum.assess(item, "normal", unsure).passed, unsure)
         for wrong in (
             "twenty five seconds",
             "twenty four meters",

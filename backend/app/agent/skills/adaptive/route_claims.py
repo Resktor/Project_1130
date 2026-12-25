@@ -7,7 +7,7 @@ Unsupported scope or ambiguity asks for clarification without recording a miss.
 import re
 
 from ....speaking_language import NUMBERS, numeric
-from .curriculum import TARGETS, Grade
+from .curriculum import TARGETS, Grade, norm
 
 UNCLEAR = Grade(
     None,
@@ -23,8 +23,13 @@ QUANTITY = re.compile(
 )
 
 
-def grade_gap(facts, text):
+def grade_gap(facts, answer):
     """Parse one unsigned measurement, including spoken numbers under 100."""
+    if UNCERTAIN.search(answer.casefold()):
+        return Grade(
+            None, "unresolved", "请确认差值和英文单位后再提交。这次不计入对错。"
+        )
+    text = norm(answer)
     unit = facts["unit"]
     expected = facts["gap"]
     if facts.get("practice_conditions"):

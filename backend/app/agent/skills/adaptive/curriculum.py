@@ -208,7 +208,7 @@ def _speaking(item, answer):
     elif key == "units":
         from .route_claims import grade_gap
 
-        return grade_gap(facts, text)
+        return grade_gap(facts, answer)
     elif key == "comparison":
         from .route_claims import grade_route
 
