@@ -53,6 +53,10 @@ def _resume(snap, progress):
     retry = snap.get("retry_prior")
     if retry and retry["prior"] != history.INCOMPLETE:
         retry["prior"] = _partition(task["target"], retry["prior"])
+    if snap["track"] == "writing":
+        # Only the identity of an old variant changed. Preserve the actual
+        # ongoing assignment, draft, answer order and already issued tasks.
+        return
     # Keep the exact live question (including an old, unrelated practice
     # card). Replace only unissued plans that had no word identity.
     agenda = snap["extras"]
@@ -94,7 +98,7 @@ def migrate(c):
     rows = c.execute(
         """SELECT owner,student,unit,progress FROM course_student s
            WHERE EXISTS (SELECT 1 FROM course_book b
-                         WHERE b.unit=s.unit AND b.track IN ('listening','speaking'))"""
+                         WHERE b.unit=s.unit AND b.track IN ('listening','speaking','writing'))"""
     ).fetchall()
     for owner, student, unit, raw in rows:
         scope = (owner, student, unit)
@@ -118,7 +122,7 @@ def migrate(c):
                WHERE owner=? AND student=? AND status='paused'
                AND json_extract(config,'$.course.unit')=?
                AND json_extract(config,'$.skill')='textbook'
-               AND json_extract(snapshot,'$.track') IN ('listening','speaking')""",
+               AND json_extract(snapshot,'$.track') IN ('listening','speaking','writing')""",
             scope,
         ).fetchall():
             snap = json.loads(raw_snap)

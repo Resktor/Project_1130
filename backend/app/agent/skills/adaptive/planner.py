@@ -263,6 +263,13 @@ def revalidate(group, state):
             }
         )
     prior = state.get("last_success")
+    if prior and (variant := evidence.writing_id(prior["item"])) != prior["item"]:
+        # Replaying retained grades may confirm two genuinely different tasks.
+        # If only this checkpoint remains, it proves one independent answer.
+        updated = {**state, "last_success": {**prior, "item": variant}}
+        if state.get("mastered"):
+            updated.update(mastered=False, needs_review=True)
+        return updated
     if prior and evidence.basis(group, prior["item"]) != prior.get("basis"):
         updated = {**state, "mastered": False}
         updated.pop("last_success")
@@ -342,7 +349,10 @@ def _update(state, result, sid, now):
             # differ. Repeating the original at the start of a new lesson must
             # not mask a later transfer within that lesson.
             return
-        state["last_success"] = {"sid": sid, "item": result["item"]}
+        state["last_success"] = {
+            "sid": sid,
+            "item": evidence.writing_id(result["item"]),
+        }
         if basis := evidence.basis(result["target"], result["item"]):
             state["last_success"]["basis"] = basis
     else:

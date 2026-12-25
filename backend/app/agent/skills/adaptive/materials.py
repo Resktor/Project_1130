@@ -3,6 +3,7 @@
 import re
 import secrets
 
+from . import evidence
 from .curriculum import TARGETS, Exercise, contains, minimum
 
 INTERESTS = {
@@ -252,7 +253,7 @@ def writing(book, plan, options, recent):
         f"An online group about {noun} encourages quiet students to join their first campus event.",
     ]
     item, scene = select(
-        {f"{key}_{noun}_{i}": value for i, value in enumerate(contexts)}, recent
+        {f"{key}_{i}": value for i, value in enumerate(contexts)}, recent
     )
     question = {
         "writing_opinion": "这种使用方式对大学生的社交生活有帮助吗？用表示个人立场的句式写出观点。",
@@ -356,7 +357,7 @@ def extra_writing(book, plan, options, recent):
         ),
     ]
     item, (example, reason) = select(
-        {f"extra_{plan.target}_{noun}_{i}": scene for i, scene in enumerate(scenes)},
+        {f"extra_{plan.target}_{i}": scene for i, scene in enumerate(scenes)},
         recent,
     )
     claim = "Group chats can help new students make friends."
@@ -406,6 +407,9 @@ def extra_writing(book, plan, options, recent):
 
 
 def supplement(track, book, plan, options, recent):
+    if track == "writing":
+        # A change of student interest alone cannot turn a recent task into a new one.
+        recent = [evidence.writing_id(item) for item in recent]
     if plan.target == "kp_content_stress":
         return stress(book, plan, recent)
     if track == "speaking" and plan.point not in ("", "access", "priority", "branch"):

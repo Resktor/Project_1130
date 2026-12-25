@@ -1,5 +1,7 @@
 """Which correct answers can establish mastery, independent of their grade."""
 
+import re
+
 from fastapi import HTTPException
 
 from . import focus
@@ -56,12 +58,21 @@ def eligible(group, item, issue):
     return not required or issue == required
 
 
+def writing_id(item):
+    """Earlier writing tasks put the interest in the ID, even for identical choices."""
+    return re.sub(
+        r"^((?:extra_)?writing_[a-z]+)_(?:art|books|sports|technology)_(\d+)$",
+        r"\1_\2",
+        item,
+    )
+
+
 def test_id(item):
     # Two lead-in lengths use the same final line and the same listening
     # question. The textbook sentence cloze is a different task.
     if item.startswith("transfer:subject:audio"):
         return "transfer:subject:audio"
-    return item
+    return writing_id(item)
 
 
 def counts_as_review(group, item, outcome, issue):
