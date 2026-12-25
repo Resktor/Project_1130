@@ -6,12 +6,12 @@
 
 | 验证 | 结果 | 核对方式 |
 |---|---|---|
-| 后端回归 | 基线 253 项，改造后 342 项通过 | Python 3.12，临时 SQLite，包含独立进程、并发、取消和失败恢复 |
+| 后端回归 | 主分支基线 253 项，`34e47ed` 时 342 项，本轮 397 项通过 | Python 3.12，临时 SQLite，包含独立进程、并发、取消、语音准备和失败恢复 |
 | 新增课程 | 通过 | 单独运行词汇课和抽题工具，完成答错、重试、结课及记忆写入。进程未加载内置课程、USB 和无线设备模块。另通过独立服务 HTTP 接口验证教师不能直接执行仅限技能使用的工具 |
 | 课堂与个人记忆 | 通过 | 同一学生两节课可并发追加记录，旧题卡刷新后不误判，写作提示和模型历史工具不会读入口语弱项。注入写入故障后，重点、学情证据、快照与 KV 一起回滚 |
 | 新技能自有记忆 | 通过 | Runtime 启动后注册带独立数据表的课程，验证只初始化一次、失败重试不重复写入、按学生清除 |
 | 双向兼容 | 通过 | 旧代码生成两次同类错误的暂停课，新代码续课答对一道复练，再切回旧代码继续主课。各阶段 SQLite 完整性检查通过，旧表定义和迁移校验值保持一致，教材表与索引按增量添加 |
-| OpenAPI | 一致 | 合并服务生成的规范与 [openapi.json](openapi.json) 相同，共 93 个路径，其中 13 个学生课堂接口。独立服务的 36 个路径与合并版 v1 定义完全一致 |
+| OpenAPI | 一致 | 合并服务生成的规范与 [openapi.json](openapi.json) 相同，共 94 个路径，其中 14 个学生课堂接口。独立服务的 36 个路径与合并版 v1 定义完全一致 |
 | 前端 | 通过 | TypeScript 类型检查、Vite 构建、两项写作算法脚本。写作停顿提示中的模型配置按钮可用，未启用模型时没有取景请求 |
 | 浏览器回归 | 通过 | Chrome 与 Playwright 的 40 组原课堂及 Runtime 场景通过，含同脚本的多种配置。另跑学生书架、临时词汇课和独立练习模式，覆盖 320、390、768、1024 和 1366 像素宽度 |
 | 文档与工具 | 通过 | Ruff 检查、4 项个性化数据结构测试、手册中的 Intro 技能开课和结课、5 张 Mermaid 图解析与渲染 |
@@ -37,9 +37,29 @@
 | R03、R04、R05 课堂调整 | 问路接受多种有效问法。询问自己、无关问句与无法判定的表达不能冒充正确答案。插问词义不推进主课。低置信度转写可核对，未确认不提交 | [口语、插问和收音](../tests/classroomExtension.cjs)、[收音授权](../backend/tests/test_classroom_voice.py) |
 | R06、R07 跨课记忆 | 同类错误聚合，受助不直接掌握。跨课换题独立通过后撤掉未展示的常规加练。误判可排除并重算，旧记录不足时拒绝猜测。刷新可恢复作文，未达标修订仍能回看 | [重算与清理](../backend/tests/test_classroom_memory.py)、[书架](../tests/classroomCatalog.cjs) |
 | R08 悟空互动 | 模拟单次收音、失焦和断流，未重新同意不再收音。过期回执、缺失通道、设备状态不明和重试均受保护，学生仍可用平板继续 | [设备](../backend/tests/test_classroom_devices.py)、[语音](../backend/tests/test_classroom_voice.py) |
+| R11 选课后准备语音 | 未开课和未授权时无语音请求。开课后只提前准备所选路线的 4 句必做台词。前进一项只新增一句，缓存命中时播放不再次合成 | [预合成与播放](../backend/tests/test_classroom_narration.py)、[浏览器](../tests/classroomVoice.cjs) |
 | 模块化 | 临时注册第四种课型后可完整授课并记录掌握。单章异常不影响其他课。缺少书目时仍能使用其他技能。替换 SQLite 连接后登录、课堂和记忆只写入指定库 | [课型注册](../backend/tests/test_classroom_extensions.py)、[存储](../backend/tests/test_classroom_store.py)、[通用契约](../backend/tests/test_agent_contract.py) |
 
-复跑本地审查时能稳定复现的九个问题，均已通过。覆盖问路同义表达、说话人和意图、误导性选项、调用预算、词义插问、掌握后的冗余加练、未达标修订回看、设备调用异常和缺失书目。另核对旧模拟器缺少 `connected` 字段时会返回 503，提供布尔值后正常工作。
+第一轮本地审查的九个复现场景均已通过。覆盖问路同义表达、说话人和意图、误导性选项、调用预算、词义插问、掌握后的冗余加练、未达标修订回看、设备调用异常和缺失书目。另核对旧模拟器缺少 `connected` 字段时会返回 503，提供布尔值后正常工作。
+
+### 第二轮审查与回归
+
+在 `34e47ed` 上，前四项问题对应的九个初始用例有七个失败，两个对照通过。扩充后的[专项测试](../backend/tests/test_pr20_acceptance.py)已纳入常规检查。下表保留第二轮审查编号，方便逐项复核。
+
+| 编号 | 本轮验证结果 | 持续回归入口 |
+|---|---|---|
+| 01、04 | 两个页面各自确认过版本 24。第一次删除成功，重新完成 12 项后，旧确认返回 409，新作文仍可读。排除误判与暂停、继续、结束竞争时，旧写入不能恢复错误重点 | [并发提交](../backend/tests/test_pr20_acceptance.py)、[双标签](../tests/classroomRaces.cjs) |
+| 02、03、06 | 八种等价时间差表达通过，反向比较、错量、错误否定不算独立正确。不明确时先澄清。模型不能把询问地点引向时间，提前暴露答案线索按受助处理 | [路线核验](../backend/tests/test_classroom_route_claims.py)、[受助与复测](../backend/tests/test_pr20_acceptance.py)、[生成](../backend/tests/test_classroom_generation.py) |
+| 05、07 | 三行独立段落在修订、提交和导出中完整保留。邀请请求在途时首次提交依次收到 invite、answer，只有一次有效作答。冲突时保留输入供核对 | [作文与导出](../tests/classroomCatalog.cjs)、[延迟邀请](../tests/classroomRaces.cjs) |
+| 08、09 | 答错后中止的题次可核对和排除，终局题数仍为零。模拟暂停 91 天后重试，排除整题能清掉首次错因。旧依据不足时拒绝部分重算 | [学习记录](../backend/tests/test_classroom_memory.py) |
+| 10、11 | 书架和 v1 共用同章启动约束，缺版本、过期作答均不计分。重复开课能定位原会话，旧库多个暂停断点仍可选 | [入口与版本](../backend/tests/test_classroom_entrypoints.py) |
+| 12、13 | 词汇扩展加练异常时仍能完成下一项必做，主课异常时保留断点。整章清除后迟到的回执不能重新写入轨迹 | [扩展](../backend/tests/test_classroom_extensions.py)、[回执](../backend/tests/test_classroom_devices.py) |
+
+原复现程序另核对了 30 项后端观察和 6 项浏览器观察。加练样例覆盖 888 组配置，其中口语 276、听说 204、写作 408。这些是不同条件下的示例校验次数，不代表独立题目数量。
+
+用 `34e47ed` 建立带有旧模型提示和多行作文的两节暂停课，再用新版本启动两次并切回旧版。首次恢复校正了屏幕与模拟悟空提示，补全未编辑的修订预览。再次启动版本不变，原有 11 条写作结果与学生分段保持一致，回退后可继续完成第 12 项。[升级测试](../backend/tests/test_classroom_upgrade.py)另验证学生已编辑的修订稿保持原文。历史终局成绩不会被批量改写，疑似误判按[记忆核对流程](student-memory.md#怎样核对和纠正记录)处理。
+
+语音使用本机生成的静音 WAV 夹具。浏览器挂起第一句合成期间，学生仍能提交第一题并独立得分。中途停止后，已经发出的一句可完成，后续三句不再发送。断网可重试，退出、暂停及安静模式均会阻止后续合成。真实 Ava 发音质量、网络耗时与实体悟空扬声器仍待实测。
 
 口语规则仅覆盖已验证的情境和表达。提示时机、两次错误进入重点、复测间隔和 90 天明细保留期是试行参数。真实课堂须分别验证不同表达的误判率、提示打扰率、复习后的独立表现，以及真机和在线服务的授权、故障与时延。
 
@@ -52,6 +72,8 @@ backend/.venv/bin/python check.py
 backend/.venv/bin/python backend/check_textbooks.py --json
 backend/.venv/bin/python tests/run_classroom.py
 backend/.venv/bin/python tests/run_classroom.py --extension
+backend/.venv/bin/python tests/run_classroom.py --races
+backend/.venv/bin/python tests/run_classroom.py --voice
 backend/.venv/bin/python tests/run_practice.py
 (cd backend && .venv/bin/python -m unittest tests.test_agent_modularity tests.test_agent_runtime -v)
 backend/.venv/bin/python docs/design/check_personalization.py -v

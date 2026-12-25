@@ -9,12 +9,13 @@
 | 学生操作 | 同源接口，前缀为 `/api/classroom` | 约束 |
 |---|---|---|
 | 登录或退出 | POST `/register` / `/login` / `/logout`，GET `/me` | [本机账号](../backend/app/classroom_auth.py)校验学习名和密码。专属终端默认勾选 30 天，取消后只使用会话 Cookie，服务端最长 12 小时。再次登录使旧会话失效 |
-| 选书、选章和回看 | GET `/courses`，GET `/lessons/{sid}` | 后端从 Cookie 确定 owner，学生固定为该账号下的 learner。只返回本人的进度、在学课程和上一次已完成的小结 ID。可恢复原课或重新导出已保存的作文 |
+| 选书、选章和回看 | GET `/courses`，GET `/lessons/{sid}` | 后端从 Cookie 确定 owner，学生固定为该账号下的 learner。`session` 优先返回当前在学课，旧库同章其他断点列在 `other_sessions`。可选一个继续，也可回看本人上一次完成的小结和作文 |
 | 开课 | POST `/lessons` | `course` 提供 book、unit，可选 interest、minutes、proactive、quiet。时长为 5 至 90 分钟，默认 45 分钟。后端校验书章对应关系，每章同时只允许一节在学课堂。无自选题数入口 |
-| 回应、求助、暂停 | POST `/lessons/{sid}/turns` | 每次提交携带 event_id、version 和 action。统一经过 Runtime 和事务提交。题次、版本、选项与点图条件必须匹配。时长用尽会暂停，恢复后继续当前题 |
+| 回应、求助、暂停 | POST `/lessons/{sid}/turns` | 每次提交携带 event_id、version 和 action。选项和点图须符合当前题。暂停、继续和结束在写入事务中复核版本及状态，冲突返回 409。时长用尽会暂停 |
 | 查看记忆 | GET `/memory/{unit}` | 本章逐题结果、重点、复测和提醒统计。以 before 和 limit 翻页 |
 | 排除一次判定 | POST `/memory/{unit}/exclude` | 提交 revision、sid、instance 和 reason，排除该题次全部尝试并按原顺序重算。保留原结果、排除原因及教材完成位置 |
 | 清除本章记录 | POST `/memory/{unit}/clear` | 结束本章课堂后提交 revision、password 和 scope。learning 保留作品和课堂记录，chapter 同时删除本章课堂、小结和作文 |
+| 提前准备语音 | POST `/lessons/{sid}/prepare-voice` | 仅接受 version 与 online_voice。授权后按当前进度准备最多 4 句固定教材英文，返回 ready、total 和 stopped。独立于授课队列，不增加课堂版本或成绩 |
 | 真机互动 | POST `/lessons/{sid}/robot` | 每个版本只认领一次，仅表情或口语课额外授权的英文朗读，禁止动作。指令编号、版本或所需通道回执不符时标记 unconfirmed，重启也不自动重放 |
 | 单次收音 | POST `/lessons/{sid}/microphone` | 逐次同意，绑定 event_id、version 和 task，点图题还需选点。最多 35 秒。学生核对识别结果、填入再主动提交，收音本身不判分 |
 
@@ -24,16 +25,27 @@
 
 1. [目录导入](../backend/app/agent/skills/adaptive/catalog.py)读取[书目](../backend/kb/library.json)和各单元来源，按内容摘要保存版本。[课纲](../backend/app/agent/skills/adaptive/syllabus.py)固定听说题库、口语情境任务和写作步骤。修改教材重新启动服务后，新开课读取新版本，在学课仍按旧版本继续。素材和缺口见[教材清单](textbook-inventory.md)。
 2. [教材技能](../backend/app/agent/skills/adaptive/skill.py)通过 `validate_settings` 检查教材配置，使用 `retain_dialogue=False` 关闭通用原话历史。必做题干、评分依据与顺序不交给模型决定。没有模型仍可根据偏好、错因、已用素材与近期表现进行本地组题。
-3. [生成器](../backend/app/agent/skills/adaptive/generator.py)只在授权使用模型且提供服务时发送必要教材片段、目标、偏好、难度和最近两项结果类别。选择题、地图和明确事实只允许模型选择预审过的提示策略。允许扩展的开放任务可生成情境和示例，通过本地检查再展示。单次最多等 10 秒，异常或核验失败时回到本地材料。模型不能改必做题、评分依据或掌握状态。
+3. [生成器](../backend/app/agent/skills/adaptive/generator.py)只在授权使用模型且提供服务时发送必要教材片段、目标、偏好、难度和最近两项结果类别。选择题、地图和明确事实只允许模型选择预审过的提示策略。问目的地时仅允许从符合所选兴趣的场景中选择，保留本地题干和提示。开放写作示例须通过本地检查。单次最多等 10 秒，异常或核验失败时回到本地材料。模型不能改必做题、评分依据或掌握状态。
 4. [规划器](../backend/app/agent/skills/adaptive/planner.py)结合历史重点、到期状态、先修关系和剩余时间安排加练，每知识点至多 2 项、每章每次至多 6 项。时间不足时延后加练。换题、跳过只用于加练。相同概念两次明确错误进入重点，需跨课并换题独立通过才可解除。相同口语卡只换情境编号不算换题。掌握后撤掉尚未展示的常规加练，保留全部教材题。
-5. [主动帮助](../backend/app/agent/skills/adaptive/coaching.py)需开课时同意。通常停顿 20 秒后才申请提示邀请，反复出错时缩短到 3 秒。至少间隔 60 秒，每题一次，每节课最多三次，连续拒绝两次就停止。学生发言、编辑、播放、切到后台、暂停或启用安静模式时不主动询问。实际查看提示才标记受助。
+5. [主动帮助](../backend/app/agent/skills/adaptive/coaching.py)需开课时同意。通常停顿 20 秒后才申请提示邀请，反复出错时缩短到 3 秒。至少间隔 60 秒，每题一次，每节课最多三次，连续拒绝两次就停止。学生发言、编辑、播放、切到后台、暂停或启用安静模式时不主动询问。邀请不算受助，出现实质性答案线索才算。邀请返回前已点击的作答仅在同一未判题次上提交一次。冲突时保留输入并提示核对。
 6. [插问](../backend/app/agent/skills/adaptive/clarification.py)优先使用本地释义。在线课堂还需单次授权才允许模型分类问题，最多等待 7 秒。[问路评分](../backend/app/agent/skills/adaptive/questions.py)检查说话人、目的地和出行意图。规则覆盖不到的表达先请学生澄清，不推进题目或记为知识错误。
 
 实体互动与收音均需学生显式操作。仅支持 `127.0.0.1` 或 `localhost` 的 HTTP 本机来源，端口限 5173 或 8000。麦克风沿用原设备锁，失焦或切后台时停止，不自动重新打开。识别依赖浏览器支持和学生授权，不能用时仍可打字。设备操作异常保留平板进度。
 
+### 选课后准备悟空语音
+
+在「校园问路与指引」的开课设置中勾选「同意让 Ava 在线提前合成本课必做对话」，再点「开始本章学习」。浏览书架、关闭设置、启用模型或开启收音都不会代替这次授权。已开课时也可以在「连接实体悟空」里开启。语音尚未备好时可以直接答题。
+
+1. [学生端](../frontend/src/modules/classroom/useLessonVoice.ts)收到成功开课的题目后，在后台请求准备语音。每完成一项教材任务，按新进度再请求一次。求助、重试和加练不推进预备范围。
+2. [服务端](../backend/app/agent/skills/adaptive/narration.py)校验本人的运行中课堂、版本、安静设置和有效时间。按锁定的教材版本和本课 A 或 B 路线，取未完成的前 4 项必做台词。只允许预审过的公开英文原句。听力沿用教材录音，写作、学生回答、即时纠错和模型生成的场景均不预送。
+3. [语音缓存](../backend/app/speaking_cache.py)按 Ava 版本、语速与完整文本匹配，预备和朗读均使用 0.85 倍速。缺失或损坏时才调用 Ava，转为 16 kHz 单声道 PCM16 WAV，校验后原子写入 `backend/data/ava` 或 `WUKONG_AVA_CACHE` 指定的目录。同一句正在准备时，点朗读可复用结果。默认目录已排除在 Git 之外。
+4. 关闭「提前合成」、切换安静模式、暂停、退出或离开课堂会停止后续请求。已发送的一句可能完成并留下公开缓存。刷新或恢复后需重新开启。网络或写盘异常时页面可重试，只补缺失音频。已备好语音仍需在「连接实体悟空」中明确选择朗读并点击发送，受原真机锁与防重规则保护。
+
 ### 扩展书架和替换依赖
 
 [CourseDefinition](../backend/app/agent/skills/adaptive/tracks.py) 由服务端注册，教材 JSON 不能导入代码。用 `key`、`module_type`、`label` 和 `targets` 描述课型，提供 `freeze`、`syllabus`、`task`、`practice` 和 `assess`。按需提供情境、作品记录和先修关系。书目新增章节时须使题目标识唯一且知识点有效。单章导入异常会提示并尽可能保留已有版本，不妨碍其他有效章节开课。
+
+必做的 `task` 无法生成时保留断点。可选的 `practice` 抛错、结构不合法或示例不能通过本地评分时，当前课略过尚未发出的这道加练，提示学生并保留复习资格。换题失败保留已展示的加练。必做与其余加练均结束时正常结课，不伪造成绩。
 
 参考可执行的[词汇课示例](../backend/tests/test_classroom_extensions.py)和[独立数据库示例](../backend/tests/test_classroom_store.py)。`create_runtime(courses=[VOCABULARY], store=Store(connect))` 将课型和存储限定在该 Runtime。`connect()` 每次返回新的 SQLite 连接，设置 `row_factory = sqlite3.Row`。登录、教材、执行记录和记忆使用同一存储。成绩、证据与进度共用一次提交。当前只验证了 SQLite。
 
@@ -82,7 +94,9 @@ curl -fsS -H "$auth" "$base/traces/$sid?event_id=answer1"
 curl -NsS -H "$auth" "$base/sessions/$sid/stream?after=0"
 ```
 
-一个 Agent 绑定一节课，agents 与 sessions 为同一 ID 的两个入口。start、普通输入、工具执行异步返回作业，使用 GET /api/v1/executions/{id} 核对 completed 后再读进度。提交成功只代表入队。取消使用 POST /api/v1/executions/{id}/cancel。重传沿用 event_id，失败后明确重试使用新 ID。可带 version 防止旧页面提交。interrupt 直接暂停。restore 会暂停运行中的会话，GET 只读。重置后使用新的事件 ID。
+一个 Agent 绑定一节课，agents 与 sessions 为同一 ID 的两个入口。start、普通输入、工具执行异步返回作业，使用 GET /api/v1/executions/{id} 核对 completed 后再读进度。提交成功只代表入队。取消使用 POST /api/v1/executions/{id}/cancel。重传沿用 event_id，失败后明确重试使用新 ID。interrupt 直接暂停。restore 会暂停运行中的会话，GET 只读。重置后使用新的事件 ID。
+
+教材技能通过 `versioned_events` 指定 text、voice、click、point 和 help 必须附当前 `version`。已入队的同一事件返回原作业，新事件缺版本返回 422，入队前发现过期返回 409，消费与提交时再次核对。`validate_activation` 在启动或续课的写入事务内检查同一学生和章节。已有课堂时 v1 不会启动第二节，409 响应头 `X-Existing-Session` 给出原会话。旧库有多个暂停断点时，先暂停当前运行的课堂再切换。
 
 full 为默认在线模式。由服务端配置 DEEPSEEK_API_KEY 或项目原有钥匙串。完整课缺少凭证或推理异常时保留进度。quick 为口语快速规则练习，写作 quick 和 demo 共享本地检查。完整课会把必要文字、教学档案与近期学习摘要发给官方模型。只有具备授权的数据才可用于在线模式。v1 不接收音视频，camera 仅接受 hand、away、present 分类并检查 visual_consent。语音输入提交转写文字。旧课堂的 Ava、Chrome ASR、缓存和机身媒体权限仍见 [口语说明](speaking-agent.md)。
 
@@ -152,7 +166,7 @@ sequenceDiagram
   participant K as 当前 Skill
   participant M as Planner
   participant DB as SQLite
-  U->>R: 事件和可选版本
+  U->>R: 事件与课程要求的版本
   R->>DB: 按会话去重，核对运行状态与版本
   R->>C: 使用当前快照创建独立上下文
   C->>N: 读取学生档案与本课程记忆
@@ -231,8 +245,9 @@ flowchart LR
 | course_book | 每个章节、版本一份只读教材内容及当前版本标记 |
 | course_account、course_login、course_throttle | 桌面端学习账号、凭证摘要与节流计数。分开管理 v1 教师授权 |
 | course_student、course_evidence | 个人偏好、错因和跨课重点，另存按题次去重的证据。启动时清理超过 90 天的证据，不按此期限清空未掌握重点 |
-| course_checkpoint | 证据写入前的知识点状态及排除记录，供纠错重算。随逐题证据清理 |
-| course_dispatch | 教材课堂显式真机操作的认领和回执状态，按会话与版本去重 |
+| course_generation | 仅保留 owner、student、unit 与清除后的版本下限。防止旧确认在新课重用，不含成绩或作品 |
+| course_checkpoint | 证据写入前的知识点状态及排除记录。未完成重试跨过保留期时，用快照中的 `retry_prior` 衔接首次作答前的状态 |
+| course_dispatch | 教材课堂显式真机操作的认领和回执状态，按会话与版本去重。删除整章后，迟到回执不能重建执行记录 |
 | course_capture | 按会话与请求标识认领一次收音，单会话同时最多一个有效请求。只存操作状态，不存录音和转写 |
 
 已提交的阶段性作文和定稿保存在课程快照中，清理逐题证据或退出登录仍可在下次登录回看。未提交的本页草稿在浏览器 `sessionStorage` 按会话与题次保留最多 12 小时，退出登录会清除。学生可[排除误判或清除本章记录](student-memory.md#怎样核对和纠正记录)。升级前停止服务并备份 SQLite 文件，回退时停服再切回原版本。原表和迁移校验值保留，旧版看不到新增表中的课程记录。
