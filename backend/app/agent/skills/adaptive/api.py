@@ -29,7 +29,7 @@ from ...protocol import (
     Strict,
     uid,
 )
-from . import catalog, coaching, narration, records, voice
+from . import catalog, coaching, focus, narration, records, voice
 from .curriculum import Exercise
 
 router = APIRouter(
@@ -238,6 +238,7 @@ def visible(state):
         }
         for r in snap["rounds"]
     ]
+    focus.hide_clue(view, snap)
     return view
 
 

@@ -94,6 +94,9 @@ class TeachingSupport(ClassroomCase):
 
     def test_question_about_format_does_not_count_as_a_hint(self):
         self.verb()
+        self.assertNotIn("prepare", str(self.lesson["target"]))
+        self.turn("ask", "为什么练这题？")
+        self.assertNotIn("prepare", self.lesson["clarification"])
         self.turn("ask", "这题怎么提交？")
         self.assertFalse(self.lesson["assisted"])
         self.correct()

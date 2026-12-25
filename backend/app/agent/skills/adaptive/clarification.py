@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from pydantic import Field
 
 from ...protocol import Strict
-from . import catalog, word_coach
+from . import catalog, focus, word_coach
 
 # A cue is help, including when a student phrases the request as a vocabulary question.
 TERMS = {
@@ -65,7 +65,10 @@ class Topic(Strict):
 def responses(snap):
     item = snap["exercise"]
     options = {
-        "purpose": (snap["reason"] + "。本题目标是「" + snap["target"] + "」。", False),
+        "purpose": (
+            snap["reason"] + "。本题目标是「" + focus.task_label(snap) + "」。",
+            False,
+        ),
         "format": (item["question"] + " " + item["instruction"], False),
         "source": (
             "本题来自《"
@@ -131,7 +134,7 @@ async def clarify(ctx, question, *, store, consult=False):
                 "content": json.dumps(
                     {
                         "question": question[:160],
-                        "objective": snap["target"],
+                        "objective": focus.task_label(snap),
                         "topics": {
                             k: TERMS[k][1] if k in TERMS else k for k in options
                         },

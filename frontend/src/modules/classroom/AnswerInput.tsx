@@ -25,7 +25,6 @@ export function AnswerInput({
   field,
   busy,
   writing,
-  listen,
 }: {
   item: Exercise;
   value: string;
@@ -33,7 +32,6 @@ export function AnswerInput({
   field: RefObject<HTMLTextAreaElement | null>;
   busy: boolean;
   writing: boolean;
-  listen: boolean;
 }) {
   const kind = item.response;
   if (kind === 'fields' || kind === 'roles') {
@@ -120,7 +118,7 @@ export function AnswerInput({
         ref={field}
         aria-label={essay ? '我的四段作文' : '我的英文回答'}
         aria-describedby="task-question task-instruction"
-        placeholder={listen ? '填入你听到的内容…' : essay ? '用空行分隔四段…' : '在这里输入你的英文回答…'}
+        placeholder={item.audio ? '填入你听到的内容…' : essay ? '用空行分隔四段…' : '在这里输入你的英文回答…'}
         rows={essay ? 10 : writing ? 3 : 2}
         spellCheck={false}
         lang="en"

@@ -375,7 +375,6 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry }: Pr
                 field={field}
                 busy={busy}
                 writing={lesson.track === 'writing'}
-                listen={lesson.track === 'listening'}
               />
               {localSave !== undefined && (
                 <p className="class-note" role="status">

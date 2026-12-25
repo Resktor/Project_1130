@@ -86,3 +86,31 @@ def display(progress, targets):
                 yield POINTS[key].label, point
             else:
                 yield targets[group].label + "（旧记录待复核）", point
+
+
+def task_label(snap):
+    """Do not expose the lemma or form from the review label during a test."""
+    exercise = snap["exercise"]
+    if not snap["graded"] and identify(exercise["target"], exercise["item"]) == "past":
+        return "动词形式"
+    return snap["target"]
+
+
+def hide_clue(view, snap):
+    """Use the neutral heading in the active task, sidebar and earlier rounds."""
+    name = task_label(snap)
+    if name == snap["target"]:
+        return
+    previous = snap["target"]
+    view["target"] = name
+    learning = dict(view["learning"])
+    for key in ("priorities", "mastered", "due"):
+        learning[key] = [name if v == previous else v for v in learning.get(key, [])]
+    learning["upcoming"] = [
+        {**row, "label": name} if row["label"] == previous else row
+        for row in learning.get("upcoming", [])
+    ]
+    view["learning"] = learning
+    for row in view["rounds"]:
+        if row["label"] == previous:
+            row["label"] = name

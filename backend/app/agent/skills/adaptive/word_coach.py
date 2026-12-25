@@ -17,7 +17,7 @@ PAST_REASON = (
 HINTS = {
     "story": "听 Liam 回答 Emma 的那一句。story about 后面说的是故事主题。",
     "equipment": "注意 besides 后面已经提过的物品，再听 bring 后补充的那一件。",
-    "confidence": "空格要描述人的感受。想一想，原本害羞的同学现在能有把握地开口了。",
+    "confidence": "要找的词描述人的感受。想一想，原本害羞的同学现在能有把握地开口了。",
     "past": PAST_HINT,
     "order": "先标出数学课结束、碰面和活动开始三个事件，再按时间排先后。",
     "room": "注意 in Room 后面的教室编号，再核对楼层。不要把教室编号和时间混在一起。",

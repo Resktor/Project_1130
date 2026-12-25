@@ -145,9 +145,7 @@ export function LessonMaterial({
         {item.routes && (
           <div className="class-routes">
             <table aria-label={item.practice_conditions ? '本题练习路线' : '校园地图路线'}>
-              {item.practice_conditions && (
-                <caption>本题使用下表的新数据，教材地图保持原样。</caption>
-              )}
+              {item.practice_conditions && <caption>本题使用下表的新数据，教材地图保持原样。</caption>}
               <thead>
                 <tr>
                   <th>路线</th>

@@ -35,7 +35,7 @@ class WordReview(ClassroomCase):
         self.assertNotIn("space travel", extra["passage"].lower())
         self.assertNotIn("prepared", str(self.lesson["exercise"]).lower())
         self.assertFalse(self.lesson["assisted"])
-        self.assertIn("过去式", self.lesson["target"])
+        self.assertEqual(self.lesson["target"], "动词形式")
         self.assertEqual(
             self.complete(), ["pro-q1", "pro-q2", "lis-q1", "lis-q2", "lis-q3"]
         )
