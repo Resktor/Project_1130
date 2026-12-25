@@ -34,13 +34,21 @@ def _names(text, routes):
         if name == "market ramp":
             aliases.append("ramp")
         if any(re.search(r"\b" + re.escape(a) + r"\b", text) for a in aliases):
-            found.add(route["id"])
+            # Earlier supplementary snapshots contain the display name and
+            # measurements but no route ID.
+            found.add(route["name"])
     return found
 
 
 def _comparison(facts, text):
-    key = facts["card"]
-    time = key == "time" or (key == "impact" and facts["scenario"] == "B")
+    key = facts.get("card", "choice")
+    choosing = key == "choice"
+    # Older recommendation cards stored only the A/B scenario.
+    time = key == "time" or (
+        key in ("choice", "impact") and facts.get("scenario") == "B"
+    )
+    if choosing and "metric" in facts:
+        time = facts["metric"] == "seconds"
     metric = "seconds" if time else "meters"
     routes = sorted(
         (r for r in facts["routes"] if not r["stairs"]), key=lambda r: r[metric]
@@ -52,9 +60,17 @@ def _comparison(facts, text):
     text = re.sub(r"(?:is not|isn't) as slow as\b", "is faster than", text)
     text = re.sub(r"(?:is not|isn't) as fast as\b", "is slower than", text)
     amount = QUANTITY.search(text)
-    if not amount or len(re.findall(r"\d+", text)) != 1 or NEGATIVE.search(text):
+    numbers = re.findall(r"\d+", text)
+    # A recommendation need not repeat a number. If supplied, the number
+    # must be true. Do not endorse a second unverified accessibility claim.
+    if (
+        (not amount and (not choosing or numbers))
+        or len(numbers) > 1
+        or NEGATIVE.search(text)
+        or re.search(r"\b(?:steps?|stairs?)\b(?! free)", text)
+    ):
         return UNCLEAR
-    if time != amount[2].startswith("s"):
+    if amount and time != amount[2].startswith("s"):
         return Grade(False, "wrong_unit", TARGETS["units"].clue)
 
     parts = re.split(r"\b(?:than|instead of|compared (?:with|to)|versus|vs)\b", text)
@@ -63,14 +79,32 @@ def _comparison(facts, text):
     subject = _names(parts[0], facts["routes"])
     if key == "impact" and not subject and len(parts) == 1:
         # The previous turn explicitly names the open alternative.
-        subject = {large["id"]}
-    if len(subject) != 1 or not subject <= {small["id"], large["id"]}:
+        subject = {large["name"]}
+    options = {small["name"], large["name"]}
+    if len(subject) != 1 or not subject <= options:
         return UNCLEAR
-    if (
-        len(parts) == 2
-        and _names(parts[1], facts["routes"]) != {small["id"], large["id"]} - subject
-    ):
+    if len(parts) == 2 and _names(parts[1], facts["routes"]) != options - subject:
         return UNCLEAR
+
+    if choosing:
+        quick = re.search(
+            r"\b(?:fast(?:er|est)?|quick(?:er|est)?|less time|saves? time|sooner)\b",
+            text,
+        )
+        short = re.search(
+            r"\b(?:short(?:er|est)?|less walking|walk less|less distance|closer)\b",
+            text,
+        )
+        if bool(quick) == bool(short) or re.search(
+            r"\b(?:longer|slower|farther|further|more|extra)\b", text
+        ):
+            return UNCLEAR
+        if time != bool(quick) or small["name"] not in subject:
+            return Grade(
+                False, "comparison", "先核对对方的偏好。" + TARGETS["comparison"].clue
+            )
+        if not amount:
+            return Grade(True, "comparison", "推荐的路线和理由都符合对方的要求。")
 
     increase = r"longer|more|extra|additional|" + (
         "slower|later" if time else "farther|further"
@@ -82,7 +116,7 @@ def _comparison(facts, text):
     smaller = bool(re.search(r"\b(?:" + decrease + r")\b", text))
     if greater == smaller:
         return UNCLEAR
-    if greater != (large["id"] in subject):
+    if greater != (large["name"] in subject):
         return Grade(
             False,
             "direction",
@@ -97,7 +131,11 @@ def _stairs(clause):
     """Return whether a clause asserts the presence of stairs, or None."""
     neither = "neither " in clause and " nor " in clause
     if neither:
-        clause = clause.replace("neither ", "").replace(" nor ", " and ")
+        clause = (
+            clause.replace("neither ", "")
+            .replace(" nor ", " and ")
+            .replace(" any ", " ")
+        )
     # Strip the single supported predicate. Any remaining negation may have
     # wider scope, so it must not be treated as a positive assertion.
     predicate = re.compile(
@@ -116,7 +154,7 @@ def _stairs(clause):
 
 def _accessibility(facts, text):
     routes = facts["routes"]
-    expected = {r["id"]: r["stairs"] for r in routes}
+    expected = {r["name"]: r["stairs"] for r in routes}
     required = {
         k
         for k, stairs in expected.items()
@@ -151,6 +189,6 @@ def grade_route(facts, answer):
     )
     if UNCERTAIN.search(text):
         return UNCLEAR
-    if facts["card"] in ("stairs", "options"):
+    if facts.get("card") in ("stairs", "options"):
         return _accessibility(facts, text)
     return _comparison(facts, text)

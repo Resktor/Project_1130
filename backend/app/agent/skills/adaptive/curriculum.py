@@ -223,32 +223,9 @@ def _speaking(item, answer):
                 return Grade(True, "quantity", "差值和单位都正确。")
             return Grade(False, "wrong_gap", "单位正确。再用较大的数减去较小的数。")
     elif key == "comparison":
-        useful = re.search(
-            r"\b(?:faster|quicker|fastest|quickest|less time|saves? time|shorter|shortest|less distance)\b",
-            text,
-        )
-        if useful and (facts["metric"] == "seconds") != (
-            useful[0]
-            in (
-                "faster",
-                "quicker",
-                "fastest",
-                "quickest",
-                "less time",
-                "save time",
-                "saves time",
-            )
-        ):
-            return Grade(
-                False, "comparison", "请区分时间更短与路程更短。" + TARGETS[key].clue
-            )
-        if (
-            useful
-            and contains(text[: useful.start()], facts["name"])
-            and not contains(text[: useful.start()], facts["other"])
-            and not re.search(r"\b(?:not|isn't|never)\b", text)
-        ):
-            return Grade(True, "comparison", "你把正确的路线与比较词联系起来了。")
+        from .route_claims import grade_route
+
+        return grade_route(facts, answer)
     elif key == "via":
         if (
             contains(text, facts["name"])

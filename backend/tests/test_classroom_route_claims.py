@@ -3,7 +3,7 @@
 import unittest
 
 from app import kb_service
-from app.agent.skills.adaptive import curriculum, syllabus
+from app.agent.skills.adaptive import curriculum, materials, planner, syllabus
 from app.agent.skills.adaptive.mandatory import textbook_task
 from tests.test_classroom_catalog import SPEAK
 
@@ -56,6 +56,7 @@ class RouteClaims(unittest.TestCase):
             "Glass Hall is faster than Glass Hall by ten seconds.",
             "Glass Hall and Market Ramp differ by 10 seconds.",
             "Glass Hall takes 4 minutes and 30 seconds.",
+            "Glass Hall is ten seconds faster than Market Ramp, but it has stairs.",
         )
 
     def test_distance_and_detour_use_the_right_dimension(self):
@@ -108,6 +109,7 @@ class RouteClaims(unittest.TestCase):
             True,
             "Both Glass Hall and Market Ramp are accessible.",
             "Neither Glass Hall nor Market Ramp has stairs.",
+            "Neither Glass Hall nor Market Ramp has any stairs.",
             "You can take Market Ramp and Glass Hall without any steps.",
             "Market Ramp is step-free and Glass Hall has no stairs.",
         )
@@ -125,3 +127,43 @@ class RouteClaims(unittest.TestCase):
             "Market Ramp is step-free. What about Glass Hall?",
             "Market Ramp, Glass Hall and stairs.",
         )
+
+    def test_recommendation_must_not_ignore_a_wrong_stated_difference(self):
+        self.check(
+            "choice", True, "I recommend Market Ramp because it's forty metres shorter."
+        )
+        self.check(
+            "choice", False, "I recommend Market Ramp because it's ten metres shorter."
+        )
+        self.check("choice", None, "Is Market Ramp the shorter route?")
+        self.check("choice", None, "Market Ramp is shorter and longer than Glass Hall.")
+        self.check("choice", True, "Glass Hall is faster by 10 seconds.", scenario="B")
+
+    def test_practice_and_textbook_recommendations_verify_the_same_map(self):
+        recent = []
+        for _ in range(2):
+            item = materials.supplement(
+                "speaking",
+                self.book,
+                planner.Plan("comparison", "easy", ""),
+                {"interest": "sports"},
+                recent,
+            )
+            recent.append(item.item)
+            time = item.facts["metric"] == "seconds"
+            name = item.facts["name"]
+            word = "faster" if time else "shorter"
+            amount = "ten seconds" if time else "forty meters"
+            incorrect = "twenty seconds" if time else "ten meters"
+            for phrase, expected in [
+                (f"{name} is {word}.", True),
+                (f"{name} is {amount} {word}.", True),
+                (f"{name} is {incorrect} {word}.", False),
+                (f"Is {name} {word}?", None),
+                (f"{name} is {word} than {name}.", None),
+                (f"{name} is {word} but has stairs.", None),
+            ]:
+                with self.subTest(phrase=phrase):
+                    self.assertIs(
+                        curriculum.assess(item, "easy", phrase).passed, expected
+                    )

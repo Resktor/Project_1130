@@ -111,6 +111,8 @@ def exchange(book, card, scenario, options):
     }
     if key not in ("meet", "access", "priority", "recap"):
         facts["routes"] = route_rows(book)
+    if key == "choice":
+        facts["metric"] = book["scenarios"][scenario]["preference"]
     if card["point"]:
         facts["map"] = {"nodes": book["nodes"], "routes": book["routes"]}
         if key == "detour":
@@ -155,7 +157,7 @@ def grade_task(item, answer, pointing):
     }
     if item.pointing and pointing != facts["point"]:
         return Grade(False, "point", "先核对路线名称和通行条件，再选对应的路线。")
-    if key in ("time", "distance", "impact", "stairs", "options"):
+    if key in ("time", "distance", "impact", "stairs", "options", "choice"):
         return grade_route(facts, answer)
     if key == "meet":
         return grade_destination(answer)
