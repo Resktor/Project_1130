@@ -150,6 +150,7 @@ def _legacy_start(rows, index, existing):
         "mastered",
         "priority",
         "last_success",
+        "points",
     ):
         if reconstructed.get(key) != existing.get(key):
             raise HTTPException(
@@ -179,15 +180,16 @@ def exclude(c, scope, progress, sid, instance, reason, actor):
     ).fetchall()
     start = next(i for i, r in enumerate(rows) if r["seq"] == selected[0]["seq"])
     prior = selected[0]["prior"]
-    base = (
-        _legacy_start(rows, start, progress["targets"].get(target, {}))
-        if prior is None
-        else json.loads(prior)
-    )
+    base = json.loads(prior) if prior is not None else None
     if base == INCOMPLETE:
         raise HTTPException(
             409, "该题缺少首次作答前的记录，无法安全重算。其他学习记录已保留。"
         )
+    existing = progress["targets"].get(target, {})
+    # An unresolved legacy group may still have an old checkpoint, including
+    # a JSON null for the first item. Never restore that group over newer words.
+    if prior is None or ("points" in existing and "points" not in (base or {})):
+        base = _legacy_start(rows, start, existing)
     replay = {"targets": {target: base} if base else {}}
     now = int(time.time())
     for row in rows[start:]:

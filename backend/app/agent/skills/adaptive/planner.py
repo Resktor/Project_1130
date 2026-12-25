@@ -127,6 +127,17 @@ def reconcile(agenda, learner):
     ]
 
 
+def refresh_totals(snap):
+    """Keep the completion flag in sync when unissued practice is retired."""
+    snap["extra_total"] = len(snap["extras"])
+    snap["total"] = snap["mandatory_total"] + snap["extra_total"]
+    snap["completed"] = (
+        snap["graded"]
+        and snap["mandatory_done"] == snap["mandatory_total"]
+        and all(row["done"] for row in snap["extras"])
+    )
+
+
 def plan(
     syllabus,
     agenda,

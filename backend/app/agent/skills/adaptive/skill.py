@@ -189,11 +189,7 @@ class Textbook(Skill):
                     and all(row["done"] for row in snap["extras"])
                 ):
                     snap["exercise"]["notice"] = notice
-                    snap.update(
-                        completed=True,
-                        extra_total=len(snap["extras"]),
-                        total=snap["mandatory_total"] + len(snap["extras"]),
-                    )
+                    planner.refresh_totals(snap)
                     return
                 raise HTTPException(409, "lesson complete")
             try:
@@ -335,15 +331,8 @@ class Textbook(Skill):
             progress, ctx.local["evidence"], ctx.state["id"], now=snap["activity"]
         )
         planner.reconcile(snap["extras"], progress)
-        snap["extra_total"] = len(snap["extras"])
-        snap["total"] = snap["mandatory_total"] + snap["extra_total"]
-        snap.update(
-            graded=True,
-            outcome=outcome,
-            feedback=feedback,
-            completed=snap["mandatory_done"] == snap["mandatory_total"]
-            and all(row["done"] for row in snap["extras"]),
-        )
+        snap.update(graded=True, outcome=outcome, feedback=feedback)
+        planner.refresh_totals(snap)
         if outcome == "failed":
             item = snap["exercise"]
             keys = item["example"].split(",")

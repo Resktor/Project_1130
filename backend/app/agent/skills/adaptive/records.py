@@ -76,13 +76,9 @@ def _refresh(snap, target, instance, progress, learning):
         snap["extra_index"] = next(
             i for i, e in enumerate(snap["extras"]) if e is active
         )
-    snap["extra_total"] = len(snap["extras"])
-    snap["total"] = snap["mandatory_total"] + snap["extra_total"]
+    planner.refresh_totals(snap)
     snap["learning"] = learning
     snap["repeat_errors"] = focus.for_item(progress, snap["exercise"]).get("errors", 0)
-    snap["completed"] = snap["mandatory_done"] == snap["mandatory_total"] and all(
-        e["done"] for e in snap["extras"]
-    )
 
 
 def exclude(memory, scope, body, actor):

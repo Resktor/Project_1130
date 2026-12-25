@@ -1,6 +1,7 @@
 """The old grouped profile must be recoverable even on a suspended lesson."""
 
 import json
+import time
 
 from app.agent.skills.adaptive import planner
 from app.agent.store import dump, transaction
@@ -18,13 +19,25 @@ class UpgradeFocus(ClassroomCase):
     def records(self):
         return self.client.get(f"{URL}/memory/{LISTEN}").json()
 
-    def old_data(self):
+    def old_data(self, *, defer_until_end=False):
         self.start(LISTEN)
         for _ in range(5):
             self.correct()
             self.turn("next")
         self.turn("answer", "prepare")
         self.turn("answer", "prepare")
+        if defer_until_end:
+            with transaction() as c:
+                c.execute(
+                    "UPDATE agent_session SET snapshot=json_set(snapshot, '$.deadline', ?)",
+                    (time.time() + 60,),
+                )
+            for _ in range(5):
+                self.turn("next")
+                self.assertIsNotNone(self.lesson["required_id"])
+                self.correct()
+            self.assertEqual(self.lesson["mandatory_done"], 11)
+            self.assertEqual(self.lesson["extra_total"], 1)
         self.turn("pause")
         with transaction() as c:
             profile = json.loads(
@@ -46,11 +59,11 @@ class UpgradeFocus(ClassroomCase):
             )
         return self.lesson["task"]
 
-    def restart(self):
+    def restart(self, expected="paused"):
         self.service.close()
         self.connect()
         self.lesson = self.client.get(self.url).json()
-        self.assertEqual(self.lesson["status"], "paused")
+        self.assertEqual(self.lesson["status"], expected)
         self.provider.assert_not_called()
         self.robot.assert_not_called()
 
@@ -99,6 +112,44 @@ class UpgradeFocus(ClassroomCase):
         self.turn("next")
         self.assertEqual(self.lesson["required_id"], "pro-q1")
         self.complete()
+
+    def test_retiring_the_only_unissued_extra_does_not_leave_an_empty_lesson(self):
+        self.old_data(defer_until_end=True)
+        with transaction() as c:
+            c.execute("DELETE FROM course_checkpoint")
+            c.execute("DELETE FROM course_evidence")
+        self.restart("completed")
+        self.assertTrue(self.snap()["completed"])
+        self.assertEqual(self.lesson["mandatory_done"], 11)
+        self.assertEqual(self.lesson["extra_total"], 0)
+        self.assertEqual(len(self.lesson["rounds"]), 11)
+        self.assertEqual(
+            self.records()["learning"]["priorities"], ["社团词汇（旧记录待复核）"]
+        )
+        self.start(LISTEN)
+        self.assertEqual(self.lesson["mandatory_done"], 0)
+
+    def test_partial_old_evidence_cannot_overwrite_the_unresolved_group(self):
+        self.old_data()
+        with transaction() as c:
+            # The grouped profile includes an earlier result that is no longer
+            # reproducible, even though the most recent checkpoint still exists.
+            c.execute("DELETE FROM course_evidence WHERE variant='ov-q2'")
+        self.restart()
+        data = self.records()
+        self.assertEqual(data["learning"]["attempts"], 6)
+        row = data["records"][0]
+        change = self.client.post(
+            f"{URL}/memory/{LISTEN}/exclude",
+            json={
+                "sid": row["sid"],
+                "instance": row["instance"],
+                "reason": "grading",
+                "revision": data["revision"],
+            },
+        )
+        self.assertEqual(change.status_code, 409, change.text)
+        self.assertEqual(self.records(), data)
 
     def test_new_point_survives_detail_expiry_and_a_new_lesson(self):
         self.start(LISTEN)

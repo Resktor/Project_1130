@@ -89,8 +89,7 @@ def _resume(snap, progress):
             continue
         if len(agenda) < planner.MAX_EXTRA:
             agenda.append(extra)
-    snap["extra_total"] = len(agenda)
-    snap["total"] = snap["mandatory_total"] + len(agenda)
+    planner.refresh_totals(snap)
 
 
 def migrate(c):
@@ -129,6 +128,6 @@ def migrate(c):
             snap = json.loads(raw_snap)
             _resume(snap, progress)
             c.execute(
-                "UPDATE agent_session SET version=version+1,snapshot=? WHERE id=?",
-                (dump(snap), sid),
+                "UPDATE agent_session SET version=version+1,snapshot=?,status=? WHERE id=?",
+                (dump(snap), "completed" if snap["completed"] else "paused", sid),
             )
