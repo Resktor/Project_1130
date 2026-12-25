@@ -65,7 +65,7 @@ def initial_extras(syllabus, learner, *, now=None):
     # its own. Anchor it after the first relevant lesson item, not another unit.
     for (key, _), pos in list(first.items()):
         for point in learner.get("targets", {}).get(key, {}).get("points", {}):
-            if point in focus.POINTS:
+            if point in focus.OBJECTIVES and focus.OBJECTIVES[point].group == key:
                 first.setdefault((key, point), pos)
 
     def order(pair):
@@ -254,13 +254,18 @@ def learn(learner, result, sid, *, now=None):
     group = result["target"]
     states = learner.setdefault("targets", {})
     point = focus.identify(group, result["item"])
-    if point or "points" in states.get(group, {}):
+    if group in focus.GROUPS or "points" in states.get(group, {}):
         previous = states.get(group, {})
         points = previous.get("points", {})
         if previous and "points" not in previous:
             points[""] = unassigned(previous)
         state = points.setdefault(point, empty_state())
-        _update(state, result, sid, now)
+        if not point and result["outcome"] == "independent":
+            # Unknown old cards retain their grade, never a mastery claim.
+            state["attempts"] += 1
+            state["independent"] += 1
+        else:
+            _update(state, result, sid, now)
         states[group] = grouped(points)
     else:
         _update(states.setdefault(group, empty_state()), result, sid, now)

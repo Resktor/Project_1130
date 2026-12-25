@@ -408,6 +408,10 @@ def extra_writing(book, plan, options, recent):
 def supplement(track, book, plan, options, recent):
     if plan.target == "kp_content_stress":
         return stress(book, plan, recent)
+    if track == "speaking" and plan.point not in ("", "access", "priority", "branch"):
+        from .oral_practice import generate
+
+        return generate(book, plan, options, recent)
     if track == "speaking" and plan.target not in (
         "destination",
         "via",

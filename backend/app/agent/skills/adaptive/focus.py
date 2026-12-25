@@ -42,8 +42,40 @@ POINTS = {
     "headphones": Point(DETAIL, "听写物品 · 耳机", ("u1-l1-s8_headphones",)),
     "travel": Point(DETAIL, "听写故事主题", ("u1-l1-s6_space_travel",)),
 }
-INDEX = {(p.group, item): key for key, p in POINTS.items() for item in p.items}
-GROUPS = frozenset(p.group for p in POINTS.values())
+
+# The planner sees a syllabus key. The ledger sees the stable ID of the
+# particular card that was shown, including its scenario where applicable.
+ORAL = {
+    "access": Point(
+        "access", "询问能否走台阶", ("access", "campus_access", "access_a", "access_b")
+    ),
+    "stairs": Point("access", "说明哪条路有台阶", ("stairs", "campus_stairs")),
+    "options": Point("access", "列出无台阶路线", ("options", "campus_options")),
+    "follow": Point("access", "说明无障碍需求并问路", ("follow", "campus_follow")),
+    "priority": Point(
+        "preference",
+        "询问路线偏好",
+        ("priority", "campus_priority", "priority_a", "priority_b"),
+    ),
+    "recap": Point(
+        "preference", "复述出行需求", ("recap", "campus_A_recap", "campus_B_recap")
+    ),
+    "point": Point("via", "指图说明路线位置", ("point", "campus_point")),
+    "repair": Point(
+        "via", "纠正分支方向", ("repair", "campus_A_repair", "campus_B_repair")
+    ),
+    "echo": Point(
+        "via", "复述广场到终点的走法", ("echo", "campus_A_echo", "campus_B_echo")
+    ),
+    "brief": Point(
+        "via", "从校门完整带路", ("brief", "campus_A_brief", "campus_B_brief")
+    ),
+    # Older generic via practice only checked a branch and a preposition.
+    "branch": Point("via", "说出方向和途经路线", ("via_R", "via_H")),
+}
+OBJECTIVES = {**POINTS, **ORAL}
+INDEX = {(p.group, item): key for key, p in OBJECTIVES.items() for item in p.items}
+GROUPS = frozenset(p.group for p in OBJECTIVES.values())
 
 
 def identify(group, item):
@@ -51,7 +83,7 @@ def identify(group, item):
         return ""
     if item.startswith("transfer:"):
         key = item.split(":", 2)[1]
-        if key in POINTS and POINTS[key].group == group:
+        if key in OBJECTIVES and OBJECTIVES[key].group == group:
             return key
     return INDEX.get((group, item), "")
 
@@ -59,7 +91,7 @@ def identify(group, item):
 def label(targets, group, item):
     key = identify(group, item)
     if key:
-        return POINTS[key].label
+        return OBJECTIVES[key].label
     return targets[group].label if group in targets else group
 
 
@@ -82,8 +114,8 @@ def display(progress, targets):
             yield targets[group].label, state
             continue
         for key, point in state["points"].items():
-            if key in POINTS:
-                yield POINTS[key].label, point
+            if key in OBJECTIVES:
+                yield OBJECTIVES[key].label, point
             else:
                 yield targets[group].label + "（旧记录待复核）", point
 

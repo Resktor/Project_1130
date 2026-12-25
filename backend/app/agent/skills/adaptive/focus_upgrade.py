@@ -1,4 +1,4 @@
-"""Rebuild derived word states from the old grouped history, without regrading."""
+"""Rebuild specific objectives from the old grouped history, without regrading."""
 
 import json
 from copy import deepcopy
@@ -98,7 +98,7 @@ def migrate(c):
     rows = c.execute(
         """SELECT owner,student,unit,progress FROM course_student s
            WHERE EXISTS (SELECT 1 FROM course_book b
-                         WHERE b.unit=s.unit AND b.track='listening')"""
+                         WHERE b.unit=s.unit AND b.track IN ('listening','speaking'))"""
     ).fetchall()
     for owner, student, unit, raw in rows:
         scope = (owner, student, unit)
@@ -123,7 +123,7 @@ def migrate(c):
                WHERE owner=? AND student=? AND status='paused'
                AND json_extract(config,'$.course.unit')=?
                AND json_extract(config,'$.skill')='textbook'
-               AND json_extract(snapshot,'$.track')='listening'""",
+               AND json_extract(snapshot,'$.track') IN ('listening','speaking')""",
             scope,
         ).fetchall():
             snap = json.loads(raw_snap)

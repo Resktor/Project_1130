@@ -45,7 +45,8 @@ def _expected(facts, key):
     routes = [
         r
         for r in facts["routes"]
-        if not r["stairs"] and r.get("id") != facts.get("closed", "")
+        if (key == "point" or not r["stairs"])
+        and r.get("id") != facts.get("closed", "")
     ]
     if "name" in facts:  # Alternative practice and older saved tasks without IDs.
         return next((r for r in routes if r["name"] == facts["name"]), None)
