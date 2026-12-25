@@ -151,6 +151,21 @@ class Extension(ClassroomCase):
         self.assertIn("加练", self.lesson["exercise"]["notice"])
         self.assertEqual(self.chapters()[-1]["review_id"], self.lesson["id"])
 
+    def test_unvalidated_optional_payload_cannot_block_the_next_task(self):
+        # model_copy(update=...) bypasses Pydantic validation in a course plug-in.
+        invalid = word({"id": "east", "word": "east", "answer": "west"}).model_copy(
+            update={"notice": None}
+        )
+        self.install(
+            replace(VOCABULARY, practice=Mock(return_value=invalid)), second=True
+        )
+        self.fail_first()
+        self.turn("next")
+        self.assertEqual(self.lesson["required_id"], "short")
+        self.assertIn("加练", self.lesson["exercise"]["notice"])
+        self.correct()
+        self.assertEqual(self.lesson["status"], "completed")
+
     def test_failed_replacement_keeps_the_visible_exercise_skippable(self):
         practice = Mock(
             side_effect=[

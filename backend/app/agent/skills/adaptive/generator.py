@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from pydantic import Field
 
 from ...protocol import Strict
-from .curriculum import TARGETS, assess, contains, words
+from .curriculum import TARGETS, Exercise, assess, contains, words
 from .materials import INTERESTS
 
 
@@ -187,11 +187,17 @@ class PracticeUnavailable(Exception):
 def practice_item(definition, book, choice, options, progress):
     try:
         item = definition.practice(book, choice, options, progress.get("recent", []))
+        # Course callbacks can construct unvalidated model copies. Check the
+        # serialized form that will actually be restored on the next turn.
+        if not isinstance(item, Exercise):
+            raise TypeError("expected an exercise")
+        item = Exercise.model_validate_json(item.model_dump_json(warnings="error"))
         if (
             item.target != choice.target
-            or not definition.assess(
+            or definition.assess(
                 item, choice.level, item.example, item.facts.get("point")
             ).passed
+            is not True
         ):
             raise ValueError("invalid practice exercise")
         return item
