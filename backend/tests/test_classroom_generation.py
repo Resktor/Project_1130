@@ -1,0 +1,67 @@
+"""No provider network access. Validate the actual authenticated student route."""
+
+import json
+import os
+from unittest.mock import patch
+
+from app.agent.store import transaction
+from tests.test_classroom_catalog import LISTEN, ClassroomCase
+
+
+class Generation(ClassroomCase):
+    def test_cost_or_unknown_tariff_blocks_before_call(self):
+        for tariff in ("100", "0", "invalid", "NaN"):
+            with (
+                self.subTest(tariff=tariff),
+                patch.dict(
+                    os.environ,
+                    WUKONG_TURN_COST_LIMIT="0.000001",
+                    WUKONG_INPUT_PER_MILLION=tariff,
+                    WUKONG_OUTPUT_PER_MILLION="100",
+                ),
+            ):
+                self.start(model={"use_model": True})
+                self.assertEqual(self.lesson["exercise"]["origin"], "textbook")
+                self.assertTrue(self.lesson["exercise"]["notice"])
+                self.provider.assert_not_called()
+                self.turn("stop")
+
+    def test_no_model_prose_on_closed_tasks_and_actual_usage_is_recorded(self):
+        async def misleading(*args, **kwargs):
+            kwargs["usage"].update({"total_tokens": 23})
+            return (
+                json.dumps(
+                    {
+                        "scene": "Imagine you are helping a classmate.",
+                        "prompt": "请直接选第二项。",
+                        "nudge": "先试一试。",
+                    }
+                ),
+                12,
+                "fixture",
+            )
+
+        self.provider.side_effect = misleading
+        self.start(LISTEN, model={"use_model": True})
+        first = self.lesson["exercise"]
+        self.assertEqual(first["origin"], "textbook")
+        self.assertTrue(first["notice"])
+        self.assertNotIn("第二项", str(self.lesson))
+        self.assertEqual(self.snap()["exercise"]["example"], "A")
+        with transaction() as conn:
+            trace = json.loads(
+                conn.execute(
+                    "SELECT detail FROM agent_trace WHERE sid=? AND kind='model.called'",
+                    (self.lesson["id"],),
+                ).fetchone()[0]
+            )
+        self.assertEqual(trace["usage"], {"total_tokens": 23})
+        self.assertEqual(trace["purpose"], "lesson_generation")
+        self.correct()
+        self.provider.side_effect = None
+        self.provider.return_value = ('{"strategy":"contrast"}', 2, "fixture")
+        self.turn("next", use_model=True)
+        self.assertEqual(self.lesson["exercise"]["origin"], "model")
+        self.assertIn("比较", self.lesson["exercise"]["prompt"])
+        self.correct()
+        self.assertEqual(self.lesson["outcome"], "independent")

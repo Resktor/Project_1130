@@ -3,7 +3,7 @@
 import json
 import os
 import time
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Protocol
 
 import httpx
@@ -24,6 +24,8 @@ class ModelProvider(Protocol):
 
 
 class CompatibleProvider:
+    max_output_tokens = 700
+
     def __init__(self, url, key, name, capabilities):
         if not url.startswith("https://"):
             raise ValueError("HTTPS required")
@@ -47,7 +49,10 @@ class CompatibleProvider:
                 self.url + "/chat/completions",
                 headers=await self.headers(),
                 json=dict(
-                    model=self.name, messages=messages, max_tokens=700, **options
+                    model=self.name,
+                    messages=messages,
+                    max_tokens=self.max_output_tokens,
+                    **options,
                 ),
             )
             r.raise_for_status()
@@ -132,10 +137,59 @@ class Planner:
         self.ctx = ctx
         self.remaining = 64000
         # Optional operator-provided ceiling in the currency of the configured tariff.
-        self.money = Decimal(os.getenv("WUKONG_TURN_COST_LIMIT", "0"))
-        self.input_price = Decimal(os.getenv("WUKONG_INPUT_PER_MILLION", "0"))
-        self.output_price = Decimal(os.getenv("WUKONG_OUTPUT_PER_MILLION", "0"))
+        self.limit_enabled = os.getenv("WUKONG_TURN_COST_LIMIT") is not None
+        self.money = self._amount("WUKONG_TURN_COST_LIMIT")
+        self.input_price = self._amount("WUKONG_INPUT_PER_MILLION")
+        self.output_price = self._amount("WUKONG_OUTPUT_PER_MILLION")
         self.rounds = 0
+
+    @staticmethod
+    def _amount(name):
+        try:
+            value = Decimal(os.getenv(name, "0"))
+        except InvalidOperation as exc:
+            raise RuntimeError("invalid tariff") from exc
+        if not value.is_finite() or value < 0:
+            raise RuntimeError("invalid tariff")
+        return value
+
+    async def structured(self, messages, schema, *, purpose):
+        """One reservation per attempt, for both lesson authoring and decisions."""
+        if self.rounds >= 4:
+            raise RuntimeError("round_limit")
+        estimated_input = len(json.dumps(messages, ensure_ascii=False).encode()) + 128
+        reserve = getattr(self.model, "max_output_tokens", 700)
+        if (
+            not isinstance(reserve, int)
+            or reserve <= 0
+            or estimated_input + reserve > self.remaining
+        ):
+            raise RuntimeError("budget")
+        if self.limit_enabled:
+            if min(self.input_price, self.output_price) <= 0:
+                raise RuntimeError("missing tariff")
+            estimate = (
+                estimated_input * self.input_price + reserve * self.output_price
+            ) / 1000000
+            if estimate > self.money:
+                raise RuntimeError("cost limit")
+            self.money -= estimate
+        self.remaining -= estimated_input + reserve
+        self.rounds += 1
+        start = time.monotonic()
+        try:
+            return await self.model.structured_output(messages, schema)
+        finally:
+            self.ctx.log(
+                "model.called",
+                {
+                    "model": self.model.name,
+                    "ms": round((time.monotonic() - start) * 1000),
+                    "round": self.rounds,
+                    "purpose": purpose,
+                    "usage": self.model.get_usage(),
+                },
+            )
 
     async def decide(self, messages, schema=AgentDecision):
         ctx = self.ctx
@@ -166,33 +220,7 @@ class Planner:
                 *messages[1:],
                 {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
             ]
-            estimated_input = len(json.dumps(prompt, ensure_ascii=False).encode()) + 128
-            if os.getenv("WUKONG_TURN_COST_LIMIT"):
-                if min(self.input_price, self.output_price) <= 0:
-                    raise RuntimeError("missing tariff")
-                estimate = (
-                    estimated_input * self.input_price + 700 * self.output_price
-                ) / 1000000
-                if estimate > self.money:
-                    raise RuntimeError("cost limit")
-                self.money -= estimate
-            self.remaining -= estimated_input + 700
-            if self.remaining < 0:
-                raise RuntimeError("budget")
-            self.rounds += 1
-            start = time.monotonic()
-            try:
-                decision = await self.model.structured_output(prompt, schema)
-            finally:
-                ctx.log(
-                    "model.called",
-                    {
-                        "model": self.model.name,
-                        "ms": round((time.monotonic() - start) * 1000),
-                        "round": self.rounds,
-                        "usage": self.model.get_usage(),
-                    },
-                )
+            decision = await self.structured(prompt, schema, purpose="decision")
             ctx.log(
                 "agent.decision.created",
                 decision.model_dump(

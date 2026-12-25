@@ -11,6 +11,7 @@ from .... import llm_service, speaking_api
 from ....classroom_auth import PREFIX, ClassroomRoute, Owner
 from ....privacy import clean
 from ....schemas import LlmOverride
+from ...models import CompatibleProvider
 from ...protocol import CourseOptions, Event, Id, Settings, Strict, uid
 from ...store import transaction
 from . import catalog, coaching
@@ -68,12 +69,20 @@ class Turn(Generation):
         return self
 
 
-class ClassroomModel:
+class ClassroomModel(CompatibleProvider):
     """A per-turn provider. Never store client configuration on the session."""
+
+    max_output_tokens = 480
 
     def __init__(self, request):
         if not request.use_model:
             raise RuntimeError("model disabled")
+        super().__init__(
+            "https://api.deepseek.com/v1",
+            None,
+            "classroom",
+            {"chat", "structured_output"},
+        )
         self.override = None
         if cfg := request.connection:
             base = cfg.apiBaseUrl.strip().rstrip("/")
@@ -91,16 +100,21 @@ class ClassroomModel:
             self.override = LlmOverride(
                 apiBaseUrl=base, apiKey=cfg.apiKey.get_secret_value(), model=cfg.model
             )
-        self.name = "classroom"
 
-    async def structured_output(self, messages, schema):
+    async def chat(self, messages, **options):
+        self.usage = {}
         text, _, _ = await llm_service.call_chat_completion(
-            messages, self.override, json_mode=True, max_tokens=480, temperature=0.65
+            messages,
+            self.override,
+            json_mode=bool(options.get("response_format")),
+            max_tokens=self.max_output_tokens,
+            temperature=0.65,
+            usage=self.usage,
         )
-        return schema.model_validate_json(text)
+        return text
 
     def get_usage(self):
-        return {}
+        return dict(self.usage) or {"reported": False}
 
 
 def lookup(runtime, sid, owner):

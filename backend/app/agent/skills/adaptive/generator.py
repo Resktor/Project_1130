@@ -3,7 +3,7 @@
 import asyncio
 import json
 import re
-import time
+from typing import Literal
 
 import httpx
 from fastapi import HTTPException
@@ -20,6 +20,42 @@ class Draft(Strict):
     prompt: str = Field(min_length=4, max_length=90)
     nudge: str = Field(min_length=4, max_length=80)
     example: str = Field(default="", max_length=280)
+
+
+class Guidance(Strict):
+    """Choose a teaching strategy. No model text is rendered for closed tasks."""
+
+    strategy: Literal["focus", "evidence", "contrast"]
+
+
+GUIDANCE = {
+    "focus": ("先找出这道题要求你关注的内容。", "先读任务要求，再看材料。"),
+    "evidence": ("你能从材料里找到哪些依据？", "先圈出与你的判断有关的线索。"),
+    "contrast": ("试着比较容易混淆的地方。", "一次只核对一个区别。"),
+}
+
+
+def constrained(item):
+    return (
+        item.response != "text"
+        or bool(item.choices)
+        or item.pointing
+        or item.audio is not None
+        or bool(item.facts.get("routes"))
+        or item.facts.get("kind") in {"quiz", "writing"}
+        or item.facts.get("gap_fill")
+    )
+
+
+def apply_guidance(item, advice):
+    prompt, cue = GUIDANCE[advice.strategy]
+    return item.model_copy(
+        update={
+            "facts": {**item.facts, "prompt": prompt},
+            "hint": cue + item.hint,
+            "origin": "model",
+        }
+    )
 
 
 def messages(track, item, choice, options, previous):
@@ -43,7 +79,13 @@ def messages(track, item, choice, options, previous):
         "只输出 JSON，字段 scene 为一两句英语情境，prompt 为中文引导问题，nudge 为中文追问提示，example 为示范答案。"
         "必须围绕给定目标，禁止输出其他字段、网页、设备命令和分数。不得虚构教材数据。"
     )
-    if open_writing:
+    if constrained(item):
+        instruction = (
+            '基于目标、材料、难度和学习证据，选择一种教学策略。仅返回 JSON {"strategy":"focus"}，'
+            "strategy 只能是 focus（关注任务）、evidence（核对材料）或 contrast（比较差异）。"
+            "不生成答案、提示原文或其他字段。"
+        )
+    elif open_writing:
         instruction += (
             "场景必须含 social media 并围绕大学生社交生活。给出原创写作问题和英文示例，"
             "示例必须包含 social media 和所要求的目标连接词。不能改动字数和任务要求。"
@@ -60,6 +102,8 @@ def messages(track, item, choice, options, previous):
 
 
 def apply_draft(item, draft, track, level):
+    if constrained(item):
+        raise ValueError("closed tasks require a verified strategy")
     values = " ".join(draft.model_dump().values())
     if (
         re.search(
@@ -86,17 +130,6 @@ def apply_draft(item, draft, track, level):
         )
     else:
         restricted = [*item.facts.get("forbidden_tokens", ())]
-        if item.response == "select":
-            # Reject even a wrong or oblique suggestion. The planner cannot
-            # present model-proposed answers as part of the textbook prompt.
-            for choice in item.choices:
-                restricted.extend([choice["label"], choice.get("sublabel")])
-            if re.search(
-                r"(?:选(?:项|择)?|答案(?:是|为)?|(?:choose|answer|option|pick)\b)\s*[:：]?\s*[a-z]\b",
-                values,
-                re.IGNORECASE,
-            ):
-                raise ValueError("hint supplies an option")
         if (
             draft.example
             or re.search(
@@ -129,22 +162,18 @@ async def generate(ctx, track, book, choice, options, progress):
         raise ValueError("invalid textbook exercise")
     if ctx.config["mode"] != "full":
         return item
-    started = time.monotonic()
     try:
+        constrained_task = constrained(item)
         async with asyncio.timeout(10):
-            model = ctx.model_factory()
-            draft = await model.structured_output(
-                messages(track, item, choice, options, ctx.snapshot["rounds"]), Draft
+            draft = await ctx.planner.structured(
+                messages(track, item, choice, options, ctx.snapshot["rounds"]),
+                Guidance if constrained_task else Draft,
+                purpose="lesson_generation",
             )
-        item = apply_draft(item, draft, track, choice.level)
-        ctx.log(
-            "model.called",
-            {
-                "model": model.name,
-                "usage": model.get_usage(),
-                "elapsed_ms": int((time.monotonic() - started) * 1000),
-                "purpose": "lesson_generation",
-            },
+        item = (
+            apply_guidance(item, draft)
+            if constrained_task
+            else apply_draft(item, draft, track, choice.level)
         )
     except (
         ValueError,
