@@ -7,7 +7,7 @@ import time
 from .... import kb_service
 from ...protocol import Id, Strict
 from ...store import Store, dump
-from . import history, voice
+from . import history, recovery, voice
 from .curriculum import TARGETS
 from .planner import due, learn
 from .tracks import Courses
@@ -308,6 +308,7 @@ class TextbookMemory:
                      AND status='paused' AND snapshot='{}'""")
         cutoff = int(time.time()) - 90 * 86400
         history.expire(c, cutoff)
+        recovery.recover_materials(c)
         c.execute("DELETE FROM course_capture WHERE started<?", (cutoff,))
 
     def records(self, scope, before, limit):

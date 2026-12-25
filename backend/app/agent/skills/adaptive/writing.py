@@ -36,6 +36,14 @@ NOTES = {
     "identify": "为每一句选一个标签。标签可以重复。",
     "revise": "写四段英语，共 100–150 词，段间空一行。只检查字数和段数。",
 }
+CONTEXT = {
+    "outline": ("draft",),
+    "point": ("draft",),
+    "example": ("point",),
+    "explain": ("point", "example"),
+    "solo": ("point", "example", "explain"),
+    "ending": ("draft",),
+}
 
 
 def paragraph(portfolio, *parts):
@@ -62,6 +70,14 @@ def compose(draft):
             paragraph(draft, "ending"),
         ]
     ).strip()
+
+
+def preview(step, portfolio):
+    if step == "revise":
+        return compose(portfolio)
+    if step in CONTEXT:
+        return paragraph(portfolio, *CONTEXT[step])
+    return None
 
 
 def assignment(book, step, portfolio):
@@ -127,18 +143,9 @@ def assignment(book, step, portfolio):
             example = "先找观点，再标出讲具体事件的例句和解释原因的句子。"
     if step == "revise":
         response = "essay"
-        facts["draft"] = compose(portfolio)
         example = compose(SAMPLE)
-    context = {
-        "outline": ["draft"],
-        "point": ["draft"],
-        "example": ["point"],
-        "explain": ["point", "example"],
-        "solo": ["point", "example", "explain"],
-        "ending": ["draft"],
-    }
-    if step in context:
-        facts["draft"] = paragraph(portfolio, *context[step])
+    if (draft := preview(step, portfolio)) is not None:
+        facts["draft"] = draft
     if step == "explain":
         facts["previous"] = [portfolio.get(k, "") for k in ("point", "example")]
     return Exercise(
