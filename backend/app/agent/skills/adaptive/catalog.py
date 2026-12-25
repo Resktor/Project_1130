@@ -331,6 +331,14 @@ class TextbookMemory:
             raise ValueError("student record changed")
         now = int(time.time())
         if evidence := ctx.local.get("evidence"):
+            prior = history.before_attempt(
+                c,
+                scope,
+                ctx.state["id"],
+                snap,
+                evidence,
+                progress["targets"].get(evidence["target"]),
+            )
             c.execute(
                 "INSERT INTO course_evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
@@ -351,7 +359,7 @@ class TextbookMemory:
                 scope,
                 ctx.state["id"],
                 ctx.event.event_id,
-                progress["targets"].get(evidence["target"]),
+                prior,
             )
             learn(progress, evidence, ctx.state["id"], now=now)
             ctx.committed_events.append(
@@ -403,6 +411,12 @@ class TextbookMemory:
                 f"DELETE FROM {name} WHERE owner=? AND student=?", (owner, student)
             ).rowcount
         # An old in-progress lesson must never resurrect a deleted learner profile.
+        c.execute(
+            """UPDATE agent_session SET snapshot=json_remove(snapshot,'$.retry_prior')
+               WHERE owner=? AND student=? AND json_extract(config,'$.skill')='textbook'
+               AND json_type(snapshot,'$.retry_prior') IS NOT NULL""",
+            (owner, student),
+        )
         c.execute(
             """UPDATE agent_session SET snapshot='{}',status='stopped',version=version+1
                   WHERE owner=? AND student=? AND json_extract(config,'$.skill')='textbook'

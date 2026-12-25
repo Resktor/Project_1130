@@ -174,6 +174,7 @@ def clear(memory, scope, expected, *, include_work):
                     c.execute(f"DELETE FROM {table} WHERE sid=?", (sid,))
                 c.execute("DELETE FROM agent_session WHERE id=?", (sid,))
             elif snap:
+                snap.pop("retry_prior", None)
                 snap["learning"] = catalog.summary({})
                 snap["repeat_errors"] = 0
                 c.execute(

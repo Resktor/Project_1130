@@ -185,6 +185,7 @@ class Textbook(Skill):
         )
         snap.pop("example", None)
         snap.pop("outcome", None)
+        snap.pop("retry_prior", None)
         ctx.committed_events.append(
             (
                 "lesson.planned",

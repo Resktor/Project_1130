@@ -26,6 +26,7 @@ USING(owner, student, unit, sid, event_id)
 WHERE owner=? AND student=? AND unit=?
 """
 FINAL = {"independent", "failed", "assisted", "revised"}
+INCOMPLETE = {"missing_attempt_history": True}
 # The same predicate protects listing and correction. A real miss remains
 # actionable after stopping, changing or skipping, but never duplicates a grade
 # or detaches the first attempt from an ongoing retry.
@@ -54,26 +55,56 @@ def expire(c, cutoff):
         """
         SELECT e.owner,e.student,e.unit,e.sid,e.instance
         FROM course_evidence e GROUP BY e.owner,e.student,e.unit,e.sid,e.instance
-        HAVING min(created) < ? AND max(created) >= ?""",
+        HAVING min(created) < ? AND (max(created) >= ? OR EXISTS (
+            SELECT 1 FROM agent_session s WHERE s.id=e.sid AND s.owner=e.owner
+            AND s.student=e.student AND s.status IN ('running','paused')
+            AND json_extract(s.config,'$.course.unit')=e.unit
+            AND json_extract(s.snapshot,'$.task')=e.instance
+            AND json_extract(s.snapshot,'$.graded')=0
+            AND json_extract(s.snapshot,'$.attempts')>0
+        ))""",
         (cutoff, cutoff),
     ).fetchall()
     for key in pending:
         attempts = c.execute(
             EVIDENCE + " AND sid=? AND instance=? ORDER BY e.rowid", tuple(key)
         ).fetchall()
-        first = next(r for r in attempts if r["created"] >= cutoff)
-        if attempts[0]["prior"] is not None:
-            checkpoint(
-                c,
-                tuple(key[:3]),
-                first["sid"],
-                first["event_id"],
-                json.loads(attempts[0]["prior"]),
+        first = next((r for r in attempts if r["created"] >= cutoff), None)
+        raw = attempts[0]["prior"]
+        prior = json.loads(raw) if raw is not None else INCOMPLETE
+        if first:
+            checkpoint(c, tuple(key[:3]), first["sid"], first["event_id"], prior)
+        else:
+            # No retained event to carry the checkpoint yet. Save just the
+            # pre-attempt concept state with this resumable task, never its answer.
+            c.execute(
+                """UPDATE agent_session SET snapshot=json_set(snapshot,'$.retry_prior',json(?))
+                   WHERE id=? AND owner=? AND student=?""",
+                (dump({"task": key["instance"], "prior": prior}), key["sid"], *key[:2]),
             )
     c.execute("DELETE FROM course_evidence WHERE created<?", (cutoff,))
     c.execute("""DELETE FROM course_checkpoint AS p WHERE NOT EXISTS(
         SELECT 1 FROM course_evidence e WHERE e.owner=p.owner AND e.student=p.student
         AND e.sid=p.sid AND e.event_id=p.event_id AND e.unit=p.unit)""")
+
+
+def before_attempt(c, scope, sid, snap, evidence, previous):
+    pending = snap.pop("retry_prior", None)
+    if pending and pending["task"] == evidence["instance"]:
+        return pending["prior"]
+    if (
+        snap["attempts"]
+        and evidence["outcome"] != "miss"
+        and not c.execute(
+            "SELECT 1 FROM course_evidence WHERE "
+            + SCOPE
+            + " AND sid=? AND instance=?",
+            (*scope, sid, evidence["instance"]),
+        ).fetchone()
+    ):
+        # A pre-upgrade purge has already lost the miss and its prior state.
+        return INCOMPLETE
+    return previous
 
 
 def checkpoint(c, scope, sid, event_id, previous):
@@ -152,6 +183,10 @@ def exclude(c, scope, progress, sid, instance, reason, actor):
         if prior is None
         else json.loads(prior)
     )
+    if base == INCOMPLETE:
+        raise HTTPException(
+            409, "该题缺少首次作答前的记录，无法安全重算。其他学习记录已保留。"
+        )
     replay = {"targets": {target: base} if base else {}}
     now = int(time.time())
     for row in rows[start:]:

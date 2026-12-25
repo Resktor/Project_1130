@@ -149,6 +149,80 @@ class Records(ClassroomCase):
         self.assertEqual(self.client.post(addr, json=body).status_code, 409)
         self.assertEqual(self.records(), data)
 
+    def test_retry_after_91_days_removes_all_and_only_this_attempt(self):
+        self.start()
+        self.turn("answer", "When are you leaving?")
+        self.turn("pause")
+        self.service.close()
+        with patch("time.time", return_value=int(time.time()) + 91 * 86400):
+            self.connect()
+            with transaction() as c:
+                for table in ("course_checkpoint", "course_evidence"):
+                    self.assertIsNone(c.execute(f"SELECT 1 FROM {table}").fetchone())
+            self.lesson = self.client.get(self.url).json()
+            self.turn("resume")
+            self.correct()
+            data = self.records()
+            self.assertEqual(data["records"][0]["outcome"], "revised")
+            change = self.client.post(
+                URL + "/memory/" + SPEAK + "/exclude",
+                json=self.decision(data["records"][0], data["revision"]),
+            )
+            self.assertEqual(change.status_code, 200, change.text)
+            updated = self.records()
+            self.assertEqual(updated["learning"]["attempts"], 0)
+            self.assertFalse(updated["learning"]["due"])
+            self.assertFalse(self.snap()["extras"])
+            self.assertEqual(self.snap()["mandatory_done"], 1)
+            self.assertFalse(self.snap()["repeat_errors"])
+
+    def test_expired_retry_preserves_prior_learning_across_two_cleanups(self):
+        self.failed()
+        self.turn("next")
+        self.turn("answer", "When are you leaving?")
+        self.turn("pause")
+        for _ in range(2):
+            with transaction() as c:
+                c.execute("UPDATE course_evidence SET created=0")
+            self.service.close()
+            self.connect()
+            self.lesson = self.client.get(self.url).json()
+            self.turn("resume")
+            self.turn("help")
+            self.turn("pause")
+        self.turn("resume")
+        self.correct()
+        data = self.records()
+        change = self.client.post(
+            URL + "/memory/" + SPEAK + "/exclude",
+            json=self.decision(data["records"][0], data["revision"]),
+        )
+        self.assertEqual(change.status_code, 200, change.text)
+        self.assertEqual(self.snap()["repeat_errors"], 2)
+        self.assertEqual(self.records()["learning"]["attempts"], 1)
+        self.assertEqual(self.records()["learning"]["priorities"], ["询问目的地"])
+
+    def test_pre_upgrade_lost_attempt_cannot_be_partially_excluded(self):
+        self.start()
+        self.turn("answer", "When are you leaving?")
+        self.turn("pause")
+        with transaction() as c:
+            c.execute("DELETE FROM course_checkpoint")
+            c.execute("DELETE FROM course_evidence")
+        self.service.close()
+        self.connect()
+        self.lesson = self.client.get(self.url).json()
+        self.turn("resume")
+        self.correct()
+        data = self.records()
+        change = self.client.post(
+            URL + "/memory/" + SPEAK + "/exclude",
+            json=self.decision(data["records"][0], data["revision"]),
+        )
+        self.assertEqual(change.status_code, 409, change.text)
+        self.assertIn("缺少", change.text)
+        self.assertEqual(self.records(), data)
+
     def test_review_coverage_ignores_a_skip_and_tracks_relapse_once(self):
         self.failed()
         self.turn("next")
