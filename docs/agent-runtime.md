@@ -41,6 +41,8 @@
 3. [语音缓存](../backend/app/speaking_cache.py)按 Ava 版本、语速与完整文本匹配，预备和朗读均使用 0.85 倍速。缺失或损坏时才调用 Ava，转为 16 kHz 单声道 PCM16 WAV，校验后原子写入 `backend/data/ava` 或 `WUKONG_AVA_CACHE` 指定的目录。同一句正在准备时，点朗读可复用结果。默认目录已排除在 Git 之外。
 4. 关闭「提前合成」、切换安静模式、暂停、退出或离开课堂会停止后续请求。已发送的一句可能完成并留下公开缓存。刷新或恢复后需重新开启。网络或写盘异常时页面可重试，只补缺失音频。已备好语音仍需在「连接实体悟空」中明确选择朗读并点击发送，受原真机锁与防重规则保护。
 
+在线朗读依赖后端的 `edge-tts` 和可用网络。[音频转换](../backend/app/wukong_transport.py)优先使用 `ffmpeg`。在未安装 `ffmpeg` 的 macOS 上，已按目标语速合成的 MP3 可用系统自带的 `/usr/bin/afconvert` 转为 WAV。其他系统或另需调整播放速度时请安装 `ffmpeg`。
+
 ### 扩展书架和替换依赖
 
 [CourseDefinition](../backend/app/agent/skills/adaptive/tracks.py) 由服务端注册，教材 JSON 不能导入代码。用 `key`、`module_type`、`label` 和 `targets` 描述课型，提供 `freeze`、`syllabus`、`task`、`practice` 和 `assess`。按需提供情境、作品记录和先修关系。书目新增章节时须使题目标识唯一且知识点有效。单章导入异常会提示并尽可能保留已有版本，不妨碍其他有效章节开课。

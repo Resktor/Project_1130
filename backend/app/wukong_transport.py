@@ -6,12 +6,15 @@ with the writing classroom module so every course module speaks through Wukong's
 from __future__ import annotations
 
 import http.client
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import wave
 from io import BytesIO
 from pathlib import Path
-import subprocess
-import threading
 from typing import Any
-import wave
 
 from fastapi import HTTPException
 
@@ -61,6 +64,32 @@ def probe_hardware() -> dict[str, Any]:
         return {"connected": False, "transport": "virtual"}
 
 
+def _mac_speech_pcm(file_path: Path) -> bytes:
+    """Decode a speech clip whose tempo was already set by the voice service."""
+    with tempfile.TemporaryDirectory() as folder:
+        target = Path(folder) / "speech.wav"
+        subprocess.run(
+            [
+                "/usr/bin/afconvert",
+                "-f",
+                "WAVE",
+                "-d",
+                "LEI16@16000",
+                "-c",
+                "1",
+                str(file_path),
+                str(target),
+            ],
+            capture_output=True,
+            check=True,
+            timeout=10,
+        )
+        with wave.open(str(target), "rb") as wav:
+            if wav.getparams()[:3] != (1, 2, 16000):
+                raise wave.Error("invalid speech format")
+            return wav.readframes(wav.getnframes())
+
+
 def _to_wav_16k_mono(file_path: Path, rate: float = 1.0) -> bytes:
     """Convert local textbook audio (.mp3/.wav) into 16kHz 16-bit mono WAV for Wukong /play-audio."""
     if file_path.suffix.lower() == ".wav" and abs(rate - 1.0) < 0.01:
@@ -73,12 +102,28 @@ def _to_wav_16k_mono(file_path: Path, rate: float = 1.0) -> bytes:
         cmd.extend(["-af", ",".join(filters)])
     cmd.extend(["-ar", "16000", "-ac", "1", "-f", "s16le", "pipe:1"])
 
+    native = (
+        sys.platform == "darwin"
+        and not filters
+        and file_path.suffix.lower() == ".mp3"
+        and not shutil.which("ffmpeg")
+    )
     try:
-        pcm = subprocess.run(cmd, capture_output=True, check=True, timeout=10).stdout
-    except (OSError, subprocess.SubprocessError) as exc:
+        pcm = (
+            _mac_speech_pcm(file_path)
+            if native
+            else subprocess.run(cmd, capture_output=True, check=True, timeout=10).stdout
+        )
+    except (OSError, subprocess.SubprocessError, EOFError, wave.Error) as exc:
         if file_path.suffix.lower() == ".wav":
             return file_path.read_bytes()
-        raise HTTPException(502, f"音频转码失败（需要 ffmpeg）：{type(exc).__name__}") from None
+        if native:
+            raise HTTPException(
+                502, "系统音频转换失败，请检查录音或安装 ffmpeg"
+            ) from None
+        raise HTTPException(
+            502, f"音频转码失败（需要 ffmpeg）：{type(exc).__name__}"
+        ) from None
 
     buf = BytesIO()
     with wave.open(buf, "wb") as dest:

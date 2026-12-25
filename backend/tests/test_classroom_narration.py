@@ -2,12 +2,18 @@
 
 import io
 import os
+import shutil
+import sys
+import tempfile
 import threading
 import time
+import unittest
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import call, patch
+from unittest.mock import AsyncMock, call, patch
+
+from fastapi import HTTPException
 
 from app import speaking_cache, speaking_robot, speaking_workshop
 from app.agent.store import transaction
@@ -257,3 +263,38 @@ class Narration(ClassroomCase):
         self.assertTrue(result["stopped"])
         self.speech.assert_called_once_with(self.lines[0], 0.85)
         self.prepare(401)
+
+
+class AudioConversion(unittest.TestCase):
+    @unittest.skipUnless(
+        sys.platform == "darwin" and Path("/usr/bin/afconvert").is_file(),
+        "macOS native audio converter",
+    )
+    def test_ava_mp3_can_be_prepared_and_reused_on_mac_without_ffmpeg(self):
+        # A real local 24 kHz speech clip replaces the network response only.
+        source = (
+            Path(__file__).resolve().parents[2]
+            / "frontend/public/audio/unit1/word_near.mp3"
+        )
+        pair = (speaking_workshop.cards("A")[0].line, speaking_cache.LESSON_RATE)
+
+        async def deliver(path):
+            shutil.copyfile(source, path)
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(os.environ, WUKONG_AVA_CACHE=tmp, PATH=""),
+            patch("edge_tts.Communicate") as provider,
+        ):
+            provider.return_value.save = AsyncMock(side_effect=deliver)
+            data, cached = speaking_cache.lesson_audio(pair, speaking_robot.online_ava)
+            self.assertFalse(cached)
+            self.assertEqual(speaking_cache.validate(data), data)
+            self.assertGreater(len(data), 3200)
+            self.assertEqual(speaking_robot.synthesize(*pair), (data, 0))
+            provider.assert_called_once()
+            self.assertEqual(provider.call_args.kwargs["rate"], "-15%")
+
+    def test_missing_tempo_filter_never_silently_changes_requested_speed(self):
+        with patch.dict(os.environ, PATH=""), self.assertRaises(HTTPException):
+            speaking_robot.transport._to_wav_16k_mono(Path("source.mp3"), rate=0.7)
