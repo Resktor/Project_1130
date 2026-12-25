@@ -172,6 +172,65 @@ class Records(ClassroomCase):
         self.assertEqual(self.records()["review"]["relapses"], 1)
         self.assertEqual(self.records()["review"]["reviewed"], 1)
 
+    def test_interrupted_misses_are_reversible_without_awarding_a_grade(self):
+        addr = URL + "/memory/" + SPEAK + "/exclude"
+        for index in range(2):
+            self.start()
+            self.turn("answer", "When are you leaving?")
+            self.turn("help")
+            self.turn("pause")
+            partial = self.records()
+            ongoing = {"sid": self.lesson["id"], "instance": self.lesson["task"]}
+            self.assertEqual(len(partial["records"]), index)
+            r = self.client.post(addr, json=self.decision(ongoing, partial["revision"]))
+            self.assertEqual(r.status_code, 409)
+            self.turn("stop")
+        data = self.records()
+        self.assertEqual(data["learning"]["priorities"], ["询问目的地"])
+        self.assertEqual(data["learning"]["attempts"], 0)
+        self.assertEqual(len(data["records"]), 2)
+        for row in reversed(data["records"]):
+            self.assertEqual(
+                (row["outcome"], row["required_id"], row["number"]), ("miss", "meet", 1)
+            )
+            self.assertNotIn("leaving", str(row))
+            r = self.client.post(addr, json=self.decision(row, data["revision"]))
+            self.assertEqual(r.status_code, 200, r.text)
+            data = self.records()
+            self.assertFalse(data["learning"]["priorities"])
+        self.assertFalse(data["learning"]["due"])
+        self.assertEqual(data["review"]["targets"], 0)
+        self.assertEqual(data["review"]["help_requests"], 0)
+        self.assertTrue(all(r["excluded_at"] for r in data["records"]))
+        self.assertFalse(self.snap()["rounds"])
+        self.assertFalse(self.snap()["graded"])
+        self.assertEqual(self.snap()["mandatory_done"], 0)
+        self.start()
+        self.assertFalse(self.lesson["extra_total"])
+
+    def test_skip_or_change_after_miss_shows_one_decision_for_that_attempt(self):
+        self.failed()
+        self.turn("next")
+        self.turn("answer", "When are you leaving?")
+        self.turn("change")
+        self.turn("answer", "When are you leaving?")
+        self.turn("skip")
+        data = self.records()
+        self.assertEqual(
+            [r["outcome"] for r in data["records"]], ["miss", "miss", "failed"]
+        )
+        self.assertEqual(data["learning"]["attempts"], 1)
+        self.assertEqual(len({r["instance"] for r in data["records"]}), 3)
+        self.assertEqual(data["records"][0]["number"], 1)
+        for row in data["records"][:2]:
+            response = self.client.post(
+                URL + "/memory/" + SPEAK + "/exclude",
+                json=self.decision(row, self.records()["revision"]),
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.records()["learning"]["attempts"], 1)
+        self.assertEqual(self.records()["learning"]["priorities"], ["询问目的地"])
+
     def test_teacher_is_scoped_and_learner_cannot_rewrite_grade(self):
         self.failed()
         with transaction() as c:

@@ -26,6 +26,25 @@ USING(owner, student, unit, sid, event_id)
 WHERE owner=? AND student=? AND unit=?
 """
 FINAL = {"independent", "failed", "assisted", "revised"}
+# The same predicate protects listing and correction. A real miss remains
+# actionable after stopping, changing or skipping, but never duplicates a grade
+# or detaches the first attempt from an ongoing retry.
+DECISION = """
+ AND (e.outcome IN ('independent','failed','assisted','revised') OR (
+    e.outcome='miss' AND EXISTS (
+        SELECT 1 FROM agent_session s
+        WHERE s.id=e.sid AND s.owner=e.owner AND s.student=e.student
+          AND json_extract(s.config,'$.skill')='textbook'
+          AND json_extract(s.config,'$.course.unit')=e.unit
+          AND (s.status IN ('stopped','completed') OR json_extract(s.snapshot,'$.task') IS NOT e.instance
+               OR json_extract(s.snapshot,'$.graded')=1))
+    AND NOT EXISTS (
+        SELECT 1 FROM course_evidence g
+        WHERE g.owner=e.owner AND g.student=e.student AND g.unit=e.unit
+          AND g.sid=e.sid AND g.instance=e.instance
+          AND g.outcome IN ('independent','failed','assisted','revised'))
+ ))
+"""
 
 
 def expire(c, cutoff):
@@ -114,8 +133,14 @@ def exclude(c, scope, progress, sid, instance, reason, actor):
     ).fetchall()
     if not selected:
         raise HTTPException(404, "未找到这次作答")
-    if selected[-1]["outcome"] not in FINAL or any(r["excluded_at"] for r in selected):
-        raise HTTPException(409, "仅可撤销尚未排除的已判定题次")
+    if (
+        any(r["excluded_at"] for r in selected)
+        or not c.execute(
+            EVIDENCE + DECISION + " AND sid=? AND instance=? AND e.created>=?",
+            (*scope, sid, instance, int(time.time()) - 90 * 86400),
+        ).fetchone()
+    ):
+        raise HTTPException(409, "仅可排除保留期内已经结束且尚未排除的题次")
     target = selected[0]["target"]
     rows = c.execute(
         EVIDENCE + " AND target=? ORDER BY e.rowid", (*scope, target)
@@ -185,7 +210,8 @@ def records(c, scope, targets, before, limit, since):
     # Page by immutable ordering within a read. No raw text or account identifiers.
     rows = c.execute(
         EVIDENCE
-        + " AND e.created>=? AND e.rowid<? AND outcome IN ('independent','failed','assisted','revised') ORDER BY e.rowid DESC LIMIT ?",
+        + DECISION
+        + " AND e.created>=? AND e.rowid<? ORDER BY e.rowid DESC LIMIT ?",
         (*scope, since, before, limit),
     ).fetchall()
     positions = {}
@@ -196,11 +222,18 @@ def records(c, scope, targets, before, limit, since):
         ).fetchone()
         if saved:
             counts = {True: 0, False: 0}
-            for attempt in json.loads(saved[0]).get("rounds", []):
+            snapshot = json.loads(saved[0])
+            for attempt in snapshot.get("rounds", []):
                 required = attempt.get("required_id")
                 counts[required is not None] += 1
                 positions[(sid, attempt["instance"])] = (
                     counts[required is not None],
+                    required,
+                )
+            if snapshot.get("task") and not snapshot.get("graded"):
+                required = snapshot.get("required_id")
+                positions[(sid, snapshot["task"])] = (
+                    counts[required is not None] + 1,
                     required,
                 )
     return [

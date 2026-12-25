@@ -219,6 +219,9 @@ export function MemoryPanel({ course, close }: { course: Course; close: (changed
               已练 {data.learning.attempts} 题，独立完成 {data.learning.independent} 题。以下为最近 90
               天的判定，未掌握的重点会跨课保留。
             </p>
+            {data.records.some((row) => row.outcome === 'miss') && (
+              <p>未完成题的首次错答会影响复习，不计入完成题数。结束、跳过和换题本身不记错。</p>
+            )}
             <details className="memory-results">
               <summary>复测与主动提醒</summary>
               {data.review.targets ? (

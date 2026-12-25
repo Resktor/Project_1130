@@ -53,7 +53,7 @@ def _refresh(snap, target, instance, progress, learning):
     for row in snap["rounds"]:
         if row["instance"] == instance:
             row["excluded"] = True
-    if snap["task"] == instance:
+    if snap["task"] == instance and snap["graded"]:
         snap.update(outcome="withdrawn", feedback="本题判定已排除，不再影响复习。")
         snap.pop("example", None)
     state = progress["targets"].get(target, {})

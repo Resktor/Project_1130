@@ -24,7 +24,7 @@ class AssessmentRecord(Strict):
     required_id: str | None
     sid: Id
     instance: Id
-    outcome: Literal["independent", "revised", "assisted", "failed"]
+    outcome: Literal["independent", "revised", "assisted", "failed", "miss"]
     label: str
     target: str
     issue: str

@@ -203,13 +203,14 @@ export const dispatch = (lesson: Lesson, voice: boolean) =>
     online_voice: voice,
   });
 
-export const outcomes: Record<Outcome, string> = {
+export const outcomes: Record<Outcome | 'miss', string> = {
   independent: '独立完成',
   revised: '自行修正',
   assisted: '受助完成',
   failed: '仍需练习',
   skipped: '已跳过',
   withdrawn: '判定已排除',
+  miss: '未完成 · 首次错答',
 };
 
 export type Exclusion = 'grading' | 'recognition' | 'device' | 'accidental';
@@ -220,7 +221,7 @@ export type Evidence = {
   number: number | null;
   required_id: string | null;
   label: string;
-  outcome: Outcome;
+  outcome: Exclude<Outcome, 'skipped' | 'withdrawn'> | 'miss';
   created: number;
   excluded_at: number | null;
   reason: Exclusion | null;
