@@ -181,6 +181,7 @@ def clear(memory, scope, expected, *, include_work):
                     (dump(snap), sid),
                 )
         _purge_kv(c, scope, tasks)
+        catalog.retire_revision(c, scope, expected)
         for table in ("course_evidence", "course_checkpoint", "course_student"):
             c.execute(
                 f"DELETE FROM {table} WHERE owner=? AND student=? AND unit=?", scope

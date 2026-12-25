@@ -7,7 +7,7 @@ import time
 from unittest.mock import patch
 
 from app.agent.store import transaction
-from tests.test_classroom_catalog import LISTEN, SPEAK, URL, WRITE, ClassroomCase
+from tests.test_classroom_catalog import LISTEN, SPEAK, URL, WRITE, ClassroomCase, app
 
 
 class Records(ClassroomCase):
@@ -243,10 +243,13 @@ class Records(ClassroomCase):
         self.complete()
         self.assertEqual(clear(password="incorrectguess").status_code, 403)
         self.assertEqual(len(self.records(WRITE)["records"]), 12)
+        original = self.records(WRITE)["revision"]
         self.assertEqual(clear().status_code, 200)
+        self.assertGreater(self.records(WRITE)["revision"], original)
         self.assertEqual(self.records(WRITE)["records"], [])
         self.assertTrue(self.client.get(url).json()["essay"])
         self.assertEqual(clear("chapter").status_code, 200)
+        self.assertGreater(self.records(WRITE)["revision"], original + 1)
         self.assertEqual(self.client.get(url).status_code, 404)
         self.assertIsNone(self.chapters()[2]["review_id"])
         self.assertEqual(self.records(LISTEN)["learning"]["attempts"], 1)
@@ -262,3 +265,25 @@ class Records(ClassroomCase):
                         f"SELECT 1 FROM {table} WHERE sid=?", (self.lesson["id"],)
                     ).fetchone()
                 )
+
+    def test_forget_and_restart_do_not_reissue_old_revision(self):
+        self.failed()
+        self.turn("stop")
+        initial = self.records()
+        with transaction() as c:
+            scope = c.execute("SELECT owner,student FROM course_student").fetchone()
+        app.state.runtime.memory.forget(*scope)
+        self.service.close()
+        self.connect()
+        erased = self.records()
+        self.assertEqual(erased["records"], [])
+        self.assertGreater(erased["revision"], initial["revision"])
+        self.failed()
+        current = self.records()
+        self.assertGreater(current["revision"], erased["revision"])
+        response = self.client.post(
+            URL + "/memory/" + SPEAK + "/exclude",
+            json=self.decision(current["records"][0], initial["revision"]),
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(self.records(), current)

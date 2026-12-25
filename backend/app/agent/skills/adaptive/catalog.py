@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS course_student(
   revision INTEGER NOT NULL, preferences TEXT NOT NULL, progress TEXT NOT NULL,
   updated INTEGER NOT NULL, PRIMARY KEY(owner,student,unit)
 );
+CREATE TABLE IF NOT EXISTS course_generation(
+  owner TEXT NOT NULL, student TEXT NOT NULL, unit TEXT NOT NULL, revision INTEGER NOT NULL,
+  PRIMARY KEY(owner,student,unit)
+);
 CREATE TABLE IF NOT EXISTS course_evidence(
   owner TEXT NOT NULL, student TEXT NOT NULL, unit TEXT NOT NULL, revision TEXT NOT NULL,
   sid TEXT NOT NULL, event_id TEXT NOT NULL, instance TEXT NOT NULL,
@@ -165,10 +169,23 @@ def learner(c, scope):
         "SELECT revision,preferences,progress FROM course_student WHERE owner=? AND student=? AND unit=?",
         scope,
     ).fetchone()
-    return (
-        (row[0], json.loads(row[1]), json.loads(row[2]))
-        if row
-        else (0, {}, {"targets": {}})
+    if row:
+        return row[0], json.loads(row[1]), json.loads(row[2])
+    # A deleted profile must never reuse a revision from a previous lesson.
+    floor = c.execute(
+        "SELECT revision FROM course_generation WHERE owner=? AND student=? AND unit=?",
+        scope,
+    ).fetchone()
+    return (floor[0] if floor else 0), {}, {"targets": {}}
+
+
+def retire_revision(c, scope, revision):
+    """Keep only a concurrency token, never answers, preferences or progress."""
+    c.execute(
+        """INSERT INTO course_generation VALUES(?,?,?,?)
+           ON CONFLICT(owner,student,unit) DO UPDATE
+           SET revision=max(course_generation.revision+1,excluded.revision)""",
+        (*scope, revision + 1),
     )
 
 
@@ -368,14 +385,19 @@ class TextbookMemory:
         )
         snap["learning"] = summary(progress, self.courses.by_key[snap["track"]].targets)
         c.execute(
-            """INSERT INTO course_student VALUES(?,?,?,1,?,?,?)
-                  ON CONFLICT(owner,student,unit) DO UPDATE SET revision=revision+1,
+            """INSERT INTO course_student VALUES(?,?,?,?,?,?,?)
+                  ON CONFLICT(owner,student,unit) DO UPDATE SET revision=excluded.revision,
                   preferences=excluded.preferences,progress=excluded.progress,updated=excluded.updated""",
-            (*scope, dump(preferences), dump(progress), now),
+            (*scope, revision + 1, dump(preferences), dump(progress), now),
         )
 
     def forget(self, c, owner, student):
         count = 0
+        for unit, revision in c.execute(
+            "SELECT unit,revision FROM course_student WHERE owner=? AND student=?",
+            (owner, student),
+        ):
+            retire_revision(c, (owner, student, unit), revision)
         for name in ("course_student", "course_evidence", "course_checkpoint"):
             count += c.execute(
                 f"DELETE FROM {name} WHERE owner=? AND student=?", (owner, student)
