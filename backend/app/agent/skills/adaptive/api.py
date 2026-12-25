@@ -245,7 +245,10 @@ async def finish(runtime, sid, owner, job):
         task = runtime.bus.workers.get(sid)
         if task:
             await asyncio.shield(task)
-        current = runtime.store.job(job["id"], owner)
+        try:
+            current = runtime.store.job(job["id"], owner)
+        except LookupError:
+            raise HTTPException(404, "课堂已清除") from None
         if current["status"] != "completed":
             raise HTTPException(409, "课堂已更新或本次操作未完成，请重新获取进度。")
     return visible(lookup(runtime, sid, owner))
@@ -285,7 +288,12 @@ async def start(body: Start, owner: Owner, request: Request):
         job = runtime.start(sid, owner, model_factory=lesson_provider(runtime, body))
         return await finish(runtime, sid, owner, job)
     except HTTPException:
-        if not runtime.get_state(sid, owner)["snapshot"]:
+        state = lookup(runtime, sid, owner)
+        if not state["snapshot"] and state["status"] in (
+            "created",
+            "running",
+            "paused",
+        ):
             runtime.stop(sid, owner)
         raise
 
@@ -469,30 +477,35 @@ async def interact(sid: Id, body: RobotRequest, owner: Owner, request: Request):
         # retry, or turn an uncertain result into a new classroom action.
         status = "unconfirmed"
     finally:
-        # Also finalize on client cancellation. The claim is never removed.
+        # Only the original claim can receive a result. Erasing the chapter
+        # also retires pending claims, so late I/O must not re-create a trace.
         with runtime.store.transaction() as c:
+            c.execute("BEGIN IMMEDIATE")
             current = c.execute(
                 "SELECT 1 FROM agent_session WHERE id=? AND version=? AND status='running'",
                 (sid, body.version),
             ).fetchone()
             if not current:
                 status = "unconfirmed"
-            c.execute(
+            changed = c.execute(
                 "UPDATE course_dispatch SET status=? WHERE sid=? AND version=? AND status='claimed'",
                 (status, sid, body.version),
             )
-            runtime.trace(
-                sid,
-                "robot.receipt",
-                {
-                    "status": status,
-                    "mode": "physical",
-                    "channel": body.channel,
-                    "version": body.version,
-                    "late": not bool(current),
-                },
-                conn=c,
-            )
+            if changed.rowcount:
+                runtime.trace(
+                    sid,
+                    "robot.receipt",
+                    {
+                        "status": status,
+                        "mode": "physical",
+                        "channel": body.channel,
+                        "version": body.version,
+                        "late": not bool(current),
+                    },
+                    conn=c,
+                )
+            else:
+                status = "unconfirmed"
     return {"status": status, "mode": "physical"}
 
 

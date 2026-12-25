@@ -95,16 +95,18 @@ class AgentRuntime:
         conn=None,
     ):
         def insert(c):
+            # A device or cancelled task can finish after its session was erased.
             c.execute(
-                "INSERT INTO agent_trace VALUES(NULL,?,?,?,?,?,?,?)",
+                """INSERT INTO agent_trace
+                   SELECT NULL,id,?,?,?,?,?,? FROM agent_session WHERE id=?""",
                 (
-                    sid,
                     kind,
                     time.time(),
                     trace_id,
                     event_id,
                     tool_call_id,
                     dump(detail),
+                    sid,
                 ),
             )
 
@@ -407,8 +409,11 @@ class AgentRuntime:
                 self.trace(sid, "system.error", error, jid, event.event_id, conn=c)
         finally:
             self.active.pop(jid, None)
-            current = self.get_state(sid, owner)
-            if current["status"] == "running":
+            try:
+                current = self.get_state(sid, owner)
+            except LookupError:
+                current = None
+            if current and current["status"] == "running":
                 self.schedule(current)
             else:
                 self.unschedule(sid)

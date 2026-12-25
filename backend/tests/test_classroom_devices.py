@@ -1,6 +1,9 @@
 """Real I/O is always patched. Exercise receipts, late events and adapter boundaries."""
 
+import asyncio
+import concurrent.futures
 import json
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -15,7 +18,7 @@ from app.agent.adapters import (
     preview,
 )
 from app.agent.store import transaction
-from tests.test_classroom_catalog import ClassroomCase
+from tests.test_classroom_catalog import SPEAK, URL, ClassroomCase, app
 
 
 class Dispatch(ClassroomCase):
@@ -113,6 +116,50 @@ class Dispatch(ClassroomCase):
                 ).fetchone()[0],
                 0,
             )
+
+    def test_receipt_after_chapter_erasure_cannot_recreate_a_trace(self):
+        self.start()
+        sid = self.lesson["id"]
+        entered, release = threading.Event(), threading.Event()
+
+        async def delayed(_, directive):
+            entered.set()
+            self.assertTrue(await asyncio.to_thread(release.wait, 7))
+            return {"directiveId": directive["directiveId"], "face": "completed"}
+
+        self.robot.side_effect = delayed
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            response = pool.submit(self.face)
+            try:
+                self.assertTrue(entered.wait(5))
+                self.turn("stop")
+                addr = URL + "/memory/" + SPEAK
+                clear = self.client.post(
+                    addr + "/clear",
+                    json={
+                        "scope": "chapter",
+                        "password": self.password,
+                        "revision": self.client.get(addr).json()["revision"],
+                    },
+                )
+                self.assertEqual(clear.status_code, 200, clear.text)
+                self.assertEqual(self.client.get(self.url).status_code, 404)
+            finally:
+                release.set()
+            self.assertEqual(response.result(timeout=8)["status"], "unconfirmed")
+        self.robot.assert_awaited_once()
+        app.state.runtime.trace(sid, "tool.cancelled", {})
+        with transaction() as c:
+            for table in (
+                "agent_trace",
+                "course_dispatch",
+                "course_capture",
+                "agent_job",
+            ):
+                self.assertFalse(
+                    c.execute(f"SELECT 1 FROM {table} WHERE sid=?", (sid,)).fetchone(),
+                    table,
+                )
 
 
 class Adapter(unittest.IsolatedAsyncioTestCase):
