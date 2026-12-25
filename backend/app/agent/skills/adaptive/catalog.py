@@ -7,7 +7,7 @@ import time
 from .... import kb_service
 from ...protocol import Id, Strict
 from ...store import Store, dump
-from . import history, recovery, voice
+from . import focus, focus_upgrade, history, recovery, voice
 from .curriculum import TARGETS
 from .planner import due, learn
 from .tracks import Courses
@@ -191,28 +191,17 @@ def retire_revision(c, scope, revision):
 
 def summary(progress, targets=TARGETS):
     records = progress.get("targets", {})
+    points = list(focus.display(progress, targets))
     now = time.time()
     return {
-        "due": [
-            targets[k].label
-            for k, row in records.items()
-            if k in targets and due(row, now)
-        ],
+        "due": [label for label, row in points if due(row, now)],
         "upcoming": [
-            {"label": targets[k].label, "at": row["review_at"]}
-            for k, row in records.items()
-            if k in targets and row.get("review_at", 0) > now and not row["mastered"]
+            {"label": label, "at": row["review_at"]}
+            for label, row in points
+            if row.get("review_at", 0) > now and not row["mastered"]
         ],
-        "priorities": [
-            targets[key].label
-            for key, r in records.items()
-            if r["priority"] and key in targets
-        ],
-        "mastered": [
-            targets[key].label
-            for key, r in records.items()
-            if r["mastered"] and key in targets
-        ],
+        "priorities": [label for label, r in points if r["priority"]],
+        "mastered": [label for label, r in points if r["mastered"]],
         "independent": sum(v["independent"] for v in records.values()),
         "attempts": sum(v["attempts"] for v in records.values()),
     }
@@ -307,6 +296,7 @@ class TextbookMemory:
                      WHERE json_extract(config,'$.skill')='textbook'
                      AND status='paused' AND snapshot='{}'""")
         cutoff = int(time.time()) - 90 * 86400
+        focus_upgrade.migrate(c)
         history.expire(c, cutoff)
         recovery.recover_materials(c)
         c.execute("DELETE FROM course_capture WHERE started<?", (cutoff,))
@@ -394,8 +384,8 @@ class TextbookMemory:
         }
         if snap.get("completed") and snap.get("scenario"):
             progress["last_scenario"] = snap["scenario"]
-        snap["repeat_errors"] = (
-            progress["targets"].get(snap["exercise"]["target"], {}).get("errors", 0)
+        snap["repeat_errors"] = focus.for_item(progress, snap["exercise"]).get(
+            "errors", 0
         )
         snap["learning"] = summary(progress, self.courses.by_key[snap["track"]].targets)
         c.execute(

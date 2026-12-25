@@ -1,0 +1,88 @@
+"""Keep a textbook cluster for provenance and an assessable objective for review.
+
+Only stable, authored item IDs establish equivalence. Neither a student's answer
+nor a model's wording is a learning key. Other courses use their own target IDs.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Point:
+    group: str
+    label: str
+    items: tuple[str, ...]
+
+
+VOCAB = "kp_club_vocab"
+SCHEDULE = "kp_time_place"
+DETAIL = "kp_listening_detail"
+POINTS = {
+    "story": Point(VOCAB, "听辨故事主题", ("ov-q1",)),
+    "equipment": Point(VOCAB, "听辨随身物品", ("ov-q2", "u1-l1-s8_headphones")),
+    "confidence": Point(VOCAB, "形容词辨义", ("voc-q1", "u1-l2-s5_confident")),
+    "past": Point(VOCAB, "prepare 的过去式", ("voc-q2", "u1-l1-s6_prepared")),
+    "order": Point(SCHEDULE, "活动先后顺序", ("wu-q1", "wu-q2")),
+    "room": Point(SCHEDULE, "活动教室定位", ("lis-q1", "u1-l1-s4_Room_204")),
+    "meeting": Point(
+        SCHEDULE,
+        "集合与开始时间",
+        ("lis-q2", "u1-l1-s9_four_fifteen", "u1-l1-s4_four_thirty"),
+    ),
+    "subject": Point(DETAIL, "听写学科名称", ("lis-q3", "u1-l1-s10_math_class")),
+    # Other terms used by the old random gap generator. A correct response
+    # here must never substitute for an independent test of a different term.
+    "gather": Point(VOCAB, "动词辨义 · 集合", ("u1-l2-s1_gather",)),
+    "dialogue": Point(VOCAB, "名词辨义 · 对话", ("u1-l1-s5_dialogue",)),
+    "exciting": Point(VOCAB, "形容词辨义 · 事物感受", ("u1-l1-s7_exciting",)),
+    "floor": Point(SCHEDULE, "楼层定位", ("u1-l1-s4_second_floor",)),
+    "gate": Point(SCHEDULE, "集合地点", ("u1-l1-s9_library_gate",)),
+    "notebook": Point(DETAIL, "听写物品 · 笔记本", ("u1-l1-s7_notebook",)),
+    "tablet": Point(DETAIL, "听写物品 · 平板电脑", ("u1-l1-s7_tablet",)),
+    "headphones": Point(DETAIL, "听写物品 · 耳机", ("u1-l1-s8_headphones",)),
+    "travel": Point(DETAIL, "听写故事主题", ("u1-l1-s6_space_travel",)),
+}
+INDEX = {(p.group, item): key for key, p in POINTS.items() for item in p.items}
+GROUPS = frozenset(p.group for p in POINTS.values())
+
+
+def identify(group, item):
+    if group not in GROUPS:
+        return ""
+    if item.startswith("transfer:"):
+        key = item.split(":", 2)[1]
+        if key in POINTS and POINTS[key].group == group:
+            return key
+    return INDEX.get((group, item), "")
+
+
+def label(targets, group, item):
+    key = identify(group, item)
+    if key:
+        return POINTS[key].label
+    return targets[group].label if group in targets else group
+
+
+def get(progress, group, key=""):
+    state = progress.get("targets", {}).get(group, {})
+    return state.get("points", {}).get(key, {}) if key else state
+
+
+def for_item(progress, item):
+    group = item["target"]
+    return get(progress, group, identify(group, item["item"]))
+
+
+def display(progress, targets):
+    """Yield the specific objectives once. Group totals are never extra grades."""
+    for group, state in progress.get("targets", {}).items():
+        if group not in targets:
+            continue
+        if "points" not in state:
+            yield targets[group].label, state
+            continue
+        for key, point in state["points"].items():
+            if key in POINTS:
+                yield POINTS[key].label, point
+            else:
+                yield targets[group].label + "（旧记录待复核）", point

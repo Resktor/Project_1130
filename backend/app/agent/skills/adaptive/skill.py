@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from ...protocol import uid
 from ...skill import Skill
-from . import catalog, coaching, planner
+from . import catalog, coaching, focus, planner
 from .clarification import clarify
 from .curriculum import Exercise, assess
 from .generator import PracticeUnavailable, generate
@@ -246,7 +246,7 @@ class Textbook(Skill):
             level=choice.level,
             reason=choice.reason,
             feedback="",
-            target=definition.targets[choice.target].label,
+            target=focus.label(definition.targets, choice.target, item.item),
         )
         snap.pop("example", None)
         snap.pop("outcome", None)

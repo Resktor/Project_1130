@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from pydantic import Field
 
 from ...protocol import Strict
+from . import focus
 from .curriculum import TARGETS, Exercise, assess, contains, words
 from .materials import INTERESTS
 
@@ -194,6 +195,7 @@ def practice_item(definition, book, choice, options, progress):
         item = Exercise.model_validate_json(item.model_dump_json(warnings="error"))
         if (
             item.target != choice.target
+            or (choice.point and focus.identify(item.target, item.item) != choice.point)
             or definition.assess(
                 item, choice.level, item.example, item.facts.get("point")
             ).passed

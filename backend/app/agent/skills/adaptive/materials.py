@@ -65,6 +65,10 @@ def gap(
 
 
 def listening(book, plan, options, recent):
+    if plan.point:
+        from .word_practice import generate
+
+        return generate(book, plan, options, recent)
     key = plan.target
     kp = next(row for row in book["knowledgeGraph"] if row["id"] == key)
     candidates = {}

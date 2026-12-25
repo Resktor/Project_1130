@@ -3,6 +3,8 @@
 import time
 from dataclasses import dataclass
 
+from . import focus
+
 MAX_EXTRA = 6
 MAX_PER_TARGET = 2
 
@@ -14,21 +16,27 @@ class Plan:
     reason: str
     required_id: str | None = None
     extra_index: int | None = None
+    point: str = ""
+    issue: str = ""
 
 
-def enqueue(agenda, target, after, reason, issue):
+def enqueue(agenda, target, after, reason, issue, point=""):
     # Never drop or replace a textbook task. A full extension budget only
     # defers reinforcement to the student's next class.
+    related = [
+        r for r in agenda if r["target"] == target and r.get("point", "") == point
+    ]
     if (
         len(agenda) >= MAX_EXTRA
-        or sum(row["target"] == target for row in agenda) >= MAX_PER_TARGET
-        or any(row["target"] == target and not row["done"] for row in agenda)
+        or len(related) >= MAX_PER_TARGET
+        or any(not row["done"] for row in related)
     ):
         return
     agenda.append(
         {
             "target": target,
             "after": after,
+            "point": point,
             "reason": reason,
             "issue": issue,
             "done": False,
@@ -47,19 +55,23 @@ def due(state, now):
 def initial_extras(syllabus, learner, *, now=None):
     now = time.time() if now is None else now
     agenda = []
-    skills = learner.get("targets", {})
     first = {}
     for i, entry in enumerate(syllabus, 1):
-        first.setdefault(entry["target"], i)
-    for key in sorted(
-        first,
-        key=lambda k: (
-            not skills.get(k, {}).get("priority"),
-            not due(skills.get(k, {}), now),
-            first[k],
-        ),
-    ):
-        state = skills.get(key, {})
+        key = entry["target"]
+        first.setdefault((key, focus.identify(key, entry["id"])), i)
+    # A retained older supplementary term can lack a mandatory question of
+    # its own. Anchor it after the first relevant lesson item, not another unit.
+    for (key, _), pos in list(first.items()):
+        for point in learner.get("targets", {}).get(key, {}).get("points", {}):
+            if point in focus.POINTS:
+                first.setdefault((key, point), pos)
+
+    def order(pair):
+        state = focus.get(learner, *pair)
+        return not state.get("priority"), not due(state, now), first[pair]
+
+    for key, point in sorted(first, key=order):
+        state = focus.get(learner, key, point)
         if state.get("mastered"):
             continue
         if state.get("priority") or state.get("needs_review") or due(state, now):
@@ -69,7 +81,14 @@ def initial_extras(syllabus, learner, *, now=None):
                 reason = "上次还需要帮助，这次再独立试试"
             else:
                 reason = "上次已经独立完成，到了换个情境复测的时间"
-            enqueue(agenda, key, first[key], reason, state.get("last_error", "review"))
+            enqueue(
+                agenda,
+                key,
+                first[key, point],
+                reason,
+                state.get("last_error", "review"),
+                point,
+            )
     return agenda
 
 
@@ -84,16 +103,23 @@ def finish(agenda, choice, outcome, completed, issue):
         "revised": "刚才自行修正了，再换个情境巩固",
     }[outcome]
     delay = 1 if choice["extra_index"] is not None else 0
-    enqueue(agenda, choice["target"], completed + delay, reason, issue)
+    enqueue(
+        agenda,
+        choice["target"],
+        completed + delay,
+        reason,
+        issue,
+        focus.identify(choice["target"], choice.get("item", "")),
+    )
 
 
 def reconcile(agenda, learner):
     """Only remove unissued practice. Historical rounds and required IDs stay intact."""
-    states = learner.get("targets", {})
     agenda[:] = [
         row
         for row in agenda
-        if row["done"] or not states.get(row["target"], {}).get("mastered")
+        if row["done"]
+        or not focus.get(learner, row["target"], row.get("point", "")).get("mastered")
     ]
 
 
@@ -124,12 +150,20 @@ def plan(
             and (extra["after"] <= next_index or next_index == len(syllabus))
         ):
             level = "easy" if extra["issue"] not in ("review", "support") else "normal"
-            return Plan(extra["target"], level, extra["reason"], extra_index=index)
+            return Plan(
+                extra["target"],
+                level,
+                extra["reason"],
+                extra_index=index,
+                point=extra.get("point", ""),
+                issue=extra["issue"],
+            )
     if next_index == len(syllabus):
         return None
     entry = syllabus[next_index]
     target = entry["target"]
-    skill = learner.get("targets", {}).get(target, {})
+    point = focus.identify(target, entry["id"])
+    skill = focus.get(learner, target, point)
     last = next((r for r in reversed(rounds) if not r.get("excluded")), {})
     weak = next(
         (
@@ -155,24 +189,69 @@ def plan(
         reason, level = "先从本章第一项教材任务开始", "normal"
     else:
         reason, level = "按教材顺序继续，答得顺利就不加练", "normal"
-    return Plan(target, level, reason, entry["id"])
+    return Plan(
+        target,
+        level,
+        reason,
+        entry["id"],
+        point=point,
+        issue=skill.get("last_error", ""),
+    )
+
+
+def empty_state():
+    return {
+        "errors": 0,
+        "attempts": 0,
+        "independent": 0,
+        "priority": False,
+        "mastered": False,
+    }
+
+
+def grouped(points):
+    """Compatible counters for old readers. Only a specific point can be mastered."""
+    values = points.values()
+    return {
+        "points": points,
+        "attempts": sum(s["attempts"] for s in values),
+        "independent": sum(s["independent"] for s in values),
+        "errors": max((s["errors"] for s in values), default=0),
+        "priority": any(s["priority"] for s in values),
+        "needs_review": any(s.get("needs_review") for s in values),
+        "mastered": False,
+    }
+
+
+def unassigned(state):
+    # Preserve old totals and unresolved difficulty without assigning any
+    # unrelated success or mistake to a known word.
+    unknown = {**empty_state(), **state, "mastered": False}
+    unknown.pop("last_success", None)
+    return unknown
 
 
 def learn(learner, result, sid, *, now=None):
-    now = int(time.time()) if now is None else int(now)
-    outcome = result["outcome"]
-    if outcome in ("support", "skipped"):
+    if result["outcome"] in ("support", "skipped"):
         return
-    state = learner.setdefault("targets", {}).setdefault(
-        result["target"],
-        {
-            "errors": 0,
-            "attempts": 0,
-            "independent": 0,
-            "priority": False,
-            "mastered": False,
-        },
-    )
+    now = int(time.time()) if now is None else int(now)
+    group = result["target"]
+    states = learner.setdefault("targets", {})
+    point = focus.identify(group, result["item"])
+    if point or "points" in states.get(group, {}):
+        previous = states.get(group, {})
+        points = previous.get("points", {})
+        if previous and "points" not in previous:
+            points[""] = unassigned(previous)
+        state = points.setdefault(point, empty_state())
+        _update(state, result, sid, now)
+        states[group] = grouped(points)
+    else:
+        _update(states.setdefault(group, empty_state()), result, sid, now)
+
+
+def _update(state, result, sid, now):
+    outcome = result["outcome"]
     if outcome != "miss":
         state["attempts"] += 1
     if outcome in ("miss", "failed"):

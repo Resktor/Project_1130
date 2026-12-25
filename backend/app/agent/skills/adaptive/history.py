@@ -2,11 +2,12 @@
 
 import json
 import time
+from copy import deepcopy
 
 from fastapi import HTTPException
 
 from ...store import dump
-from . import planner
+from . import focus, planner
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS course_checkpoint(
@@ -138,7 +139,7 @@ def _legacy_start(rows, index, existing):
     target = rows[index]["target"]
     for i, row in enumerate(rows):
         if i == index:
-            before = replay["targets"].get(target, {}).copy() or None
+            before = deepcopy(replay["targets"].get(target))
         if not row["excluded_at"]:
             apply(replay, row)
     reconstructed = replay["targets"].get(target, {})
@@ -222,11 +223,14 @@ def review_results(c, scope, since):
         EVIDENCE + " AND e.created>=? AND p.excluded_at IS NULL ORDER BY e.rowid",
         (*scope, since),
     ):
-        key, outcome = row["target"], row["outcome"]
+        point = focus.identify(row["target"], row["variant"])
+        key, outcome = (row["target"], point), row["outcome"]
         if outcome == "support" and row["issue"] == "help":
             help_requests += 1
         if outcome in ("miss", "failed") and row["prior"]:
             previous = json.loads(row["prior"]) or {}
+            if point:
+                previous = previous.get("points", {}).get(point, {})
             relapse += int(bool(previous.get("mastered")))
         if outcome in FINAL and key in origin and row["variant"] != origin[key]:
             tested.setdefault(key, outcome)
@@ -279,9 +283,7 @@ def records(c, scope, targets, before, limit, since):
             "sid": r["sid"],
             "instance": r["instance"],
             "outcome": r["outcome"],
-            "label": targets[r["target"]].label
-            if r["target"] in targets
-            else r["target"],
+            "label": focus.label(targets, r["target"], r["variant"]),
             "target": r["target"],
             "issue": r["issue"],
             "revision": r["revision"],

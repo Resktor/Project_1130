@@ -6,7 +6,7 @@ import time
 from fastapi import HTTPException
 
 from ...store import dump
-from . import catalog, history, planner
+from . import catalog, focus, history, planner
 
 LESSONS = """SELECT id,status,snapshot FROM agent_session
              WHERE owner=? AND student=? AND json_extract(config,'$.skill')='textbook'
@@ -56,31 +56,30 @@ def _refresh(snap, target, instance, progress, learning):
     if snap["task"] == instance and snap["graded"]:
         snap.update(outcome="withdrawn", feedback="本题判定已排除，不再影响复习。")
         snap.pop("example", None)
-    state = progress["targets"].get(target, {})
     # Already displayed practice stays in place. Only withdraw pending work
     # that no longer has supporting evidence. Retain the exact active index.
     current = snap.get("extra_index") if not snap["graded"] else None
     active = snap["extras"][current] if current is not None else None
-    if not (
-        state.get("priority")
-        or state.get("needs_review")
-        or planner.due(state, time.time())
-    ):
-        snap["extras"] = [
-            e
-            for e in snap["extras"]
-            if e is active or e["done"] or e["target"] != target
-        ]
-        if active is not None:
-            snap["extra_index"] = next(
-                i for i, e in enumerate(snap["extras"]) if e is active
-            )
+
+    def keep(e):
+        if e is active or e["done"] or e["target"] != target:
+            return True
+        state = focus.get(progress, target, e.get("point", ""))
+        return (
+            state.get("priority")
+            or state.get("needs_review")
+            or planner.due(state, time.time())
+        )
+
+    snap["extras"] = [e for e in snap["extras"] if keep(e)]
+    if active is not None:
+        snap["extra_index"] = next(
+            i for i, e in enumerate(snap["extras"]) if e is active
+        )
     snap["extra_total"] = len(snap["extras"])
     snap["total"] = snap["mandatory_total"] + snap["extra_total"]
     snap["learning"] = learning
-    snap["repeat_errors"] = (
-        progress["targets"].get(snap["exercise"]["target"], {}).get("errors", 0)
-    )
+    snap["repeat_errors"] = focus.for_item(progress, snap["exercise"]).get("errors", 0)
     snap["completed"] = snap["mandatory_done"] == snap["mandatory_total"] and all(
         e["done"] for e in snap["extras"]
     )
