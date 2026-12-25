@@ -33,7 +33,7 @@ export function useLessonListening({
   const [enabled, setEnabled] = useState(initial && supportsRobotMic);
   const [notice, setNotice] = useState<Notice>();
   const [issue, setIssue] = useState('');
-  const [heard, setHeard] = useState<{ task: string; text: string }>();
+  const [heard, setHeard] = useState<{ task: string; version: number; text: string }>();
   const [covered, setCovered] = useState(false);
   const [textTask, setTextTask] = useState<string>();
   const [retry, setRetry] = useState(0);
@@ -71,6 +71,7 @@ export function useLessonListening({
   function typeInstead() {
     cancel.current?.();
     setTextTask(task);
+    setHeard(undefined);
     setNotice(undefined);
   }
 
@@ -161,12 +162,12 @@ export function useLessonListening({
               return;
             }
             setNotice({ turn, phase: 'posting' });
-            setHeard({ task, text });
+            setHeard({ task, version: version + 1, text });
             latest.current.submit(text, { eventId, task, confidence });
           },
         });
       },
-      lesson.attempts ? 1600 : 250,
+      lesson.feedback ? 1600 : 250,
     );
     return () => {
       current = false;
@@ -174,7 +175,7 @@ export function useLessonListening({
       cancel.current?.();
       cancel.current = undefined;
     };
-  }, [eligible, turn, lesson, point, retry, task, threshold]);
+  }, [eligible, turn, lesson, point, retry, task, version, threshold]);
 
   useEffect(() => {
     setIssue('');
@@ -193,7 +194,7 @@ export function useLessonListening({
     repeat,
     covered,
     waitingForPoint,
-    heard: heard?.task === task ? heard.text : '',
+    heard: heard?.task === task && heard.version === version ? heard.text : '',
     listening: eligible && phase === 'listening',
     posting: phase === 'posting',
   };

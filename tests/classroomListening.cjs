@@ -20,7 +20,7 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
   const button = (name, root = page) => root.getByRole('button', { name, exact: true });
   const click = (name, root) => button(name, root).tap();
   const field = page.getByLabel('我的英文回答');
-  const hearing = page.getByText('悟空正在听，请直接用英语回答。', { exact: true });
+  const hearing = page.getByText('悟空正在听，请用英语回答。', { exact: true });
   async function shot(name) {
     await page.evaluate(() => document.fonts.ready);
     assert.ok(
@@ -267,9 +267,24 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
     await page.setViewportSize({ width: 1024, height: 768 });
     await click('下一题');
     await hearing.waitFor();
-    await click('给我提示');
-    await page.locator('.lesson-feedback.hint').waitFor();
+    const beforeClarification = captures.at(-1);
+    await say([['Twenty seconds?', 0.99]]);
+    await page.getByText(/请确认差值和英文单位，再回答一次/).waitFor();
     await hearing.waitFor();
+    assert.equal(captures.at(-1).task, beforeClarification.task);
+    assert.notEqual(captures.at(-1).event_id, beforeClarification.event_id);
+    assert.equal(await field.count(), 0);
+    assert.ok((await page.locator('.heard-answer').innerText()).includes('Twenty seconds?'));
+    await page.getByText('请再确认', { exact: true }).waitFor();
+    for (const control of [button('改用文字'), button('关闭自动收音')]) {
+      const rect = await control.boundingBox();
+      assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= page.viewportSize().height);
+    }
+    await shot('listen-clarify');
+    await click('给我提示');
+    await page.getByText('悟空提示', { exact: true }).waitFor();
+    await hearing.waitFor();
+    assert.equal(await page.locator('.heard-answer').count(), 0);
     assert.equal(await page.getByRole('alert').count(), 0);
     await page.locator('.coach-ask summary').tap();
     await page.getByText('收音已暂停，收起面板后继续。').waitFor();
@@ -277,7 +292,7 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
     await say([['late answer during question', 0.99]]);
     await page.locator('.coach-ask summary').tap();
     await hearing.waitFor();
-    assert.equal(answers.length, 10);
+    assert.equal(answers.length, 11);
     const submitted = 'Twenty seconds';
     await page.route('**/turns', (r) => r.abort(), { times: 1 });
     await say([[submitted, 0.95]]);
@@ -292,7 +307,7 @@ const dir = process.env.CLASSROOM_SCREENSHOTS;
     assert.equal(new Set(captures.map((r) => r.event_id)).size, captures.length);
     assert.deepEqual(errors, []);
     console.log(
-      'PASS per-lesson consent, 9 graded items, automatic high confidence, silence, review, retry and correction, offline draft, no late answers, no microphone after blur / pause / quiet / reload / failure',
+      'PASS per-lesson consent, 9 graded items, automatic high confidence, silence, review, clarification, retry and correction, offline draft, no late answers, no microphone after blur / pause / quiet / reload / failure',
     );
   } catch (error) {
     if (dir) await page.screenshot({ path: join(dir, 'listen-failure.png'), fullPage: true });

@@ -27,7 +27,7 @@ def grade_gap(facts, answer):
     """Parse one unsigned measurement, including spoken numbers under 100."""
     if UNCERTAIN.search(answer.casefold()):
         return Grade(
-            None, "unresolved", "请确认差值和英文单位后再提交。这次不计入对错。"
+            None, "unresolved", "请确认差值和英文单位，再回答一次。这次不计入对错。"
         )
     text = norm(answer)
     unit = facts["unit"]
@@ -41,7 +41,7 @@ def grade_gap(facts, answer):
         text,
     )
     if not match:
-        return Grade(None, "unresolved", "请只填一个差值和英文单位。这次不计入对错。")
+        return Grade(None, "unresolved", "请只回答一个差值和英文单位。这次不计入对错。")
     amount, suffix = match.groups()
     if amount.isdecimal():
         value = amount.lstrip("0") or "0"

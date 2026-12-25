@@ -723,17 +723,23 @@
   background: #edeaff;
 }
 @media (min-width: 980px) and (max-height: 820px) {
-  .exercise-card:has(.class-route-grid) > form {
+  .exercise-card:has(.class-route-grid) > form,
+  .exercise-card > form.hands-free {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 14px;
   }
-  .exercise-card:has(.class-route-grid) .exercise-actions {
+  .exercise-card:has(.class-route-grid) .exercise-actions,
+  .hands-free .exercise-actions {
     margin-top: 0;
   }
   .exercise-card:has(.class-route-grid) textarea {
     padding-block: 9px;
+  }
+  .heard-answer + .lesson-feedback.hint {
+    padding-block: 9px;
+    margin: 6px 0 10px;
   }
 }
 @media (max-width: 979px) and (min-width: 901px) {

@@ -25,12 +25,14 @@ import { VoiceAnswer, ListeningStatus } from './VoiceAnswer';
 import { useLessonListening } from './useLessonListening';
 import { AnswerInput, completeInput } from './AnswerInput';
 
-function Feedback({ lesson }: { lesson: Lesson }) {
+function Feedback({ lesson, clarify = false }: { lesson: Lesson; clarify?: boolean }) {
   if (!lesson.feedback) return null;
   const outcome = lesson.outcome;
   return (
     <div className={'lesson-feedback ' + (outcome || 'hint')} role="status">
-      <strong>{outcome ? outcomes[outcome] : lesson.assisted ? '悟空提示' : '再想一想'}</strong>
+      <strong>
+        {outcome ? outcomes[outcome] : clarify ? '请再确认' : lesson.assisted ? '悟空提示' : '再想一想'}
+      </strong>
       <p>{lesson.feedback}</p>
       {lesson.example && (
         <p className="lesson-example">
@@ -162,7 +164,16 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
       setPoint(undefined);
       setEditing(false);
     }
-    if (automatic && !next.graded && next.task === task && next.attempts > lesson.attempts) {
+    // An understood transcript can still need clarification. Once the
+    // server acknowledges it, show it with the feedback and yield the mic
+    // again even when the teacher did not count an attempt.
+    if (
+      automatic &&
+      next.status === 'running' &&
+      !next.graded &&
+      next.task === task &&
+      next.version > lesson.version
+    ) {
       setDraft('');
     }
     if (next.graded) setEditing(false);
@@ -356,7 +367,7 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
               悟空听到「<span lang="en">{mic.heard}</span>」
             </p>
           )}
-          <Feedback lesson={lesson} />
+          <Feedback lesson={lesson} clarify={!!mic.heard && !lesson.attempts} />
           {error && (
             <p className="class-alert" role="alert">
               {error}
@@ -378,6 +389,7 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
             </div>
           ) : (
             <form
+              className={handsFree ? 'hands-free' : undefined}
               onSubmit={(event) => {
                 event.preventDefault();
                 if (ready) void act('answer', draft.trim());

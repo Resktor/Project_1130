@@ -78,7 +78,7 @@ def generate(book, plan, options, recent):
         first, second = sorted((a["name"], b["name"]))
         line = f"What is the difference in {label} between {first} and {second}?"
         question = "根据表中数据，算出两条路线的差值。"
-        instruction = "只填写数字和英文单位。"
+        instruction = "只需回答数字和英文单位。"
         answer = f"{gap} {metric}"
         facts.update(gap=gap, unit=metric)
     else:

@@ -11,7 +11,7 @@ function statusLabel(mic: LessonListening, hasDraft: boolean) {
   if (mic.textMode) return '正在使用文字回答。';
   if (mic.covered) return '收音已暂停，收起面板后继续。';
   if (mic.waitingForPoint) return '请先点选路线，选好后直接对悟空说。';
-  return mic.listening ? '悟空正在听，请直接用英语回答。' : '正在准备收音…';
+  return mic.listening ? '悟空正在听，请用英语回答。' : '正在准备收音…';
 }
 
 export function ListeningStatus({ mic, hasDraft }: { mic: LessonListening; hasDraft: boolean }) {
