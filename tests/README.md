@@ -1,6 +1,6 @@
 # 端到端与场景测试说明（`tests/`）
 
-本目录共 40 个 Node / Playwright 脚本，按运行依赖分为五类。提交 PR 前请先运行根目录一键检查 `python check.py`（仅跑后端单测 + 前端构建，不触碰真机）。
+本目录共 42 个 Node / Playwright 脚本，按运行依赖分为五类。提交 PR 前请先运行根目录一键检查 `python check.py`（仅跑后端单测 + 前端构建，不触碰真机）。
 
 运行浏览器类测试需提前安装 `playwright` 与 Google Chrome，并按各脚本要求启动本地前后端服务（通常为 `.\start-dev.ps1` 或 `LESSON_URL=http://127.0.0.1:8000`）。**不要将真实学生数据放入测试夹具，不要在无人看护时开启真机开关。**
 
@@ -20,11 +20,22 @@ node --experimental-strip-types tests/writingVision.mjs
 
 ---
 
-## 二、纯软件浏览器回归（无需真机、麦克风或线上密钥，28 个）
+## 二、纯软件浏览器回归（无需真机、麦克风或线上密钥，30 个）
 
 全部在本地模拟设备与语音回执，可放心在无机器人环境下运行：
 
-### 跨课与 Agent Runtime（4 个）
+### 跨课与 Agent Runtime（6 个）
+
+以下两个入口自行创建临时 SQLite 库和一次性服务。请使用 Python 后端虚拟环境、Node 22、在 tests 下能解析的 Playwright 和本机 Chrome。无须另起 5173，测试结束自动关闭服务。
+
+```sh
+(cd frontend && npm run build)
+backend/.venv/bin/python tests/run_classroom.py
+backend/.venv/bin/python tests/run_practice.py
+```
+
+- `classroomCatalog.cjs` 由 `run_classroom.py` 提供测试账号环境和样例。覆盖首次登录、选书选章、停顿提醒、点图、音频、断网重试、暂停、重新登录、跨课重点、作文和回看。核对三章共 43 个必做任务及 2 项额外练习，覆盖 1366、1024、768、390 和 320 像素宽度。可设置 `CLASSROOM_SCREENSHOTS` 指向本地截图目录。
+- `runtimePractice.cjs` 由 `run_practice.py` 启动隔离服务，检查 v1 模拟台的主动提示、复习与同意设置。旧课堂测试通过明确的 `?unit=unit-3` 等参数选择课型，学生默认入口由上一项覆盖。
 - `node tests/backendReconnect.cjs` 在 Chrome 中模拟三课型断网、超时、异常课程列表和延迟回包，检查重连后的草稿、口语会话和听说答案。需启动使用临时数据库、未配置模型密钥的本地服务，可通过 `LESSON_URL` 指定地址。
 - `courseSwitch.cjs`：三单元切换与写作草稿保留
 - `responsiveLayout.cjs` 覆盖四种尺寸和三课型，检查镜像开闭、写作切步提示、口语演示停止按钮及听说课双抽屉。使用本地模拟服务和合成样例，可设置 `LAYOUT_SCREENSHOTS` 保存 24 张验收截图。

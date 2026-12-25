@@ -1,6 +1,6 @@
 # 悟空伴学 · 具身英语学习智能体
 
-> [Agent Runtime v1 使用与架构](docs/agent-runtime.md) · [测试和迁移边界](docs/agent-validation.md) · [OpenAPI](docs/openapi.json)。本机模拟调试可从 backend 运行 `.venv/bin/python agent_demo.py`。
+> [项目需求与开发原则](REQUIREMENTS.md) · [教材电子化清单](docs/textbook-inventory.md) · [学生记忆架构](docs/student-memory.md) · [开发前必读](AGENTS.md) · [Agent Runtime v1 使用与架构](docs/agent-runtime.md) · [测试和迁移边界](docs/agent-validation.md) · [OpenAPI](docs/openapi.json)。本机模拟调试可从 backend 运行 `.venv/bin/python agent_demo.py`。
 
 基于「**教材作知识库 + Agent 动态教学编排 + 悟空具身协同**」的大学英语学习全栈系统（React + TypeScript + Vite 前端 + FastAPI + SQLite 后端 + 优必选悟空真机 / 本地数字镜像双模式）。
 
@@ -8,11 +8,17 @@
 
 ---
 
-## 一、三大课型总览
+## 一、学生入口与三大课型
+
+桌面服务的 `/` 和 `/tablet.html` 进入学生端。首次选择「创建学习账号」，登录后依次打开「我的书架」→「校园英语」→「查看章节」。选择章节即可开始或继续学习。学习记录里可以查看重点和最近一节已完成课堂的小结，写作定稿也可重新导出。原版课堂入口继续使用原有的本机记录。
+
+本地书目暂将三个单元编为一册。每次保留听说 11 题、口语 20 个任务或写作 12 个步骤，无需选择题量。答得顺利就按教材完成，遇到困难才在原题之外加练。整本正式教材尚未逐页核对，听说开场两道视频题暂用教材对话。范围、素材和核验命令见[教材电子化清单](docs/textbook-inventory.md)。
+
+学生端默认使用本地规则、屏幕互动和模拟回执。使用模型生成补充情境与提示需在章节设置单独勾选。实体悟空表情或口语朗读需学生主动点选，定制课堂没有自动肢体动作。原版专用入口的能力和启动方式如下。
 
 | 单元 | 课型 | 主题与核心能力 | 访问入口 | 当前状态 |
 |---|---|---|---|---|
-| **Unit 3 · 写作课** | `writing` | **Social Media 悟空伴写**：13 步审题→经历→PEEL 段落→修订定稿；支持本地浏览器/蓝牙/悟空外放、站姿安全动作编排、机身摄像头按需感知 | `/`（默认）或 `/tablet.html` | 主线演示（已接真机闭环） |
+| **Unit 3 · 写作课** | `writing` | **Social Media 悟空伴写**：13 步审题→经历→PEEL 段落→修订定稿；支持本地浏览器/蓝牙/悟空外放、站姿安全动作编排、机身摄像头按需感知 | `/?unit=unit-3` 或 `/tablet.html?unit=unit-3` | 主线演示（已接真机闭环） |
 | **Unit 2 · 情境口语** | `speaking_dialogue` | **Giving Directions on Campus（迎新服务台）**：建筑平面导览图、A/B 情境分支、举手让轮与指代澄清、按需最小词块支架、听者回述核验、主动请求重听/降速/词义解释 | `/?unit=unit-speaking-welcome` | 支持本地试课与机身外放、表情，可选站姿互动 |
 | **Unit 1 · 听说教材** | `listening_speaking` | **Campus Morning & English Reading Club**：7 板块教材目录、500ms 三遍影子跟读、服务端判分防泄题、双层记忆与延迟遥测 | `/?unit=unit-1` 或 `/prototype` | 一期功能冻结保留 |
 
@@ -22,7 +28,7 @@
 
 ### Windows（PowerShell）
 
-前置依赖：Python 3.11+、Node.js 18+。
+建议使用 Python 3.12 和 Node.js 22。
 
 ```powershell
 # 1. 创建后端虚拟环境并安装依赖
@@ -38,13 +44,22 @@ Set-Location frontend; npm install; Set-Location ..
 
 ### macOS（支持实体悟空与蓝牙耳机）
 
-前置依赖：Node、npm、uv（首次启动自动编译蓝牙播放工具）。
+双击 [启动悟空伴学.command](启动悟空伴学.command) 打开[本机书架](http://127.0.0.1:5173/)。首次构建需要 Node.js 22、npm 以及 uv 或 Python 3.11+。使用同一数据库时只运行一个服务。原版专用入口需要 uv 和 Swift 工具链。
+
+如需手工启动学生端，在安装依赖后从根目录运行以下命令，再访问本机书架。
+
+```sh
+(cd frontend && npm run build)
+(cd backend && .venv/bin/python -m uvicorn classroom:app --host 127.0.0.1 --port 5173 --no-access-log)
+```
+
+原版专用启动器保留原来的音频配置。
 - 双击根目录 **`启动悟空写作课.command`** 或 **`启动悟空口语课.command`**，自动拉起服务并打开[平板模拟](http://127.0.0.1:5173/tablet.html)。
 - 手工启动时请先编译音频工具：`swiftc backend/mac/*.swift -o backend/.venv/bin/wukong-audio`。
 
 ### 模型配置（三单元全局统一）
 
-系统默认**无需 API Key 即可用内置本地规则完整运行与演示**。如需接入大模型，任选其一即可，三单元自动共享生效：
+学生端和本地演示无需 API Key。完整口语课的在线 Agent 需要单独配置。原版三课型共用全局模型设置，学生端使用模型还需开课时明确选择。
 
 1. **网页全局配置**：点击页面最顶部右上角「**模型配置**」，填写任意兼容 OpenAI Chat Completions 与 JSON 输出的 Base URL、模型名与 API Key（支持本地免鉴权模型服务器，API Key 可留空），点击「测试连接」并启用；
 2. **后端环境变量（推荐共用设备 / 服务器部署）**：复制 `backend/.env.example` 为 `backend/.env`，配置 `DEEPSEEK_API_KEY`（及可选 `DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`）。
@@ -123,7 +138,7 @@ Project_1130/
 
 ### 学生语音回答
 
-用 Chrome 打开平板的「真机模式 · 悟空播音」，选择完整课，点「语音开课」。如需手势联动，选「语音＋动作」并确认站姿和现场条件。选择「站姿互动」时默认只开动作和播音，也可以在课中点「开启语音」。默认选择「悟空麦克风」，只在明确开启语音后才收音。新版机身桥接使用配对 Wi-Fi 和单独的课堂媒体授权，也支持已授权的 USB 调试转发。无线模式需要安装含 /lesson-mic 的桥接，旧版只支持短答。单次连续收音最多 35 秒，切换话轮会停止。无法连接时不自动使用电脑麦克风。如需改用平板或 Mac，先关闭语音，再选「本机麦克风」并授权。悟空播完、界面显示绿色圆点时说英语。需要指图时先点路线。浏览器 Web Speech API 使用 en-US，可能将音频交给在线识别服务。课堂不存录音，DeepSeek 只收到文字。识别过程中的草稿留在页面，收到最终结果再等 1.4 秒自动提交。低置信度结果需核对后手动提交。语音权限或网络出错可继续打字。
+用 Chrome 打开平板的「真机模式 · 悟空播音」，选择完整课，点「语音开课」。如需手势联动，选「语音＋动作」并确认站姿和现场条件。选择「站姿互动」时默认只开动作和播音，也可以在课中点「开启语音」。默认选择「悟空麦克风」，只在明确开启语音后才收音。新版机身桥接使用配对 Wi-Fi 和单独的课堂媒体授权，也支持已授权的 USB 调试转发。无线模式需要安装含 /lesson-mic 的桥接，旧版只支持短答。单次连续收音最多 35 秒，切换话轮会停止。无法连接时不自动使用电脑麦克风。如需改用平板或 Mac，先关闭语音，再选「本机麦克风」并授权。悟空播完、界面提示可以回答时说英语。需要指图时先点路线。浏览器 Web Speech API 使用 en-US，可能将音频交给在线识别服务。课堂不存录音，DeepSeek 只收到文字。识别过程中的草稿留在页面，收到最终结果再等 1.4 秒自动提交。低置信度结果需核对后手动提交。语音权限或网络出错可继续打字。
 
 说 “Slow down, please” 可放慢重听，说 “Repeat” 可重听。悟空询问是否需要帮助时，说 “Yes, please” 获取提示，或说 “No, thanks” 继续思考。这两种回应不参与评分。学生正在说话时暂停主动观察。悟空播音、打开教师讲解或正在编辑文字时暂停收音，切到后台、刷新、退出后需要重新开启。用 `node tests/speakingVoice.cjs` 在本地 8000 端口运行模拟收音和设备回执的浏览器测试。
 

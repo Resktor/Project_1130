@@ -2,6 +2,30 @@
 
 详见 [PR #3 感知、授权画像与专项再练](agent-runtime-v2.md)。
 
+## 学生端教材课堂
+
+桌面版 `classroom:app` 在同一地址提供编译后的 React 页面和 API。开发时可运行 `app.main:app` 并由 Vite 代理 API。打开 [本机入口](http://127.0.0.1:5173/)，创建学习账号或登录，依次选择书、章及学习偏好。原版课可通过 `?unit=unit-1`、`?unit=unit-speaking-welcome`、`?unit=unit-3` 打开。Android 内嵌包仍用原版入口，独立 v1 服务不提供学生登录页面。
+
+| 学生操作 | 同源接口，前缀为 `/api/classroom` | 约束 |
+|---|---|---|
+| 登录或退出 | POST `/register` / `/login` / `/logout`，GET `/me` | [本机账号](../backend/app/classroom_auth.py)校验学习名和密码。专属终端默认勾选 30 天，取消后只使用会话 Cookie，服务端最长 12 小时。再次登录使旧会话失效 |
+| 选书、选章和回看 | GET `/courses`，GET `/lessons/{sid}` | 后端从 Cookie 确定 owner，学生固定为该账号下的 learner。只返回本人的进度、在学课程和上一次已完成的小结 ID。可恢复原课或重新导出已保存的作文 |
+| 开课 | POST `/lessons` | `course` 提供 book、unit，可选 interest、proactive、quiet。后端校验书章对应关系，每章同时只允许一节在学课堂。无自选题数入口 |
+| 回应、求助、暂停 | POST `/lessons/{sid}/turns` | 每次提交携带 event_id、version 和 action。统一经过 Runtime 和事务提交。题次、版本、选项与点图条件必须匹配。时长用尽会暂停，恢复后继续当前题 |
+| 真机互动 | POST `/lessons/{sid}/robot` | 需显式操作和同源检查。每个版本只认领一次，仅表情或口语课额外授权的英文朗读，禁止动作。回执不明时不自动重放 |
+
+普通请求使用 `X-Classroom: learning`，实体悟空沿用 `X-Classroom: speaking`。学习账号仅供本机或受信的同源 HTTPS 部署使用，默认没有学校统一身份、找回密码或管理员审批。凭据不写入课程快照或普通日志。账号表保存学习名、随机盐和 scrypt 派生值，Cookie 设置 HttpOnly 与 SameSite=Strict，HTTPS 下还设置 Secure。参考 [OWASP 密码存储指南](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)和[会话管理指南](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)。
+
+### 教材、生成与加练
+
+1. [目录导入](../backend/app/agent/skills/adaptive/catalog.py)读取[书目](../backend/kb/library.json)和各单元来源，按内容摘要保存版本。[课纲](../backend/app/agent/skills/adaptive/syllabus.py)固定听说题库、口语情境任务和写作步骤。修改教材重新启动服务后，新开课读取新版本，在学课仍按旧版本继续。素材和缺口见[教材清单](textbook-inventory.md)。
+2. [教材技能](../backend/app/agent/skills/adaptive/skill.py)通过 `validate_settings` 检查教材配置，使用 `retain_dialogue=False` 关闭通用原话历史。必做题干、评分依据与顺序不交给模型决定。没有模型仍可根据偏好、错因、已用素材与近期表现进行本地组题。
+3. [生成器](../backend/app/agent/skills/adaptive/generator.py)只在本章允许且启用全局模型配置时请求补充情境和提示。仅发送必要教材片段、目标、偏好、难度及最近两项结果类别。必做题保留原文。可生成开放式写作加练的情境与示例，通过本地检查再展示。单次生成最多等 10 秒，异常、超时或内容核验失败时回到本地材料。规则检查不能代替教研审阅。
+4. [规划器](../backend/app/agent/skills/adaptive/planner.py)先用历史重点预排加练，再依据错误、自行修正和受助情况更新。本地试用上限为每知识点 2 项、每章每次 6 项。换题、跳过只用于加练。未掌握的重点跨课保留。相同概念两次明确错误进入重点，需跨课并换题独立通过才可解除。相同口语卡只换情境编号不算换题。
+5. [主动帮助](../backend/app/agent/skills/adaptive/coaching.py)需开课时同意。页面在停顿 20 秒后才申请显示提示邀请，至少间隔 60 秒，每题一次，每次课最多三次，连续拒绝两次就停止。正在编辑、播放、隐藏、暂停或启用安静模式时不主动询问。主动查看提示才标记受助，未判定输入不计成绩。
+
+有关表关系、写入和遗忘策略，见[学生记忆说明](student-memory.md)。这些是本地试用参数。每次课默认 45 分钟，用尽后允许续课。待确认项见[需求与开发原则](../REQUIREMENTS.md)。
+
 ## 本地试课
 
 Python 3.12，从仓库根目录执行。仅启动 v1 时不需要构建 React。
@@ -53,6 +77,8 @@ full 为默认在线模式。由服务端配置 DEEPSEEK_API_KEY 或项目原有
 
 ```mermaid
 flowchart TB
+  AA[学生书架] --> AB[学习账号与课堂接口]
+  AB --> R
   A[v1 调试台或客户端] --> V[FastAPI v1]
   V --> R[AgentRuntime]
   R --> B[会话 FIFO 与定时器]
@@ -65,6 +91,9 @@ flowchart TB
   E --> S[当前 Skill]
   S --> Q[口语课程]
   S --> J[写作课程]
+  S --> AC[教材课与加练规划]
+  AC --> AD[受限生成与本地评分]
+  AC --> F
   S --> P[Planner]
   P --> M[模型 Provider]
   P --> T
@@ -184,6 +213,12 @@ flowchart LR
 | agent_memory | owner、student、key 联合主键。profile、progress、last_speaking、last_writing、最近 30 个突破事件和教师备注。默认有效 90 天，启动或读取清理过期记录 |
 | speaking_focus_memory | 按 owner、student、source 保留口语重点与掌握状态。模拟与正式来源分开，重点跨课保留，无通用 KV 的 90 天期限 |
 | learning_evidence、learner_state、review_plan、coach_offer | 由口语记忆适配器沿用已有迁移。证据采集默认关闭，详见[个性化交付范围](design/personalized-agent.md) |
+| course_book | 每个章节、版本一份只读教材内容及当前版本标记 |
+| course_account、course_login、course_throttle | 桌面端学习账号、凭证摘要与节流计数。分开管理 v1 教师授权 |
+| course_student、course_evidence | 个人偏好、错因和跨课重点，另存按题次去重的证据。启动时清理超过 90 天的证据，不按此期限清空未掌握重点 |
+| course_dispatch | 教材课堂显式真机操作的认领和回执状态，按会话与版本去重 |
+
+学生端保存必要的阶段性作文和定稿以便续写和回看，位于该账号的课程快照中，随数据库长期保留。清理证据或退出登录不会删除快照。当前尚无学生端自助删除或教师改判流程，请在试用前明确数据留存策略。升级前停止服务并备份 SQLite 文件，回退时停服再切回原版本。原表和迁移校验值保留，旧版看不到新增表中的课程记录。
 
 ### 上下文与长期记忆
 
