@@ -5782,7 +5782,7 @@
               }
             ],
             "title": "Played Task",
-            "description": "Task whose complete listening clip the client played before this answer."
+            "description": "Current task with full listening playback or playback of an answer clue before submission."
           },
           "confidence": {
             "type": "number",
@@ -9190,7 +9190,7 @@
               }
             ],
             "title": "Played Task",
-            "description": "Task whose complete listening clip the client played before this answer."
+            "description": "Current task with full listening playback or playback of an answer clue before submission."
           }
         },
         "additionalProperties": false,

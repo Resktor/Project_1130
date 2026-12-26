@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { ArrowRight, BookOpen, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react';
 import { BackendError, toFriendlyMessage } from '../../api/backendClient';
 import { Companion, Cover } from './Artwork';
-import { authenticate, notifyAccountChange } from './api';
+import { notifyAccountChange } from './account';
+import { authenticate } from './api';
 
 export function SignIn({
   onSignedIn,

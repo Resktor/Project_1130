@@ -201,6 +201,53 @@ class Extension(ClassroomCase):
         self.assertEqual(self.lesson["required_id"], "short")
         self.assertEqual(self.lesson["mandatory_done"], 1)
 
+    def check_target(self, target):
+        def renamed(item):
+            return item.model_copy(update={"target": target})
+
+        self.install(
+            replace(
+                VOCABULARY,
+                targets={target: VOCABULARY.targets["opposite"]},
+                syllabus=lambda book, scenario: [{"id": "south", "target": target}],
+                task=lambda *args: renamed(VOCABULARY.task(*args)),
+                practice=lambda *args: renamed(VOCABULARY.practice(*args)),
+            )
+        )
+        self.fail_first()
+        self.assertEqual(self.lesson["learning"]["priorities"], ["方向反义词"])
+        self.turn("next")
+        self.correct()
+        self.service.close()
+        self.connect()
+        self.start("demo-vocabulary")
+        self.correct()
+        self.assertEqual(self.lesson["learning"]["mastered"], ["方向反义词"])
+        self.assertEqual(self.lesson["extra_total"], 0)
+        url = URL + "/memory/demo-vocabulary"
+        records = self.client.get(url).json()
+        row = records["records"][1]
+        result = self.client.post(
+            url + "/exclude",
+            json={
+                "revision": records["revision"],
+                "instance": row["instance"],
+                "sid": row["sid"],
+                "reason": "grading",
+            },
+        )
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()["learning"]["priorities"], ["方向反义词"])
+
+    def test_access_target(self):
+        self.check_target("access")
+
+    def test_destination_target(self):
+        self.check_target("destination")
+
+    def test_comparison_target(self):
+        self.check_target("comparison")
+
     def test_registered_course_end_to_end(self):
         with self.assertRaises(ValueError):
             Courses([VOCABULARY, VOCABULARY])

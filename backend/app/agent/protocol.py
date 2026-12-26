@@ -72,7 +72,7 @@ class Event(Strict):
     pointing: Literal["T", "R", "H"] | None = None
     played_task: Id | None = Field(
         default=None,
-        description="Task whose complete listening clip the client played before this answer.",
+        description="Current task with full listening playback or playback of an answer clue before submission.",
     )
     confidence: float = Field(default=1, ge=0, le=1)
     version: int | None = Field(

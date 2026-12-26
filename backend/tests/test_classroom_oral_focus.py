@@ -109,6 +109,80 @@ class OralMemory(ClassroomCase):
             self.turn("next")
         self.fail(key)
 
+    def test_only_full_distance_comparisons_repair_direction(self):
+        self.start()
+        self.assertEqual(len(self.complete()), 20)
+        self.start()
+        self.seek("distance")
+        for _ in range(2):
+            self.turn("answer", "Glass Hall is forty meters shorter than Market Ramp.")
+        self.turn("next")
+        self.assertIn("更远", self.lesson["exercise"]["question"])
+        self.turn("skip")
+        self.turn("next")
+        self.complete()
+        self.assertEqual(self.lesson["mandatory_done"], 20)
+        label = "距离差与远近"
+        self.start()
+        self.seek("time")
+        self.correct()
+        self.assertIn(label, self.lesson["learning"]["priorities"])
+        self.assertEqual(self.lesson["extra_total"], 1)
+        self.turn("next")
+        self.assertEqual(self.lesson["required_id"], "distance")
+        self.correct()
+        self.turn("next")
+        item = self.snap()["exercise"]
+        self.turn("answer", f"{item['facts']['gap']} meters")
+        self.assertFalse(self.lesson["graded"])
+        self.assertEqual(self.lesson["attempts"], 0)
+        self.correct()
+        self.assertIn(label, self.lesson["learning"]["priorities"])
+        self.turn("next")
+        self.complete()
+        self.start()
+        self.seek("distance")
+        self.correct()
+        self.turn("next")
+        self.correct()
+        self.assertIn(label, self.lesson["learning"]["mastered"])
+        self.assertNotIn(label, self.lesson["learning"]["priorities"])
+
+    def test_old_combined_units_rebuild_then_exclude(self):
+        self.start()
+        self.seek("distance")
+        for _ in range(2):
+            self.turn("answer", "Glass Hall is forty meters shorter than Market Ramp.")
+        self.turn("pause")
+        task = self.lesson["task"]
+        with transaction() as c:
+            c.execute("""UPDATE course_student SET progress=json_remove(progress,
+                '$.track', '$.targets.units.points', '$.targets.units.objective_version')""")
+            c.execute(
+                "UPDATE course_evidence SET issue='verified' WHERE target='units' AND outcome='independent'"
+            )
+        self.service.close()
+        self.connect()
+        self.assertEqual(self.snap()["task"], task)
+        self.assertEqual([r["point"] for r in self.snap()["extras"]], ["distance"])
+        data = self.records()
+        row = data["records"][0]
+        self.assertEqual(data["learning"]["priorities"], ["距离差与远近"])
+        self.assertEqual(data["learning"]["attempts"], 10)
+        result = self.client.post(
+            f"{URL}/memory/{SPEAK}/exclude",
+            json={
+                "revision": data["revision"],
+                "sid": row["sid"],
+                "instance": row["instance"],
+                "reason": "grading",
+            },
+        )
+        self.assertEqual(result.status_code, 200)
+        self.assertFalse(self.snap()["extras"])
+        self.assertEqual(self.snap()["mandatory_done"], 10)
+        self.assertEqual(self.records()["learning"]["attempts"], 9)
+
     def failed_options(self):
         self.start()
         self.seek("options")

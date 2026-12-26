@@ -442,7 +442,18 @@ class AgentRuntime:
         for sid, owner in self.practice.running():
             self.pause(sid, owner)
         with self.store.transaction() as c:
-            c.execute("UPDATE agent_session SET status='paused' WHERE status='running'")
+            # Freeze the same budget as manual pause using the latest committed
+            # snapshot. A lesson still being prepared may have no deadline yet.
+            c.execute(
+                """UPDATE agent_session SET status='paused', snapshot=CASE
+                     WHEN json_extract(config,'$.skill')='textbook'
+                       AND json_type(snapshot,'$.deadline') IN ('integer','real')
+                     THEN json_set(snapshot,'$.remaining',
+                          max(0, json_extract(snapshot,'$.deadline') - ?))
+                     ELSE snapshot END
+                   WHERE status='running'""",
+                (time.time(),),
+            )
             c.execute(
                 "UPDATE agent_job SET status='interrupted' WHERE status IN ('pending','running')"
             )

@@ -49,6 +49,16 @@ POINTS = {
 # The planner sees a syllabus key. The ledger sees the stable ID of the
 # particular card that was shown, including its scenario where applicable.
 ORAL = {
+    "time": Point(
+        "units",
+        "时间差与快慢",
+        ("time", "campus_time", "campus_B_impact", "gap_seconds"),
+    ),
+    "distance": Point(
+        "units",
+        "距离差与远近",
+        ("distance", "campus_distance", "campus_A_impact", "gap_meters"),
+    ),
     "access": Point(
         "access", "询问能否走台阶", ("access", "campus_access", "access_a", "access_b")
     ),
@@ -81,9 +91,19 @@ INDEX = {(p.group, item): key for key, p in OBJECTIVES.items() for item in p.ite
 GROUPS = frozenset(p.group for p in OBJECTIVES.values())
 
 
-def identify(group, item):
-    if group not in GROUPS:
+def grouped(group, track=None):
+    if track is None:
+        return group in GROUPS
+    if track == "speaking":
+        return any(p.group == group for p in ORAL.values())
+    return track == "listening" and group in {VOCAB, SCHEDULE, DETAIL}
+
+
+def identify(group, item, track=None):
+    if not grouped(group, track):
         return ""
+    if group == "units" and item.startswith("practice:units:"):
+        return {"seconds": "time", "meters": "distance"}.get(item.split(":")[2], "")
     if item.startswith("transfer:"):
         key = item.split(":", 2)[1]
         if key in OBJECTIVES and OBJECTIVES[key].group == group:
@@ -91,8 +111,8 @@ def identify(group, item):
     return INDEX.get((group, item), "")
 
 
-def label(targets, group, item):
-    key = identify(group, item)
+def label(targets, group, item, track=None):
+    key = identify(group, item, track)
     if key:
         return OBJECTIVES[key].label
     return targets[group].label if group in targets else group
@@ -105,7 +125,7 @@ def get(progress, group, key=""):
 
 def for_item(progress, item):
     group = item["target"]
-    return get(progress, group, identify(group, item["item"]))
+    return get(progress, group, identify(group, item["item"], progress.get("track")))
 
 
 def display(progress, targets):
@@ -127,7 +147,7 @@ def task_label(snap):
     """Do not expose the lemma or form from the review label during a test."""
     exercise = snap["exercise"]
     if not snap["graded"]:
-        point = identify(exercise["target"], exercise["item"])
+        point = identify(exercise["target"], exercise["item"], snap.get("track"))
         if point == "past":
             return "动词形式"
         if point in {"notebook", "tablet", "headphones"}:

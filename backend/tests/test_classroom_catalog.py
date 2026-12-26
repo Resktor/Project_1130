@@ -194,13 +194,15 @@ class Materials(unittest.TestCase):
                 },
                 "one",
             )
-        state = profile["targets"]["units"]
-        self.assertTrue(state["priority"])
+        points = profile["targets"]["units"]["points"]
+        self.assertTrue(points["distance"]["priority"])
+        self.assertTrue(points["time"]["priority"])
         for outcome, sid, variant in [
-            ("assisted", "one", "one"),
-            ("independent", "two", "one"),
-            ("independent", "two", "two"),
-            ("independent", "three", "one"),
+            ("assisted", "one", "gap_seconds"),
+            ("independent", "two", "gap_seconds"),
+            ("independent", "two", "practice:units:seconds:H:20:40"),
+            ("independent", "three", "gap_seconds"),
+            ("independent", "three", "practice:units:seconds:H:20:40"),
         ]:
             planner.learn(
                 profile,
@@ -212,19 +214,12 @@ class Materials(unittest.TestCase):
                 },
                 sid,
             )
-            self.assertTrue(state["priority"])
-        planner.learn(
-            profile,
-            {
-                "target": "units",
-                "item": "two",
-                "outcome": "independent",
-                "issue": "quantity",
-            },
-            "three",
-        )
-        self.assertTrue(state["mastered"])
-        self.assertFalse(state["priority"])
+            self.assertTrue(points["distance"]["priority"])
+            self.assertEqual(
+                points["time"]["mastered"],
+                sid == "three" and variant.startswith("practice"),
+            )
+        self.assertFalse(points["time"]["priority"])
 
 
 class ClassroomCase(unittest.TestCase):
@@ -384,7 +379,7 @@ class Classroom(ClassroomCase):
 
     def test_restart_preserves_a_cross_task_priority_after_evidence_expiry(self):
         self.start()
-        label = "时间与距离单位"
+        label = "距离差与远近"
         for _ in range(8):
             self.correct()
             self.turn("next")
@@ -430,22 +425,24 @@ class Classroom(ClassroomCase):
         self.complete()
         self.assertIn(label, self.lesson["learning"]["priorities"])
         self.start()
-        self.assertEqual(self.lesson["extra_total"], 1)
+        self.assertEqual(self.lesson["extra_total"], 2)
         self.assertIn(label, self.lesson["learning"]["priorities"])
         for _ in range(8):
             self.correct()
             self.turn("next")
         self.assertEqual(self.lesson["required_id"], "time")
         self.correct()
-        self.assertIn(label, self.lesson["learning"]["mastered"])
-        self.assertEqual(self.lesson["extra_total"], 0)
+        self.assertIn(label, self.lesson["learning"]["priorities"])
         self.turn("next")
+        if self.lesson["required_id"] is None:
+            self.correct()
+            self.turn("next")
         self.assertEqual(self.lesson["required_id"], "distance")
         self.assertEqual(len(self.complete()), 11)
         self.assertIn(label, self.lesson["learning"]["mastered"])
         self.assertNotIn(label, self.lesson["learning"]["priorities"])
         self.start()
-        self.assertEqual(self.lesson["extra_total"], 0)
+        self.assertNotIn(label, self.lesson["learning"]["priorities"])
         self.assertEqual(self.lesson["mandatory_total"], 20)
         self.provider.assert_not_called()
         self.robot.assert_not_called()
@@ -607,6 +604,33 @@ class Classroom(ClassroomCase):
         self.turn("resume")
         self.turn("next")
         self.assertEqual(self.lesson["required_id"], "access")
+
+    def test_shutdown_freezes_running_lesson_time_without_touching_paused_lesson(self):
+        self.start(WRITE, minutes=15)
+        self.turn("pause")
+        paused = self.snap()
+        paused_id = self.lesson["id"]
+        self.start(LISTEN, minutes=15)
+        self.correct()
+        self.turn("next")
+        task = self.lesson["task"]
+        shutdown_at = self.snap()["deadline"] - 120
+        with patch("time.time", return_value=shutdown_at):
+            self.service.close()
+        with transaction() as c:
+            saved = c.execute(
+                "SELECT snapshot FROM agent_session WHERE id=?", (paused_id,)
+            ).fetchone()
+            self.assertEqual(json.loads(saved[0]), paused)
+        restart_at = shutdown_at + 110
+        with patch("time.time", return_value=restart_at):
+            self.connect()
+            self.lesson = self.client.get(self.url).json()
+            self.assertEqual(self.lesson["status"], "paused")
+            self.turn("resume")
+            self.assertEqual(self.lesson["task"], task)
+            self.assertEqual(self.lesson["mandatory_done"], 1)
+            self.assertAlmostEqual(self.snap()["deadline"] - restart_at, 120)
 
     def test_time_limit_pauses_in_place_without_consuming_the_answer(self):
         self.start(LISTEN)

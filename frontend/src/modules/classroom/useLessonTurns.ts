@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { audioClue } from './drafts';
 import { BackendError, toFriendlyMessage } from '../../api/backendClient';
 import {
   dispatch,
@@ -15,6 +16,7 @@ type Intent = { action: Action; text: string; point?: Point; consult: boolean; p
 export function useLessonTurns(
   lesson: Lesson,
   point: Point | undefined,
+  hasDraft: boolean,
   show: (next: Lesson, automatic?: boolean) => void,
   retry: () => void,
 ) {
@@ -25,7 +27,7 @@ export function useLessonTurns(
   const [deviceUnconfirmed, setDeviceUnconfirmed] = useState(false);
   const [conflict, setConflict] = useState<Lesson>();
   const [playedTask, setPlayedTask] = useState<string>();
-  const played = !!lesson.exercise.listening_check && playedTask === lesson.task;
+  const played = playedTask === lesson.task || audioClue(lesson);
   const locked = useRef<'invite' | 'user' | null>(null);
   const queued = useRef<Intent | null>(null);
   const live = useRef(true);
@@ -46,7 +48,7 @@ export function useLessonTurns(
     // Do not clear or move a draft to a different question behind the learner's back.
     if (
       !lesson.graded &&
-      lesson.status === 'running' &&
+      (lesson.status === 'running' || (lesson.status === 'paused' && hasDraft)) &&
       (next.task !== lesson.task || next.graded || next.status === 'stopped')
     ) {
       setConflict(next);
@@ -72,7 +74,7 @@ export function useLessonTurns(
       text,
       point: action === 'answer' ? point : undefined,
       consult,
-      playedTask: action === 'answer' && played ? playedTask : undefined,
+      playedTask: action === 'answer' && played ? lesson.task : undefined,
     };
     if (locked.current) {
       // Idle offers keep the input enabled. Accept one explicit action while
@@ -179,7 +181,10 @@ export function useLessonTurns(
     conflict,
     acceptUpdate,
     played,
-    markPlayed: () => setPlayedTask(lesson.task),
+    markPlayed: () => {
+      setPlayedTask(lesson.task);
+      audioClue(lesson, true);
+    },
     act,
     interact,
   };

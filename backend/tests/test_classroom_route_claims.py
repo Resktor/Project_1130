@@ -22,6 +22,63 @@ class RouteClaims(unittest.TestCase):
                 grade = curriculum.assess(item, "normal", answer, item.facts["point"])
                 self.assertIs(grade.passed, expected, grade)
 
+    def test_subject_and_final_choice_are_checked_separately(self):
+        for scene, right, wrong, word in [
+            ("A", "Market Ramp", "Glass Hall", "shorter"),
+            ("B", "Glass Hall", "Market Ramp", "faster"),
+        ]:
+            fact = f"Although {right} is {word} than {wrong}, I recommend "
+            self.check("choice", False, fact + wrong, scenario=scene)
+            self.check("choice", True, fact + right, scenario=scene)
+        self.check(
+            "time",
+            False,
+            "Glass Hall is ten seconds faster than Market Ramp. Actually, Market Ramp is faster.",
+        )
+        self.check(
+            "distance",
+            False,
+            "Glass Hall is forty meters longer than Market Ramp, but Market Ramp is farther.",
+        )
+        self.check(
+            "distance", None, "Glass Hall is thirty ten meters longer than Market Ramp."
+        )
+        self.check(
+            "time", None, "Glass Hall is minus ten seconds faster than Market Ramp."
+        )
+
+    def test_intent_object_and_negation(self):
+        for key, bad, good in [
+            (
+                "access",
+                "Can you take a photo of the stairs?",
+                "Can you use the stairs with that suitcase?",
+            ),
+            (
+                "priority",
+                "Which train is faster, the short one or the long one?",
+                "Would you prefer to arrive sooner or walk less?",
+            ),
+            (
+                "switch",
+                "How do I get from the Student Center to the Main Gate?",
+                "How do I get from the Main Gate to the Student Center?",
+            ),
+            (
+                "follow",
+                "I can't use the step-free route. Which path can I take?",
+                "I need a step-free route. Which path can I take?",
+            ),
+            (
+                "details",
+                "How long is the English class?",
+                "How long does it take to walk to the Student Center?",
+            ),
+        ]:
+            self.check(key, False, bad)
+            self.check(key, True, good)
+            self.check(key, None, "What time is it?")
+
     def test_time_direction_quantity_and_scope(self):
         self.check(
             "time",

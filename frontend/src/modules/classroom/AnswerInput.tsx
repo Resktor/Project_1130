@@ -118,7 +118,15 @@ export function AnswerInput({
         ref={field}
         aria-label={essay ? '我的四段作文' : '我的英文回答'}
         aria-describedby="task-question task-instruction"
-        placeholder={item.audio ? '填入你听到的内容…' : essay ? '用空行分隔四段…' : '在这里输入你的英文回答…'}
+        placeholder={
+          item.answer_audio
+            ? '填写正确的词形…'
+            : item.audio
+              ? '填入你听到的内容…'
+              : essay
+                ? '用空行分隔四段…'
+                : '在这里输入你的英文回答…'
+        }
         rows={essay ? 10 : writing ? 3 : 2}
         spellCheck={false}
         lang="en"

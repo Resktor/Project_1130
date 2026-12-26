@@ -74,7 +74,9 @@ def compose(draft):
 
 def preview(step, portfolio):
     if step == "revise":
-        return compose(portfolio)
+        # Keep unfinished text out of subsequent grading and model examples.
+        draft = {k.removeprefix("unfinished_"): v for k, v in portfolio.items()}
+        return compose(draft)
     if step in CONTEXT:
         return paragraph(portfolio, *CONTEXT[step])
     return None
@@ -148,6 +150,11 @@ def assignment(book, step, portfolio):
         facts["draft"] = draft
     if step == "explain":
         facts["previous"] = [portfolio.get(k, "") for k in ("point", "example")]
+    instruction = NOTES.get(step, "请用完整的英文句子作答。按表达要求做本地检查。")
+    if step == "identify" and "unfinished_solo" in portfolio:
+        instruction = "本题用示范段落练习标注。你的原文会保留到全文修订。" + instruction
+    if step == "revise" and any(k.startswith("unfinished_") for k in portfolio):
+        instruction = "草稿中保留了前面未达标的句子，请一并修改。" + instruction
     return Exercise(
         item="writing_" + step,
         target=target,
@@ -157,11 +164,40 @@ def assignment(book, step, portfolio):
         fields=fields,
         question=row["question"],
         passage=passage,
-        instruction=NOTES.get(step, "请用完整的英文句子作答。按表达要求做本地检查。"),
+        instruction=instruction,
         example=example,
         hint=TARGETS[target].clue,
         facts=facts,
     )
+
+
+def _revision_feedback(answer):
+    counts = workshop.essay_format(answer)
+    words, paragraphs = counts["words"], counts["paragraphs"]
+    notes = [f"目前有 {words} 词、{paragraphs} 段。"]
+    if words < 100:
+        notes.append(f"至少再写 {100 - words} 词，可以补充例子或原因。")
+    elif words > 150:
+        notes.append(f"至少删减 {words - 150} 词，可以先找重复的内容。")
+    if paragraphs != 4:
+        notes.append("请整理成四段，段间空一行。")
+    return "".join(notes)
+
+
+def _repetition(step, answer):
+    # Check observable repetition only. Final revision has a separate format rubric.
+    if step not in {"point", "example", "explain", "solo"}:
+        return None
+    tokens = re.findall(r"[a-z]+", answer.lower())
+    if len(tokens) >= 4 and len(set(tokens)) == 1:
+        return "同一个词重复了多次。请写成一句完整的话，说清谁做了什么。"
+    if step == "solo":
+        rows = workshop.paragraph_rows([answer])
+        distinct = {tuple(re.findall(r"[a-z0-9]+", row.lower())) for row in rows}
+        distinct.discard(())
+        if len(rows) >= 3 and len(distinct) < 3:
+            return "有重复或空白的句子。先写观点，再用不同的句子举例、解释原因。"
+    return None
 
 
 def grade_writing(item, answer):
@@ -198,13 +234,19 @@ def grade_writing(item, answer):
         if not workshop.SOCIAL.search(sentence):
             issue = "relation"
     elif step == "identify":
-        issue, problems = workshop.review_roles(answer, [facts["paragraph"]])
+        issue, problems = workshop.review_roles(
+            answer, [facts["paragraph"]], rows=item.fields
+        )
         if problems:
             return Grade(False, issue, problems[0]["why"])
     else:
+        if note := _repetition(step, answer):
+            return Grade(False, "repetition", note)
         index = workshop.CUES.index(step)
         issue = workshop.check(index, answer, facts.get("previous", []))
         if step == "revise":
+            if issue:
+                return Grade(False, issue, _revision_feedback(answer))
             feedback = (
                 "全文符合四段、100–150 词的格式要求。内容和论证还需要自己复读核对。"
             )
@@ -226,7 +268,7 @@ def record_work(snapshot, text, grade):
         snapshot.setdefault("portfolio", {})[step] = text
         snapshot["exercise"]["facts"]["draft"] = text
         snapshot["essay_is_draft"] = not grade.passed
-    elif grade.passed and step in {
+    elif step in {
         "draft",
         "outline",
         "point",
@@ -235,4 +277,7 @@ def record_work(snapshot, text, grade):
         "solo",
         "ending",
     }:
-        snapshot.setdefault("portfolio", {})[step] = text
+        if grade.passed:
+            snapshot.setdefault("portfolio", {})[step] = text
+        elif snapshot["attempts"] == 1:
+            snapshot.setdefault("portfolio", {})["unfinished_" + step] = text

@@ -144,7 +144,7 @@ def responses(snap):
     }
     objective = (
         item["facts"].get("card")
-        or focus.identify(item["target"], item["item"])
+        or focus.identify(item["target"], item["item"], snap["track"])
         or item["target"]
     )
     for key in TRACK_TERMS.get(snap["track"], ()):
