@@ -60,9 +60,16 @@ def expire(c, cutoff):
             SELECT 1 FROM agent_session s WHERE s.id=e.sid AND s.owner=e.owner
             AND s.student=e.student AND s.status IN ('running','paused')
             AND json_extract(s.config,'$.course.unit')=e.unit
-            AND json_extract(s.snapshot,'$.task')=e.instance
-            AND json_extract(s.snapshot,'$.graded')=0
-            AND json_extract(s.snapshot,'$.attempts')>0
+            AND (
+              (json_extract(s.snapshot,'$.task')=e.instance
+               AND json_extract(s.snapshot,'$.graded')=0
+               AND json_extract(s.snapshot,'$.attempts')>0)
+              OR EXISTS (
+                SELECT 1 FROM json_each(s.snapshot,'$.form_attempts') f
+                WHERE json_extract(f.value,'$.task')=e.instance
+                  AND json_extract(f.value,'$.attempts')>0
+              )
+            )
         ))""",
         (cutoff, cutoff),
     ).fetchall()
@@ -74,14 +81,34 @@ def expire(c, cutoff):
         raw = attempts[0]["prior"]
         prior = json.loads(raw) if raw is not None else INCOMPLETE
         if first:
+            # Moving the checkpoint past another decision would erase that
+            # decision on exclusion, even if the other row still exists.
+            if c.execute(
+                EVIDENCE
+                + """ AND target=? AND e.rowid>? AND e.rowid<?
+                AND NOT (sid=? AND instance=?) AND p.excluded_at IS NULL
+                AND outcome NOT IN ('support','skipped') LIMIT 1""",
+                (*key[:3], first["target"], attempts[0]["seq"], first["seq"], *key[3:]),
+            ).fetchone():
+                prior = INCOMPLETE
             checkpoint(c, tuple(key[:3]), first["sid"], first["event_id"], prior)
         else:
             # No retained event to carry the checkpoint yet. Save just the
             # pre-attempt concept state with this resumable task, never its answer.
+            session = (key["sid"], *key[:2])
+            snap = json.loads(
+                c.execute(
+                    "SELECT snapshot FROM agent_session WHERE id=? AND owner=? AND student=?",
+                    session,
+                ).fetchone()[0]
+            )
+            for attempt in (snap, *snap.get("form_attempts", {}).values()):
+                if attempt.get("task") == key["instance"]:
+                    attempt["retry_prior"] = {"task": key["instance"], "prior": prior}
+                    break
             c.execute(
-                """UPDATE agent_session SET snapshot=json_set(snapshot,'$.retry_prior',json(?))
-                   WHERE id=? AND owner=? AND student=?""",
-                (dump({"task": key["instance"], "prior": prior}), key["sid"], *key[:2]),
+                "UPDATE agent_session SET snapshot=? WHERE id=? AND owner=? AND student=?",
+                (dump(snap), *session),
             )
     c.execute("DELETE FROM course_evidence WHERE created<?", (cutoff,))
     c.execute("""DELETE FROM course_checkpoint AS p WHERE NOT EXISTS(
@@ -92,7 +119,19 @@ def expire(c, cutoff):
 def before_attempt(c, scope, sid, snap, evidence, previous):
     pending = snap.pop("retry_prior", None)
     if pending and pending["task"] == evidence["instance"]:
-        return pending["prior"]
+        prior = pending["prior"]
+        if (
+            snap.get("track") == "listening"
+            and focus.identify(evidence["target"], evidence["item"], "listening")
+            == "past"
+        ):
+            # Several sentences can be unfinished at once. Never rewind a
+            # second sentence's mistake with the first sentence's checkpoint.
+            before = (prior or {}).get("points", {}).get("past", {})
+            after = (previous or {}).get("points", {}).get("past", {})
+            if after.get("errors") != before.get("errors", 0) + 1:
+                return INCOMPLETE
+        return prior
     if (
         snap["attempts"]
         and evidence["outcome"] != "miss"
@@ -142,10 +181,10 @@ def apply(state, row, seen_misses):
     planner.learn(state, event, row["sid"], now=row["created"])
 
 
-def _legacy_start(rows, index, existing):
+def _legacy_start(rows, index, existing, track):
     # Pre-upgrade rows have no checkpoints. Only infer an empty starting state
     # when all counters and the last independent proof can be reproduced.
-    replay = {"targets": {}}
+    replay = {"track": track, "targets": {}}
     seen_misses = set()
     before = None
     target = rows[index]["target"]
@@ -197,13 +236,14 @@ def exclude(c, scope, progress, sid, instance, reason, actor):
         raise HTTPException(
             409, "该题缺少首次作答前的记录，无法安全重算。其他学习记录已保留。"
         )
+    track = progress.get("track")
     existing = progress["targets"].get(target, {})
     # An unresolved legacy group may still have an old checkpoint, including
     # a JSON null for the first item. Never restore that group over newer words.
     if prior is None or ("points" in existing and "points" not in (base or {})):
-        base = _legacy_start(rows, start, existing)
-    base = planner.revalidate(target, base)
-    replay = {"targets": {target: base} if base else {}}
+        base = _legacy_start(rows, start, existing, track)
+    base = planner.revalidate(target, base, track)
+    replay = {"track": track, "targets": {target: base} if base else {}}
     seen_misses = set()
     now = int(time.time())
     for row in rows[start:]:
@@ -225,7 +265,7 @@ def exclude(c, scope, progress, sid, instance, reason, actor):
     return target
 
 
-def review_results(c, scope, since):
+def review_results(c, scope, since, track=None):
     """Use the first different graded task after difficulty, once per concept.
 
     Retries, an unanswered invitation and a skipped exercise are not transfer tests.
@@ -239,22 +279,27 @@ def review_results(c, scope, since):
         EVIDENCE + " AND e.created>=? AND p.excluded_at IS NULL ORDER BY e.rowid",
         (*scope, since),
     ):
-        point = focus.identify(row["target"], row["variant"])
+        point = focus.identify(row["target"], row["variant"], track)
         key, outcome = (row["target"], point), row["outcome"]
         if outcome == "support" and row["issue"] == "help":
             help_requests += 1
-        if outcome in ("miss", "failed") and row["prior"]:
-            previous = json.loads(row["prior"]) or {}
-            if point:
-                previous = previous.get("points", {}).get(point, {})
+        previous = json.loads(row["prior"]) or {} if row["prior"] else {}
+        if point:
+            previous = previous.get("points", {}).get(point, {})
+        if outcome in ("miss", "failed"):
             relapse += int(bool(previous.get("mastered")))
-        variant = evidence.test_id(row["variant"])
+        variant = evidence.test_id(row["variant"], track)
         if (
             outcome in FINAL
             and key in origin
             and variant != origin[key]
             and evidence.counts_as_review(
-                row["target"], row["variant"], outcome, row["issue"]
+                row["target"],
+                row["variant"],
+                outcome,
+                row["issue"],
+                track,
+                previous.get("last_error"),
             )
         ):
             tested.setdefault(key, outcome)
@@ -269,7 +314,7 @@ def review_results(c, scope, since):
     }
 
 
-def records(c, scope, targets, before, limit, since):
+def records(c, scope, targets, before, limit, since, track=None):
     # Page by immutable ordering within a read. No raw text or account identifiers.
     rows = c.execute(
         EVIDENCE
@@ -308,11 +353,12 @@ def records(c, scope, targets, before, limit, since):
             "instance": r["instance"],
             "outcome": r["outcome"],
             "label": evidence.label(
-                focus.label(targets, r["target"], r["variant"]),
+                focus.label(targets, r["target"], r["variant"], track),
                 r["target"],
                 r["variant"],
                 r["outcome"],
                 r["issue"],
+                track,
             ),
             "target": r["target"],
             "issue": r["issue"],

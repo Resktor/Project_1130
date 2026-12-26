@@ -296,7 +296,7 @@ class TextbookMemory:
                      WHERE json_extract(config,'$.skill')='textbook'
                      AND status='paused' AND snapshot='{}'""")
         cutoff = int(time.time()) - 90 * 86400
-        focus_upgrade.migrate(c)
+        focus_upgrade.migrate(c, self.courses)
         history.expire(c, cutoff)
         recovery.recover_materials(c)
         c.execute("DELETE FROM course_capture WHERE started<?", (cutoff,))
@@ -326,6 +326,7 @@ class TextbookMemory:
             # A concurrent writer changed the lesson plan during model I/O.
             raise ValueError("student record changed")
         now = int(time.time())
+        progress["track"] = snap["track"]
         if evidence := ctx.local.get("evidence"):
             prior = history.before_attempt(
                 c,
@@ -408,9 +409,10 @@ class TextbookMemory:
             ).rowcount
         # An old in-progress lesson must never resurrect a deleted learner profile.
         c.execute(
-            """UPDATE agent_session SET snapshot=json_remove(snapshot,'$.retry_prior')
+            """UPDATE agent_session SET snapshot=json_remove(snapshot,'$.retry_prior','$.form_attempts')
                WHERE owner=? AND student=? AND json_extract(config,'$.skill')='textbook'
-               AND json_type(snapshot,'$.retry_prior') IS NOT NULL""",
+               AND (json_type(snapshot,'$.retry_prior') IS NOT NULL
+                    OR json_type(snapshot,'$.form_attempts') IS NOT NULL)""",
             (owner, student),
         )
         c.execute(

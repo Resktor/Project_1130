@@ -58,12 +58,12 @@ def invite(ctx):
 def offer(snap):
     """A choice of help, not an answer. Use the same consent/turn gate as invite()."""
     item = snap["exercise"]
-    point = focus.identify(item["target"], item["item"])
+    point = focus.identify(item["target"], item["item"], snap["track"])
     if point == "past":
         if snap.get("last_issue") == "past_spelling":
             return "要一起检查动词的拼写吗？"
         return "想用另一个动词做个对比吗？"
-    if item["target"] in {"units", "comparison"}:
+    if snap["track"] == "speaking" and item["target"] in {"units", "comparison"}:
         if snap.get("last_issue") == "wrong_unit":
             return "要一起辨认这题该用哪种单位吗？"
         return "要一起看怎么比较两条路线吗？"
@@ -75,7 +75,7 @@ def offer(snap):
 
 
 def hint(snap, item):
-    if focus.identify(item.target, item.item) == "past":
+    if focus.identify(item.target, item.item, snap["track"]) == "past":
         if snap.get("help_count", 0) >= 2:
             return word_coach.PAST_REASON
         if snap.get("help_count"):

@@ -53,7 +53,9 @@ def _rows(book, metric, level, interest, index):
 
 def generate(book, plan, options, recent):
     interest = options["interest"]
-    requested = _metric(book, plan.source_item)
+    requested = {"time": "seconds", "distance": "meters"}.get(plan.point) or _metric(
+        book, plan.source_item
+    )
     candidates = {}
     for scene in book["scenarios"].values():
         metric = scene["preference"]
@@ -81,6 +83,17 @@ def generate(book, plan, options, recent):
         instruction = "只需回答数字和英文单位。"
         answer = f"{gap} {metric}"
         facts.update(gap=gap, unit=metric)
+        if plan.issue == "direction":
+            word = "slower" if timed else "farther"
+            line = f"Compare the {label} for {first} and {second}. Which is {word}, and by how much?"
+            question = (
+                "根据表中数据，说清哪条路线"
+                + ("更慢" if timed else "更远")
+                + "以及相差多少。"
+            )
+            instruction = "请用英文说出路线名称、比较方向、差值和单位。"
+            answer = f"{b['name']} is {gap} {metric} {word} than {a['name']}."
+            facts.update(card=label)
     else:
         word = "faster" if timed else "shorter"
         line = scene["need"] + " Which step-free route should I take?"

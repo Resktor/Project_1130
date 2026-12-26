@@ -153,6 +153,7 @@ class Grade:
 
 def grade_destination(answer):
     text = " ".join(words(answer))
+    text = re.sub(r"\bwhere're\b", "where are", text)
     text = re.sub(r"\byou're\b", "you are", text)
     text = re.sub(r"\byou'd\b", "you would", text)
     if contains(text, "when") and not re.search(
@@ -199,7 +200,7 @@ def grade_destination(answer):
         r"\b(?:from(?! here)|not|never|don't|didn't|came|yesterday|last|ago|did|was|were|if)\b"
         r"|\b(?:going|go) to (?:eat|study|sleep|buy|do|meet|have)\b"
         r"|\b(?:for (?:breakfast|lunch|dinner)|on (?:vacation|holiday)|usually|every day"
-        r"|tomorrow|after (?:class|school|work)|next (?:week|month|year|summer|winter|semester))\b",
+        r"|tomorrow|after (?:class|school|work|breakfast|lunch|dinner)|next (?:week|month|year|summer|winter|semester))\b",
         text,
     ):
         return Grade(True, "current_destination", "问到了新生想去的地方。")

@@ -354,6 +354,61 @@ class Records(ClassroomCase):
         self.assertEqual(self.records()["records"][0]["actor"], "teacher")
         self.assertEqual(self.records()["learning"]["attempts"], 0)
 
+    def test_clear_removes_rotated_attempts_after_evidence_expires(self):
+        self.start(WRITE)
+        other_task = self.lesson["task"]
+        self.turn("answer", "music\nstudents\nbook\n10 words")
+        self.correct()
+        self.turn("next")
+        self.turn("stop")
+        store = app.state.runtime.store
+        for scope in ("learning", "chapter"):
+            with self.subTest(scope=scope):
+                self.failed()
+                self.turn("next")
+                rotated = self.lesson["task"]
+                self.turn("answer", "When do you leave?")
+                self.turn("change")
+                self.assertNotEqual(self.lesson["task"], rotated)
+                self.turn("stop")
+                with transaction() as c:
+                    identity = tuple(
+                        c.execute(
+                            "SELECT owner,student FROM agent_session LIMIT 1"
+                        ).fetchone()
+                    )
+                    episodes = store.get(c, *identity, "episodes")
+                    self.assertIn(rotated, [e["task"] for e in episodes])
+                    self.assertIn(other_task, [e["task"] for e in episodes])
+                    # An unrelated skill may choose a task name of its own.
+                    unrelated = {"task": rotated, "skill": "vocabulary", "attempts": 1}
+                    store.put(c, *identity, "episodes", episodes + [unrelated])
+                    store.put(c, *identity, "progress", unrelated)
+                    c.execute(
+                        "UPDATE course_evidence SET created=0 WHERE unit=?", (SPEAK,)
+                    )
+                self.service.close()
+                self.connect()
+                data = self.records()
+                self.assertFalse(data["records"])
+                result = self.client.post(
+                    URL + "/memory/" + SPEAK + "/clear",
+                    json={
+                        "revision": data["revision"],
+                        "scope": scope,
+                        "password": self.password,
+                    },
+                )
+                self.assertEqual(result.status_code, 200, result.text)
+                with transaction() as c:
+                    remaining = store.get(c, *identity, "episodes")
+                    self.assertEqual(
+                        [e["task"] for e in remaining if e["skill"] == "textbook"],
+                        [other_task],
+                    )
+                    self.assertIn(unrelated, remaining)
+                    self.assertEqual(store.get(c, *identity, "progress"), unrelated)
+
     def test_scope_clear_preserves_works_unless_explicit(self):
         self.start(LISTEN)
         self.correct()

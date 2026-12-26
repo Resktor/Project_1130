@@ -67,7 +67,7 @@ class PracticeMatrix(unittest.TestCase):
                         recent.append(item.item)
                         self.assertEqual(item.target, target)
                         self.assertEqual(focus.identify(target, item.item), key)
-                        self.check_example(item, level)
+                        self.check_example(item, level, track)
                         identity = evidence.test_id(item.item)
                         self.assertEqual(
                             seen.setdefault(conditions(item), identity), identity
@@ -76,15 +76,17 @@ class PracticeMatrix(unittest.TestCase):
                         self.fail("supplement bank did not cycle")
             self.assertEqual(book, original)
 
-    def check_example(self, item, level):
+    def check_example(self, item, level, track):
         point = item.facts.get("point")
         request = SimpleNamespace(answer=item.example, pointing=point)
         validate_answer(item.model_dump(), request)
         grade = curriculum.assess(item, level, item.example, point)
         self.assertTrue(grade.passed, (item.item, grade))
         if evidence.listening(item.target, item.item):
-            evidence.check_playback("current", item.model_dump(), "current")
-            grade = evidence.record_playback(item, grade, True)
+            evidence.check_playback("current", item.model_dump(), "current", track)
+        grade = evidence.record_playback(
+            item, grade, evidence.listening(item.target, item.item), track
+        )
         self.assertTrue(
-            evidence.eligible(item.target, item.item, grade.issue), item.item
+            evidence.eligible(item.target, item.item, grade.issue, track), item.item
         )

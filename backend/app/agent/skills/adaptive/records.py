@@ -30,11 +30,13 @@ def listing(memory, scope, before=2**63 - 1, limit=40):
         targets = _targets(c, memory, scope[2])
         revision, _, progress = catalog.learner(c, scope)
         since = int(time.time()) - 90 * 86400
-        rows = history.records(c, scope, targets, before, limit, since)
+        rows = history.records(
+            c, scope, targets, before, limit, since, progress.get("track")
+        )
         return {
             "revision": revision,
             "learning": catalog.summary(progress, targets),
-            "review": history.review_results(c, scope, since),
+            "review": history.review_results(c, scope, since, progress.get("track")),
             "invitations": progress.get("invitations", {"offered": 0, "dismissed": 0}),
             "records": rows,
             "next": rows[-1]["seq"] if len(rows) == limit else None,
@@ -50,6 +52,14 @@ def _guard(c, scope, expected):
 
 
 def _refresh(snap, target, instance, progress, learning):
+    for saved in snap.get("form_attempts", {}).values():
+        if saved.get("task") == instance:
+            # A later attempt needs its own reversible decision. The old
+            # instance belongs exclusively to the excluded evidence.
+            saved.pop("task")
+            saved["attempts"] = 0
+            saved["last_issue"] = ""
+            saved.pop("retry_prior", None)
     for row in snap["rounds"]:
         if row["instance"] == instance:
             row["excluded"] = True
@@ -116,6 +126,14 @@ def exclude(memory, scope, body, actor):
 
 def _purge_kv(c, scope, tasks):
     """Remove only generic summaries/episodes attributable to this unit."""
+
+    def belongs(entry):
+        return (
+            entry.get("task") in tasks
+            and entry.get("skill", "textbook") == "textbook"
+            and entry.get("unit", scope[2]) == scope[2]
+        )
+
     for row in c.execute(
         "SELECT key,value FROM agent_memory WHERE owner=? AND student=? AND key IN ('progress','last_textbook','episodes')",
         scope[:2],
@@ -123,7 +141,7 @@ def _purge_kv(c, scope, tasks):
         key = row["key"]
         value = json.loads(row["value"])
         if key == "episodes":
-            kept = [r for r in value if r.get("task") not in tasks]
+            kept = [r for r in value if not belongs(r)]
             if len(kept) == len(value):
                 continue
             if kept:
@@ -134,7 +152,7 @@ def _purge_kv(c, scope, tasks):
                 continue
         elif (
             key == "progress"
-            and value.get("task") not in tasks
+            and not belongs(value)
             or key == "last_textbook"
             and value.get("unit") != scope[2]
         ):
@@ -155,6 +173,18 @@ def clear(memory, scope, expected, *, include_work):
         tasks = set()
         for row in rows:
             sid = row["id"]
+            # Changing an extra after a miss can leave an episode without
+            # a final round. Committed progress retains the task ID even
+            # after detailed evidence expires. Read it before chapter erasure.
+            tasks.update(
+                task
+                for (task,) in c.execute(
+                    """SELECT DISTINCT json_extract(detail,'$.task')
+                       FROM agent_trace WHERE sid=? AND kind='lesson.progress.updated'""",
+                    (sid,),
+                )
+                if task
+            )
             snap = json.loads(row["snapshot"])
             if snap:
                 tasks.add(snap["task"])
@@ -170,6 +200,7 @@ def clear(memory, scope, expected, *, include_work):
                 c.execute("DELETE FROM agent_session WHERE id=?", (sid,))
             elif snap:
                 snap.pop("retry_prior", None)
+                snap.pop("form_attempts", None)
                 snap["learning"] = catalog.summary({})
                 snap["repeat_errors"] = 0
                 c.execute(

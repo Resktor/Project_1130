@@ -77,7 +77,7 @@ class Turn(Generation):
     recognition: voice.Recognition | None = None
     played_task: Id | None = Field(
         default=None,
-        description="Task whose complete listening clip the client played before this answer.",
+        description="Current task with full listening playback or playback of an answer clue before submission.",
     )
 
     @model_validator(mode="after")
@@ -231,8 +231,10 @@ def visible(state):
         },
     }
     view["exercise"]["can_read"] = can_read(snap)
-    if item.audio and evidence.listening(item.target, item.item):
-        view["exercise"]["listening_check"] = True
+    if item.audio and (
+        kind := evidence.playback_kind(snap["track"], item.target, item.item)
+    ):
+        view["exercise"][kind] = True
     view["exercise"]["can_listen"] = state["status"] == "running" and voice.available(
         snap
     )
@@ -246,7 +248,12 @@ def visible(state):
     view["rounds"] = [
         {
             "label": evidence.label(
-                r["label"], r["target"], r["item"], r["outcome"], r["issue"]
+                r["label"],
+                r["target"],
+                r["item"],
+                r["outcome"],
+                r["issue"],
+                snap["track"],
             ),
             "outcome": "withdrawn" if r.get("excluded") else r["outcome"],
             "required_id": r["required_id"],
@@ -382,7 +389,7 @@ async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
             if state["version"] == body.version and state["snapshot"]:
                 snap = state["snapshot"]
                 evidence.check_playback(
-                    snap["task"], snap["exercise"], body.played_task
+                    snap["task"], snap["exercise"], body.played_task, snap["track"]
                 )
                 validate_answer(snap["exercise"], body)
             text = clean(body.answer, limit=3000)

@@ -60,7 +60,11 @@ def initial_extras(syllabus, learner, *, now=None):
     first = {}
     for i, entry in enumerate(syllabus, 1):
         key = entry["target"]
-        first.setdefault((key, focus.identify(key, entry["id"])), i)
+        point = focus.identify(key, entry["id"], learner.get("track"))
+        # An impact card's metric depends on the scenario. The two fixed
+        # comparison cards already anchor both metrics, never the aggregate.
+        if point or not focus.grouped(key, learner.get("track")):
+            first.setdefault((key, point), i)
     # A retained older supplementary term can lack a mandatory question of
     # its own. Anchor it after the first relevant lesson item, not another unit.
     for (key, _), pos in list(first.items()):
@@ -95,7 +99,7 @@ def initial_extras(syllabus, learner, *, now=None):
     return agenda
 
 
-def finish(agenda, choice, outcome, completed, issue):
+def finish(agenda, choice, outcome, completed, issue, track=None):
     if choice["extra_index"] is not None:
         agenda[choice["extra_index"]]["done"] = True
     if outcome not in ("failed", "revised", "assisted"):
@@ -112,7 +116,7 @@ def finish(agenda, choice, outcome, completed, issue):
         completed + delay,
         reason,
         issue,
-        focus.identify(choice["target"], choice.get("item", "")),
+        focus.identify(choice["target"], choice.get("item", ""), track),
         choice.get("item", ""),
     )
 
@@ -171,14 +175,23 @@ def plan(
                 extra["reason"],
                 extra_index=index,
                 point=extra.get("point", ""),
-                issue=extra["issue"],
+                issue=(
+                    "direction"
+                    if extra["target"] == "units"
+                    and learner.get("track") == "speaking"
+                    and focus.get(learner, "units", extra.get("point", "")).get(
+                        "last_error"
+                    )
+                    == "direction"
+                    else extra["issue"]
+                ),
                 source_item=extra.get("source_item", ""),
             )
     if next_index == len(syllabus):
         return None
     entry = syllabus[next_index]
     target = entry["target"]
-    point = focus.identify(target, entry["id"])
+    point = focus.identify(target, entry["id"], learner.get("track"))
     skill = focus.get(learner, target, point)
     last = next((r for r in reversed(rounds) if not r.get("excluded")), {})
     weak = next(
@@ -227,6 +240,14 @@ def empty_state():
 
 def grouped(points):
     """Compatible counters for old readers. Only a specific point can be mastered."""
+    # Two unit swaps are related enough to trigger review, but each
+    # quantity still needs its own evidence to leave review.
+    if all(
+        points.get(k, {}).get("last_error") == "wrong_unit"
+        for k in ("time", "distance")
+    ):
+        for key in ("time", "distance"):
+            points[key]["priority"] = True
     values = points.values()
     return {
         # A previous server can read these counters, but cannot attribute
@@ -251,26 +272,30 @@ def unassigned(state):
     return unknown
 
 
-def revalidate(group, state):
+def revalidate(group, state, track=None):
     """An expired detail must not let a stale checkpoint bypass the current rubric."""
     if not state:
         return state
     if "points" in state:
         return grouped(
             {
-                key: revalidate(group, point) if key else unassigned(point)
+                key: revalidate(group, point, track) if key else unassigned(point)
                 for key, point in state["points"].items()
             }
         )
     prior = state.get("last_success")
-    if prior and (variant := evidence.writing_id(prior["item"])) != prior["item"]:
+    if (
+        track in (None, "writing")
+        and prior
+        and (variant := evidence.writing_id(prior["item"])) != prior["item"]
+    ):
         # Replaying retained grades may confirm two genuinely different tasks.
         # If only this checkpoint remains, it proves one independent answer.
         updated = {**state, "last_success": {**prior, "item": variant}}
         if state.get("mastered"):
             updated.update(mastered=False, needs_review=True)
         return updated
-    if prior and evidence.basis(group, prior["item"]) != prior.get("basis"):
+    if prior and evidence.basis(group, prior["item"], track) != prior.get("basis"):
         updated = {**state, "mastered": False}
         updated.pop("last_success")
         if state.get("mastered"):
@@ -285,20 +310,21 @@ def learn(learner, result, sid, *, now=None):
     now = int(time.time()) if now is None else int(now)
     group = result["target"]
     states = learner.setdefault("targets", {})
-    point = focus.identify(group, result["item"])
-    if group in focus.GROUPS or "points" in states.get(group, {}):
+    track = learner.get("track")
+    point = focus.identify(group, result["item"], track)
+    if focus.grouped(group, track) or "points" in states.get(group, {}):
         previous = states.get(group, {})
         points = previous.get("points", {})
         if previous and "points" not in previous:
             points[""] = unassigned(previous)
         state = points.setdefault(point, empty_state())
-        _update(state, result, sid, now)
+        _update(state, result, sid, now, track)
         states[group] = grouped(points)
     else:
-        _update(states.setdefault(group, empty_state()), result, sid, now)
+        _update(states.setdefault(group, empty_state()), result, sid, now, track)
 
 
-def _update(state, result, sid, now):
+def _update(state, result, sid, now, track):
     outcome = result["outcome"]
     if outcome != "miss":
         state["attempts"] += 1
@@ -306,7 +332,13 @@ def _update(state, result, sid, now):
         if state.get("mastered"):
             state["relapses"] = state.get("relapses", 0) + 1
         state["errors"] += 1
-        state["last_error"] = result["issue"]
+        # A later arithmetic slip must not weaken a pending direction test.
+        if not (
+            track == "speaking"
+            and result["target"] == "units"
+            and state.get("last_error") == "direction"
+        ):
+            state["last_error"] = result["issue"]
         state["last_error_item"] = result["item"]
         state["mastered"] = False
         state.update(needs_review=True, review_at=now, spacing_step=0)
@@ -314,7 +346,13 @@ def _update(state, result, sid, now):
         state["priority"] = state["errors"] >= 2
     elif outcome == "independent":
         state["independent"] += 1
-        if not evidence.eligible(result["target"], result["item"], result["issue"]):
+        if not evidence.eligible(
+            result["target"],
+            result["item"],
+            result["issue"],
+            track,
+            state.get("last_error"),
+        ):
             # The task is complete. No new proof for this specific objective.
             return
         prior = state.get("last_success")
@@ -325,7 +363,8 @@ def _update(state, result, sid, now):
         if (
             prior
             and prior["sid"] != sid
-            and evidence.test_id(prior["item"]) != evidence.test_id(result["item"])
+            and evidence.test_id(prior["item"], track)
+            != evidence.test_id(result["item"], track)
         ):
             state.update(priority=False, mastered=True, errors=0)
             state.pop("last_error", None)
@@ -351,9 +390,11 @@ def _update(state, result, sid, now):
             return
         state["last_success"] = {
             "sid": sid,
-            "item": evidence.writing_id(result["item"]),
+            "item": evidence.writing_id(result["item"])
+            if track in (None, "writing")
+            else result["item"],
         }
-        if basis := evidence.basis(result["target"], result["item"]):
+        if basis := evidence.basis(result["target"], result["item"], track):
             state["last_success"]["basis"] = basis
     else:
         state.update(needs_review=True, mastered=False, review_at=now, spacing_step=0)

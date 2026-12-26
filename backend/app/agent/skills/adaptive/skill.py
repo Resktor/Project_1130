@@ -159,6 +159,7 @@ class Textbook(Skill):
             )
             version, _, progress = catalog.learner(c, catalog.scope_for(ctx))
         ctx.local["planned_revision"] = version
+        progress["track"] = track
         definition = self.courses.by_key[track]
         if "syllabus" not in snap:
             scenario = definition.scenario(progress) if definition.scenario else None
@@ -226,6 +227,15 @@ class Textbook(Skill):
                     + item.hint
                 )
                 break
+        previous = (
+            evidence.form_attempt(snap, item.item, changing)
+            if (
+                track == "listening"
+                and choice.point == "past"
+                and choice.extra_index is not None
+            )
+            else {}
+        )
         snap.update(
             task=uid(),
             track=track,
@@ -246,11 +256,12 @@ class Textbook(Skill):
             level=choice.level,
             reason=choice.reason,
             feedback="",
-            target=focus.label(definition.targets, choice.target, item.item),
+            target=focus.label(definition.targets, choice.target, item.item, track),
         )
         snap.pop("example", None)
         snap.pop("outcome", None)
         snap.pop("retry_prior", None)
+        snap.update(previous)
         ctx.committed_events.append(
             (
                 "lesson.planned",
@@ -260,13 +271,22 @@ class Textbook(Skill):
 
     def evaluate(self, ctx):
         snap = ctx.snapshot
-        evidence.check_playback(snap["task"], snap["exercise"], ctx.event.played_task)
+        evidence.check_playback(
+            snap["task"], snap["exercise"], ctx.event.played_task, snap["track"]
+        )
         item = Exercise.model_validate(snap["exercise"])
         definition = self.courses.by_key[snap["track"]]
         grade = definition.assess(
             item, snap["level"], ctx.event.text, ctx.event.pointing
         )
-        grade = evidence.record_playback(item, grade, bool(ctx.event.played_task))
+        played = bool(ctx.event.played_task)
+        grade = evidence.record_playback(item, grade, played, snap["track"])
+        if (
+            played
+            and evidence.playback_kind(snap["track"], item.target, item.item)
+            == "answer_audio"
+        ):
+            snap["assisted"] = True
         if grade.passed is None:
             snap["feedback"] = grade.feedback
             ctx.committed_events.append(("lesson.ungraded", {"issue": grade.issue}))
@@ -326,10 +346,12 @@ class Textbook(Skill):
             outcome,
             snap["mandatory_done"],
             snap.get("last_issue") or issue,
+            snap["track"],
         )
         # Project the same update as the pending evidence transaction. Doing
         # this before completion also handles mastery on the last required item.
         progress = ctx.local["progress"]
+        progress["track"] = snap["track"]
         planner.learn(
             progress, ctx.local["evidence"], ctx.state["id"], now=snap["activity"]
         )

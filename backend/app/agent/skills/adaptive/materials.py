@@ -412,7 +412,11 @@ def supplement(track, book, plan, options, recent):
         recent = [evidence.writing_id(item) for item in recent]
     if plan.target == "kp_content_stress":
         return stress(book, plan, recent)
-    if track == "speaking" and plan.point not in ("", "access", "priority", "branch"):
+    if (
+        track == "speaking"
+        and plan.target != "units"
+        and plan.point not in ("", "access", "priority", "branch")
+    ):
         from .oral_practice import generate
 
         return generate(book, plan, options, recent)
