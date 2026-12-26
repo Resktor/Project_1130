@@ -22,12 +22,14 @@ function Listen({
   playing,
   setPlaying,
   disabled,
+  markClue,
   markPlayed,
 }: {
   clip: NonNullable<Exercise['audio']>;
   playing: boolean;
   setPlaying: (value: boolean) => void;
   disabled: boolean;
+  markClue?: () => void;
   markPlayed?: () => void;
 }) {
   const player = useRef<HTMLAudioElement>(null);
@@ -45,12 +47,15 @@ function Listen({
 
   async function play() {
     const audio = player.current!;
-    if (!audio.paused) {
+    if (!audio.paused && !audio.error) {
       audio.pause();
       return;
     }
     setError(false);
     try {
+      // A failed media element keeps its error across play() calls. Retry
+      // the same local source, then seek back to this question's clip.
+      if (audio.error) audio.load();
       audio.currentTime = clip.start / 1000;
       await audio.play();
     } catch (err) {
@@ -72,13 +77,15 @@ function Listen({
             el.pause();
           }
         }}
+        onPlaying={markClue}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={(e) => {
           if (markPlayed && playedClip(e.currentTarget, clip)) markPlayed();
           setPlaying(false);
         }}
-        onError={() => {
+        onError={(e) => {
+          e.currentTarget.pause();
           setPlaying(false);
           setError(true);
         }}
@@ -157,8 +164,14 @@ export function LessonMaterial({
               playing={playing}
               setPlaying={setPlaying}
               disabled={disabled}
+              markClue={item.answer_audio ? markPlayed : undefined}
               markPlayed={item.listening_check ? markPlayed : undefined}
             />
+            {item.answer_audio && markPlayed && (
+              <span role="status" className="playback-note">
+                {played ? '已播放答案线索，本题按受助作答记录。' : '这段原音含有答案，播放后将按受助作答记录。'}
+              </span>
+            )}
             {item.listening_check && markPlayed && (
               <span role="status" className="playback-note">
                 {played ? '已完整播放本题原音' : '听完原音再答题，才能记录听辨表现。'}

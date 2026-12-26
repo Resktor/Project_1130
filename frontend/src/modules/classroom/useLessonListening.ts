@@ -14,7 +14,9 @@ type Options = {
   fill: (text: string) => void;
   submit: (text: string, speech: RecognizedAnswer) => void;
 };
-type Notice = { turn: string; phase: 'listening' | 'connecting' | 'review' | 'posting' };
+type Notice =
+  | { turn: string; phase: 'listening' | 'connecting' | 'posting' }
+  | { task: string; phase: 'review' };
 const overlays = 'dialog[open], [role="dialog"], .coach-ask[open], .robot-controls[open]';
 
 // Only this mounted lesson owns permission. The browser keeps no reusable grant.
@@ -42,11 +44,12 @@ export function useLessonListening({
   latest.current = { fill, submit };
   const { task, version, exercise, status, quiet, graded } = lesson;
   const turn = task + '/' + version;
-  const phase = notice?.turn === turn ? notice.phase : undefined;
+  const phase = notice && 'turn' in notice && notice.turn === turn ? notice.phase : undefined;
   const threshold = exercise.auto_submit_confidence;
   const available = lesson.track === 'speaking' && status === 'running' && !quiet && !interrupted;
   const waitingForPoint = exercise.pointing && !point;
-  const review = phase === 'review';
+  // Help advances the version, but only an explicit retry may reopen this task.
+  const review = notice?.phase === 'review' && notice.task === task;
   const speaking = available && enabled && !!exercise.can_listen && !graded;
   const textMode = textTask === task || typing || !!draft;
   const eligible =
@@ -151,14 +154,14 @@ export function useLessonListening({
           unclear: () => {
             if (!visible()) return;
             cancel.current = undefined;
-            setNotice({ turn, phase: 'review' });
+            setNotice({ task, phase: 'review' });
           },
           result: ({ text, confidence, eventId }) => {
             if (!visible()) return;
             cancel.current = undefined;
             latest.current.fill(text);
             if (confidence < threshold) {
-              setNotice({ turn, phase: 'review' });
+              setNotice({ task, phase: 'review' });
               return;
             }
             setNotice({ turn, phase: 'posting' });

@@ -4,9 +4,8 @@ import type { Lesson } from './api';
 // the exact server-issued lesson and task IDs are needed to open any draft.
 const prefix = 'wk.classroom.draft.';
 const key = (lesson: Lesson) => prefix + lesson.id + '.' + lesson.task;
-const editable = (lesson: Lesson) =>
+export const editable = (lesson: Lesson) =>
   lesson.track === 'writing' &&
-  ['essay', 'text', 'fields'].includes(lesson.exercise.response) &&
   !lesson.graded &&
   (lesson.status === 'running' || lesson.status === 'paused');
 
@@ -28,6 +27,18 @@ export function saveDraft(lesson: Lesson, value: string) {
   try {
     sessionStorage.setItem(key(lesson), JSON.stringify({ value, expires: Date.now() + 12 * 3600_000 }));
     return true;
+  } catch {
+    return false;
+  }
+}
+
+// A form clue must survive a reload. Only this task's opaque key and a
+// boolean are stored. Logout and task completion share the draft cleanup.
+export function audioClue(lesson: Lesson, mark = false) {
+  if (!lesson.exercise.answer_audio || lesson.graded) return false;
+  try {
+    if (mark) sessionStorage.setItem(key(lesson), 'played');
+    return sessionStorage.getItem(key(lesson)) === 'played';
   } catch {
     return false;
   }

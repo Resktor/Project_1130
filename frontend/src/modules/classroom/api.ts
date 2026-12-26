@@ -1,4 +1,4 @@
-import { clearDrafts } from './drafts';
+import { SESSION_EXPIRED } from './account';
 import type { Materials } from '../speaking/session';
 import { buildLlmOverride, isGlobalLlmEnabled, loadLlmConfig } from '../../agent/llmClient';
 import { BackendError, requestJson } from '../../api/backendClient';
@@ -72,6 +72,7 @@ export type Exercise = {
   scene?: string;
   audio?: { url: string; start: number; end: number | null };
   listening_check?: boolean;
+  answer_audio?: boolean;
   practice_conditions?: boolean;
   routes?: { id: Point; name: string; meters: number; seconds: number; side: string; stairs: boolean }[];
   origin: 'textbook' | 'model';
@@ -142,18 +143,6 @@ export function randomId() {
   );
 }
 
-export const SESSION_EXPIRED = 'classroom.expired';
-export const ACCOUNT_CHANGED = 'classroom.changed';
-
-export function notifyAccountChange() {
-  clearDrafts();
-  // Invalidate stale views in other tabs. No identifier or credential is sent.
-  if (typeof BroadcastChannel === 'undefined') return;
-  const channel = new BroadcastChannel(ACCOUNT_CHANGED);
-  channel.postMessage('refresh');
-  channel.close();
-}
-
 async function send<T>(path: string, data?: object, signal?: AbortSignal) {
   try {
     return await requestJson<T>('/api/classroom/' + path, {
@@ -176,7 +165,16 @@ async function send<T>(path: string, data?: object, signal?: AbortSignal) {
 export const whoAmI = (signal?: AbortSignal) => send<{ alias: string | null }>('me', undefined, signal);
 export const authenticate = (register: boolean, alias: string, password: string, remember: boolean) =>
   send<{ alias: string }>(register ? 'register' : 'login', { alias, password, remember });
-export const signOut = () => send('logout', {});
+export async function signOut() {
+  try {
+    await send('logout', {});
+  } catch (err) {
+    // An interrupted response may follow a successful revocation. Only
+    // discard the local session once the server confirms it is gone.
+    const session = await whoAmI();
+    if (session.alias !== null) throw err;
+  }
+}
 
 function generation(enabled: boolean) {
   if (!enabled || !isGlobalLlmEnabled()) return { use_model: false };

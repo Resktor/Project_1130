@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { isGlobalLlmEnabled, OPEN_MODEL_SETTINGS_EVENT, subscribeLlmConfig } from './agent/llmClient';
 import { BACKEND_RECONNECTED_EVENT, BackendError, fetchUnits, isAbortLikeError } from './api/backendClient';
 import { CourseNavigation } from './components/CourseNavigation';
+import { watchAccountChange } from './modules/classroom/account';
 import { ApiSettingsModal } from './components/ApiSettingsModal';
 import { isRegisteredModuleType, MODULE_REGISTRY, type ModuleType } from './modules/registry';
 import type { UnitSummary } from './types/agentUi';
@@ -158,6 +159,9 @@ export function App() {
   const inCatalog = !embeddedTablet && ['catalog', 'records'].includes(activeUnitId);
   const [navigation, setNavigation] = useState(0);
   const [student, setStudent] = useState<string | null>(null);
+  useEffect(() => {
+    if (!embeddedTablet) return watchAccountChange(() => setStudent(null));
+  }, []);
   const handleSelectUnit = (unitId: string) => {
     setActiveUnitId(unitId);
     setNavigation((n) => n + 1);

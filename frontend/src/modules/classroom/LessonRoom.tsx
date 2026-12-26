@@ -1,4 +1,4 @@
-import { clearDrafts, readDraft, saveDraft } from './drafts';
+import { clearDrafts, editable, readDraft, saveDraft } from './drafts';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -192,7 +192,7 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
     interact,
     played,
     markPlayed,
-  } = useLessonTurns(lesson, point, show, () =>
+  } = useLessonTurns(lesson, point, !!draft.trim(), show, () =>
     requestAnimationFrame(() => {
       field.current?.focus();
       field.current?.select();
@@ -274,14 +274,29 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
               {error}
             </p>
           )}
+          {conflict && (
+            <textarea
+              className="w-full rounded-xl border p-3"
+              aria-label="暂停前未提交的内容"
+              readOnly
+              rows={5}
+              value={draft}
+            />
+          )}
           <div className="book-actions">
             <button className="class-secondary" disabled={busy} onClick={home}>
               {records ? '返回学习记录' : '返回课程目录'}
             </button>
-            <button className="class-primary" disabled={busy} onClick={() => void act('resume')}>
-              <Play size={18} />
-              继续学习
-            </button>
+            {conflict ? (
+              <button className="class-primary" onClick={acceptUpdate}>
+                同步进度
+              </button>
+            ) : (
+              <button className="class-primary" disabled={busy} onClick={() => void act('resume')}>
+                <Play size={18} />
+                继续学习
+              </button>
+            )}
           </div>
         </section>
       </main>
@@ -417,8 +432,7 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
                   value={draft}
                   onChange={(value) => {
                     setDraft(value);
-                    if (lesson.track === 'writing' && ['essay', 'text', 'fields'].includes(exercise.response))
-                      setLocalSave(saveDraft(lesson, value));
+                    if (editable(lesson)) setLocalSave(saveDraft(lesson, value));
                   }}
                   field={field}
                   busy={busy}

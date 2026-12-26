@@ -69,12 +69,16 @@ export function MemoryPanel({ course, close }: { course: Course; close: (changed
 
   async function perform(change?: () => Promise<unknown>, more = false) {
     if (lock.current) return;
+    let acknowledged = false;
     lock.current = true;
     setBusy(true);
     setError('');
     try {
       if (change) {
         await change();
+        acknowledged = true;
+        // The old revision is invalid even if the following read fails.
+        setData(undefined);
         changed.current = true;
         reset();
         setMessage(erase ? '所选范围已清除。' : '已排除本题判定，后续学习记录已重新计算。');
@@ -88,10 +92,17 @@ export function MemoryPanel({ course, close }: { course: Course; close: (changed
       }
     } catch (err) {
       if (err instanceof BackendError && err.status === 409) {
+        setData(undefined);
+        changed.current = true;
         reset();
         setError('记录有更新，或缺少重算所需的历史。请刷新记录后核对。');
       } else if (err instanceof BackendError && err.status === 403) {
         setError('本次操作未授权，请核对密码或重新登录。');
+      } else if (change && !acknowledged) {
+        setData(undefined);
+        changed.current = true;
+        reset();
+        setError('未能确认操作结果，请刷新记录后核对。');
       } else setError(toFriendlyMessage(err));
     } finally {
       lock.current = false;
@@ -118,7 +129,7 @@ export function MemoryPanel({ course, close }: { course: Course; close: (changed
           className="class-icon"
           aria-label="关闭学习记忆"
           onClick={() => close(changed.current)}
-          disabled={busy && !!data}
+          disabled={busy && lock.current}
         >
           <X size={18} />
         </button>

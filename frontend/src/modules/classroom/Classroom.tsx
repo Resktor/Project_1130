@@ -1,5 +1,6 @@
 import { MemoryPanel } from './MemoryPanel';
 import { clearDrafts } from './drafts';
+import { SESSION_EXPIRED, notifyAccountChange } from './account';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -26,9 +27,6 @@ import {
   type Preferences,
   whoAmI,
   signOut,
-  ACCOUNT_CHANGED,
-  SESSION_EXPIRED,
-  notifyAccountChange,
 } from './api';
 import { SignIn } from './SignIn';
 import './classroom.css';
@@ -45,7 +43,8 @@ type Props = {
 };
 
 function Volume({ book, choose, study }: { book: Book; choose: () => void; study: (c: Course) => void }) {
-  const ongoing = book.chapters.find((c) => c.session);
+  const ongoing =
+    book.chapters.find((c) => c.session?.status === 'running') ?? book.chapters.find((c) => c.session);
   const started = book.chapters.filter((c) => c.memory.attempts > 0 || c.session).length;
   return (
     <article className="library-volume" data-testid={'book-' + book.id}>
@@ -146,12 +145,9 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
     const logout = () => logoutDialog.current?.showModal();
     window.addEventListener(SESSION_EXPIRED, expired);
     window.addEventListener('classroom.logout', logout);
-    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(ACCOUNT_CHANGED) : null;
-    channel?.addEventListener('message', expired);
     return () => {
       window.removeEventListener(SESSION_EXPIRED, expired);
       window.removeEventListener('classroom.logout', logout);
-      channel?.close();
     };
   }, [onSelect, setStudent]);
 
@@ -218,7 +214,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
       window.history.replaceState(null, '', '/');
       onSelect('catalog');
     } catch (err) {
-      setError('未能退出登录。' + toFriendlyMessage(err));
+      setError('未确认退出，请检查网络后重试。' + toFriendlyMessage(err));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -458,7 +454,12 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
               course={history}
               close={(changed) => {
                 setHistory(undefined);
-                if (changed) setRefresh((v) => v + 1);
+                if (changed) {
+                  // Do not offer stale summaries while reloading after a mutation.
+                  setBooks([]);
+                  setBusy(true);
+                  setRefresh((v) => v + 1);
+                }
               }}
             />
           )}

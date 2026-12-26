@@ -101,6 +101,30 @@ module.exports = async function listeningEvidence({ page, start, quiz, type, cli
   assert.equal(verified.mandatory_done, 11);
   assert.equal(verified.extra_total, 0);
   await finish();
+  await start('unit-1');
+  for (let i = 0; i < 5; i++) await quiz(i);
+  await playback.tap();
+  await page.waitForFunction(() => document.querySelector('.material audio')?.ended);
+  await page.reload();
+  await page.getByText(/已播放答案线索/).waitFor();
+  const helped = await submit('prepared', true);
+  assert.equal(helped.outcome, 'assisted');
+  assert.equal(helped.extra_total, 1);
+  await click('下一题');
+  await button('换一题').waitFor();
+  const sentence = await page.locator('.source-text').innerText();
+  for (let i = 0; i < 3; i++) await click('给我提示');
+  await page.getByText(/过去式 prepared/).first().waitFor();
+  for (let i = 0; i < 4; i++) {
+    const prior = await page.locator('.source-text').innerText();
+    await click('换一题');
+    await page.getByText(prior, { exact: true }).waitFor({ state: 'hidden' });
+  }
+  assert.equal(await page.locator('.source-text').innerText(), sentence);
+  assert.equal((await submit('prepared', false)).outcome, 'assisted');
+  await page.locator('.lesson-feedback.assisted').waitFor();
+  await click('暂停');
+  await click('返回课程目录');
   console.log(
     'PASS unrelated interruption, partial/seek/text-only excluded, two independent local-audio retests across lessons',
   );

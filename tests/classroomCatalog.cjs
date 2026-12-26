@@ -18,6 +18,7 @@ const credentials = randomBytes(18).toString('base64url');
     const landscape = { width: 1366, height: 1024 };
     const page = await browser.newPage({ viewport: landscape });
     page.setDefaultTimeout(6000);
+    let mediaOffline = false;
     page.on('pageerror', (err) => errors.push(err.message));
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
@@ -30,6 +31,7 @@ const credentials = randomBytes(18).toString('base64url');
         calls.push(url.pathname);
         return route.abort();
       }
+      if (mediaOffline && route.request().resourceType() === 'media') return route.abort();
       await route.continue();
     });
     const button = (name, root = page) => root.getByRole('button', { name, exact: true });
@@ -186,7 +188,13 @@ const credentials = randomBytes(18).toString('base64url');
         await click(n === 7 ? '指向 Market Ramp' : '指向 Glass Hall');
         if (n === 7) await sizes('routes');
       }
+      if (n === 13) {
+        await study('I need to avoid stairs. Could you tell me what time it is?');
+        await page.locator('.lesson-feedback').filter({ hasText: '不计入对错' }).waitFor();
+        assert.match(await page.locator('.lesson-progress strong').innerText(), /教材 14 \/ 20/);
+      }
       await study(samples.speaking[n]);
+      if (n === 13) await page.locator('.lesson-feedback.independent').waitFor();
       if (n !== 19) await click('下一题');
     }
     await page.getByText('本次学习小结', { exact: true }).waitFor();
@@ -215,8 +223,19 @@ const credentials = randomBytes(18).toString('base64url');
     await click('结束');
     await click('结束本节课');
     await click('开始学习', page.getByTestId('course-unit-1'));
+    mediaOffline = true;
     await click('开始本章学习');
     await button('播放教材原音').waitFor();
+    const audio = page.locator('.material audio');
+    const mediaError = page.getByText(/原音暂时无法播放/);
+    const retryAudio = async () => {
+      await mediaError.waitFor();
+      assert.equal(await page.getByText('已完整播放本题原音').count(), 0);
+      mediaOffline = false;
+      await click('播放教材原音');
+      await page.waitForFunction(() => document.querySelector('.material audio')?.played.length);
+      await mediaError.waitFor({ state: 'hidden' });
+    };
     const submit = () => click('提交回答');
     for (const [n, q] of questions.entries()) {
       await page.getByText(q.promptEn, { exact: true }).waitFor();
@@ -225,12 +244,23 @@ const credentials = randomBytes(18).toString('base64url');
       if (n === 0) {
         await sizes('listening');
         await page.getByText(/原版视频暂未收录/).waitFor();
-        await page.locator('.material audio').evaluate((el) => {
+        await audio.evaluate((el) => {
           el.muted = true;
         });
-        await click('播放教材原音');
-        await button('暂停播放').waitFor();
+        await retryAudio();
+        // Interrupt playback and make the same source unavailable again.
+        mediaOffline = true;
+        await audio.evaluate((el) => el.load());
+        await retryAudio();
         await click('暂停播放');
+      } else if (q.id === 'voc-q2') {
+        // An unavailable recording cannot have given away the word form.
+        await mediaError.waitFor();
+        await click('播放教材原音');
+        await page.waitForFunction(() => document.querySelector('.material audio')?.error);
+        await mediaError.waitFor();
+        assert.equal(await page.getByText(/已播放答案线索/).count(), 0);
+        mediaOffline = false;
       }
       if (q.type === 'fill_blank') await answer.fill(q.answerKey);
       else if (q.type === 'stress_mark') {
@@ -242,6 +272,8 @@ const credentials = randomBytes(18).toString('base64url');
           await choices.getByText(q.options.find((o) => o.id === id).label, { exact: true }).click();
       }
       await submit();
+      if (q.id === 'voc-q2') await page.locator('.lesson-feedback.independent').waitFor();
+      if (questions[n + 1]?.id === 'voc-q2') mediaOffline = true;
       if (n !== questions.length - 1) await click('下一题');
     }
     await page.getByText('本次学习小结', { exact: true }).waitFor();
@@ -273,8 +305,15 @@ const credentials = randomBytes(18).toString('base64url');
           await page.locator('.answer-fields input').nth(j).fill(value);
       } else if (key === 'model') await page.locator('.answer-choices button').nth(2).click();
       else if (key === 'identify') {
-        for (const [j, role] of sample.split(',').entries())
-          await page.locator('.answer-fields select').nth(j).selectOption(role);
+        for (const [j, role] of sample.split(',').entries()) {
+          const selector = page.locator('.answer-fields select').nth(j);
+          await selector.selectOption(role);
+          if (j === 0) {
+            await page.reload();
+            assert.equal(await selector.inputValue(), role);
+            assert.equal(await button('提交回答').isDisabled(), true);
+          }
+        }
       } else if (key === 'revise') {
         const essay = page.getByLabel('我的四段作文');
         assert.equal(await essay.inputValue(), sample);
