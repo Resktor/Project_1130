@@ -4,10 +4,12 @@ from collections import defaultdict
 
 from fastapi import HTTPException
 
-from .. import speaking_focus
-from .personalization import extract
+from .context import ContextManager
+from .memory import MemoryManager
+from .practice import PracticeSessions
+from .proactive import ProactivePolicy
 from .protocol import Event, Settings, uid
-from .store import Store, dump, transaction
+from .store import RuntimeRepository, Store, dump
 
 
 class EventBus:
@@ -41,23 +43,46 @@ class EventBus:
 class AgentRuntime:
     timeout = 40
 
-    def __init__(self, skills, engine, model, store=None):
+    def __init__(
+        self,
+        skills,
+        engine,
+        model,
+        store: RuntimeRepository | None = None,
+        *,
+        device_factory=None,
+    ):
         self.skills, self.engine, self.model = skills, engine, model
-        self.store = store or Store()
+        self.store = Store() if store is None else store
+        self.memory = MemoryManager(self.store, skills)
+        self.context = ContextManager(self.memory)
+        self.practice = PracticeSessions(self.skills, self.store, self.trace)
         self.bus = EventBus()
         self.active = {}
         self.timers = {}
         self.slots = asyncio.Semaphore(8)
         self.closing = False
         self.devices = {}
+        self.device_factory = device_factory
 
     def device(self, sid):
         from .adapters import SimulatorAdapter
 
-        return self.devices.setdefault(sid, SimulatorAdapter())
+        if sid not in self.devices:
+            self.devices[sid] = (
+                self.device_factory(sid) if self.device_factory else SimulatorAdapter()
+            )
+        return self.devices[sid]
 
     def initialize(self):
         self.store.initialize()
+        self.memory.initialize()
+        self.practice.recover()
+
+    def refresh_practice(self, scope):
+        if scope.source == "simulated":
+            for session in self.practice.refresh(scope.owner, scope.student):
+                self.schedule(session)
 
     def trace(
         self,
@@ -70,21 +95,23 @@ class AgentRuntime:
         conn=None,
     ):
         def insert(c):
+            # A device or cancelled task can finish after its session was erased.
             c.execute(
-                "INSERT INTO agent_trace VALUES(NULL,?,?,?,?,?,?,?)",
+                """INSERT INTO agent_trace
+                   SELECT NULL,id,?,?,?,?,?,? FROM agent_session WHERE id=?""",
                 (
-                    sid,
                     kind,
                     time.time(),
                     trace_id,
                     event_id,
                     tool_call_id,
                     dump(detail),
+                    sid,
                 ),
             )
 
         if conn is None:
-            with transaction() as c:
+            with self.store.transaction() as c:
                 insert(c)
         else:
             insert(conn)
@@ -93,6 +120,8 @@ class AgentRuntime:
     def create_session(self, owner, settings: Settings):
         if settings.skill not in self.skills:
             raise HTTPException(422, "unsupported skill")
+        self.skills[settings.skill].validate_settings(settings)
+        self.practice.validate(settings)
         if settings.use_legacy_profile:
             from .profile import linked
 
@@ -101,7 +130,7 @@ class AgentRuntime:
         if settings.previous_session_id:
             self.previous_lesson(owner, settings.model_dump())
         sid = uid()
-        with transaction() as c:
+        with self.store.transaction() as c:
             c.execute(
                 "INSERT INTO agent_session VALUES(?,?,?,'created',0,?,?)",
                 (sid, owner, settings.student, settings.model_dump_json(), "{}"),
@@ -122,18 +151,21 @@ class AgentRuntime:
         ):
             raise HTTPException(409, "incompatible previous session")
         skill = self.skills[config["skill"]]
-        if not hasattr(skill, "followup"):
+        if skill.followup is None:
             raise HTTPException(422, "followup unsupported")
         return skill.followup(previous["snapshot"], config)
 
     def get_state(self, sid, owner):
         return self.store.session(sid, owner)
 
-    def _transition(self, sid, owner, status, allowed, reset=False):
+    def _transition(
+        self, sid, owner, status, allowed, reset=False, *, expected_version=None
+    ):
         state = self.get_state(sid, owner)
+        if expected_version is not None and state["version"] != expected_version:
+            raise HTTPException(409, "课堂已更新，请重新同步")
         if state["status"] not in allowed:
             raise HTTPException(409, "invalid transition")
-        self.unschedule(sid)
         snap = state["snapshot"]
         if snap and status == "paused":
             snap["remaining"] = max(0, snap["deadline"] - time.time())
@@ -144,37 +176,65 @@ class AgentRuntime:
                 + (remaining if remaining > 0 else state["config"]["minutes"] * 60),
                 speaking=False,
             )
-        with transaction() as c:
-            c.execute(
-                "UPDATE agent_session SET status=?,snapshot=?,version=version+1 WHERE id=?",
-                (status, "{}" if reset else dump(state["snapshot"]), sid),
+        with self.store.transaction() as c:
+            self.practice.transition(c, state, status)
+            # A correction can commit on a worker thread after the snapshot read.
+            # Losing the race must also roll back practice changes and keep jobs alive.
+            updated = c.execute(
+                """UPDATE agent_session SET status=?,snapshot=?,version=version+1
+                   WHERE id=? AND owner=? AND version=? AND status=?""",
+                (
+                    status,
+                    "{}" if reset else dump(snap),
+                    sid,
+                    owner,
+                    state["version"],
+                    state["status"],
+                ),
             )
+            if not updated.rowcount:
+                raise HTTPException(409, "课堂已更新，请重新同步")
+            if status == "running":
+                self.skills[state["config"]["skill"]].validate_activation(c, state)
             c.execute(
                 "UPDATE agent_job SET status='cancelled' WHERE sid=? AND status IN ('pending','running')",
                 (sid,),
             )
             self.trace(sid, "agent.state.changed", {"status": status}, conn=c)
+        self.unschedule(sid)
         for target, task in list(self.active.values()):
             if target == sid:
                 task.cancel()
         return self.get_state(sid, owner)
 
-    def start(self, sid, owner):
+    def start(self, sid, owner, *, model_factory=None):
         self._transition(sid, owner, "running", ["created"])
-        return self.submit_event(sid, owner, Event(type="ready"))
+        return self.submit_event(
+            sid, owner, Event(type="ready"), model_factory=model_factory
+        )
 
-    def pause(self, sid, owner):
-        return self._transition(sid, owner, "paused", ["running"])
+    def pause(self, sid, owner, *, expected_version=None):
+        return self._transition(
+            sid, owner, "paused", ["running"], expected_version=expected_version
+        )
 
-    def resume(self, sid, owner):
-        state = self._transition(sid, owner, "running", ["paused"])
+    def resume(self, sid, owner, *, expected_version=None):
+        state = self._transition(
+            sid, owner, "running", ["paused"], expected_version=expected_version
+        )
         if not state["snapshot"]:
             return self.submit_event(sid, owner, Event(type="ready"))
         self.schedule(state)
         return state
 
-    def stop(self, sid, owner):
-        return self._transition(sid, owner, "stopped", ["created", "paused", "running"])
+    def stop(self, sid, owner, *, expected_version=None):
+        return self._transition(
+            sid,
+            owner,
+            "stopped",
+            ["created", "paused", "running"],
+            expected_version=expected_version,
+        )
 
     def reset(self, sid, owner):
         return self._transition(
@@ -213,22 +273,31 @@ class AgentRuntime:
 
         delay = snap.get("deadline", time.time() + 60) - time.time()
         self.timers[sid] = [loop.call_later(max(0, delay), fire, "timer")]
-        if not snap.get("speaking") and not snap.get("offered"):
+        now = time.time()
+        check_at = ProactivePolicy.wake_at(state, now)
+        if check_at is not None and check_at < snap["deadline"]:
             self.timers[sid].append(
-                loop.call_later(state["config"]["cooldown"], fire, "silence")
+                loop.call_later(max(0.05, check_at - now), fire, "silence")
             )
 
-    def submit_event(self, sid, owner, event, action=None, role="student"):
+    def submit_event(
+        self, sid, owner, event, action=None, role="student", *, model_factory=None
+    ):
         state = self.get_state(sid, owner)
         if event.type == "interrupt":
-            return self.pause(sid, owner)
-        with transaction() as c:
+            return self.pause(sid, owner, expected_version=event.version)
+        with self.store.transaction() as c:
             row = c.execute(
                 "SELECT id FROM agent_job WHERE sid=? AND event=?",
                 (sid, event.event_id),
             ).fetchone()
             if row:
                 return self.store.job(row[0], owner)
+            if event.type in self.skills[state["config"]["skill"]].versioned_events:
+                if event.version is None:
+                    raise HTTPException(422, "请附上当前课堂版本")
+                if event.version != state["version"]:
+                    raise HTTPException(409, "课堂已更新，请重新同步")
             if state["status"] != "running" or self.closing:
                 raise HTTPException(409, "not running")
             if sid in self.bus.queues and self.bus.queues[sid].full():
@@ -238,17 +307,29 @@ class AgentRuntime:
                 "INSERT INTO agent_job VALUES(?,?,?,'pending',NULL)",
                 (jid, sid, event.event_id),
             )
-        if event.type in ("speech_start", "voice", "text", "point"):
+        if event.type in (
+            "speech_start",
+            "voice",
+            "text",
+            "point",
+            "activity",
+            "offer_response",
+            "review_answer",
+            "focus_answer",
+            "help",
+        ):
             for target, task in self.active.values():
                 if target == sid and task.get_name() == "silence":
                     task.cancel()
-        self.bus.publish(sid, (sid, owner, event, jid, action, role), self.consume)
+        self.bus.publish(
+            sid, (sid, owner, event, jid, action, role, model_factory), self.consume
+        )
         return self.store.job(jid, owner)
 
-    async def consume(self, sid, owner, event, jid, action, role):
+    async def consume(self, sid, owner, event, jid, action, role, model_factory=None):
         from .loop import run_turn
 
-        with transaction() as c:
+        with self.store.transaction() as c:
             if not c.execute(
                 "UPDATE agent_job SET status='running' WHERE id=? AND status='pending'",
                 (jid,),
@@ -256,34 +337,41 @@ class AgentRuntime:
                 return
         state = self.get_state(sid, owner)
 
-        previous_answers = len(extract.answers(state))
-
         async def work():
             async with asyncio.timeout(self.timeout), self.slots:
                 if event.version is not None and state["version"] != event.version:
                     raise HTTPException(409, "stale input")
-                return await run_turn(self, state, event, jid, action, role)
+                ctx = self.context.build(
+                    self,
+                    state,
+                    event,
+                    jid,
+                    human=action is not None and role in ("teacher", "student"),
+                )
+                # Credentials supplied for one request must not survive the turn.
+                if model_factory is not None:
+                    ctx.model_factory = model_factory
+                return await run_turn(ctx, action, role), ctx
 
         task = asyncio.create_task(work(), name=event.type)
         self.active[jid] = (sid, task)
         try:
-            result, updates = await task
-            with transaction() as c:
+            result, ctx = await task
+            with self.store.transaction() as c:
                 if not c.execute(
                     """UPDATE agent_job SET status='completed',result=?
                         WHERE id=? AND status='running'""",
                     (dump(result), jid),
                 ).rowcount:
                     return
-                lesson = state["snapshot"].get("lesson")
-                if lesson:
-                    speaking_focus.persist(c, owner, lesson)
-                extract.capture(c, state, event, previous_answers, int(time.time()))
+                updated_keys = self.memory.commit(c, ctx)
+                if ctx.practice and not action:
+                    ctx.practice.commit(c, ctx, time.time())
                 if not c.execute(
                     """UPDATE agent_session SET version=version+1,snapshot=?,status=?,config=?
                     WHERE id=? AND version=? AND status='running'""",
                     (
-                        dump(state["snapshot"]),
+                        self.context.serialize(ctx),
                         state["status"],
                         dump(state["config"]),
                         sid,
@@ -291,20 +379,13 @@ class AgentRuntime:
                     ),
                 ).rowcount:
                     raise RuntimeError("version")
-                for key, value in updates.items():
-                    if value is None:
-                        c.execute(
-                            "DELETE FROM agent_memory WHERE owner=? AND student=? AND key=?",
-                            (owner, state["student"], key),
-                        )
-                    else:
-                        self.store.put(c, owner, state["student"], key, value)
                 for kind, data in [
+                    *ctx.committed_events,
                     (
                         "lesson.progress.updated",
                         result if not action else {"tool": action.tool},
                     ),
-                    ("memory.updated", list(updates)),
+                    ("memory.updated", updated_keys),
                     (
                         "agent.state.changed",
                         {"status": state["status"], "version": state["version"] + 1},
@@ -320,7 +401,7 @@ class AgentRuntime:
                 "status": getattr(exc, "status_code", None),
                 "recovery": "progress_preserved",
             }
-            with transaction() as c:
+            with self.store.transaction() as c:
                 c.execute(
                     "UPDATE agent_job SET status=?,result=? WHERE id=? AND status='running'",
                     (status, dump(error), jid),
@@ -328,12 +409,15 @@ class AgentRuntime:
                 self.trace(sid, "system.error", error, jid, event.event_id, conn=c)
         finally:
             self.active.pop(jid, None)
-            current = self.get_state(sid, owner)
-            if current["status"] == "running":
+            try:
+                current = self.get_state(sid, owner)
+            except LookupError:
+                current = None
+            if current and current["status"] == "running":
                 self.schedule(current)
             else:
                 self.unschedule(sid)
-                with transaction() as c:
+                with self.store.transaction() as c:
                     c.execute(
                         "UPDATE agent_job SET status='cancelled' WHERE sid=? AND status='pending'",
                         (sid,),
@@ -343,7 +427,7 @@ class AgentRuntime:
         info = self.store.job(jid, owner)
         if jid in self.active:
             self.active[jid][1].cancel()
-        with transaction() as c:
+        with self.store.transaction() as c:
             c.execute(
                 "UPDATE agent_job SET status='cancelled' WHERE id=? AND status IN ('pending','running')",
                 (jid,),
@@ -355,7 +439,9 @@ class AgentRuntime:
         self.closing = True
         for sid in list(self.timers):
             self.unschedule(sid)
-        with transaction() as c:
+        for sid, owner in self.practice.running():
+            self.pause(sid, owner)
+        with self.store.transaction() as c:
             c.execute("UPDATE agent_session SET status='paused' WHERE status='running'")
             c.execute(
                 "UPDATE agent_job SET status='interrupted' WHERE status IN ('pending','running')"

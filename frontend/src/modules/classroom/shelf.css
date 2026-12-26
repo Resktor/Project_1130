@@ -1,0 +1,587 @@
+/* Account entry */
+.class-login {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+  min-height: 100%;
+  background:
+    radial-gradient(ellipse at 14% 20%, #e7e6fc, transparent 55%),
+    radial-gradient(ellipse at 96% 96%, #f8eeeb, transparent 51%);
+}
+.login-card {
+  display: grid;
+  grid-template-columns: 1.04fr 1fr;
+  width: min(990px, 100%);
+  background: white;
+  overflow: hidden;
+  border-radius: 28px;
+  box-shadow:
+    0 20px 62px #27275513,
+    0 3px 9px #3f3b7b07;
+}
+.login-art {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-width: 0;
+  justify-content: space-between;
+  background: linear-gradient(145deg, #332e79 0%, #5143c4 80%);
+  color: white;
+}
+.login-art::before {
+  content: '';
+  position: absolute;
+  top: -180px;
+  right: -96px;
+  width: 370px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #c2c0ff2b;
+  box-shadow:
+    0 0 0 35px #c2c0ff0b,
+    0 0 0 72px #c2c0ff0a;
+  pointer-events: none;
+}
+.login-intro {
+  padding: clamp(32px, 4vw, 56px);
+  padding-bottom: 18px;
+}
+.login-intro .class-eyebrow {
+  color: #e3e4ff;
+  letter-spacing: 0.2em;
+}
+.login-intro .dash {
+  background: #ffb668;
+}
+.login-intro h1 {
+  font-size: clamp(32px, 3.8vw, 48px);
+  font-weight: 760;
+  letter-spacing: 0.035em;
+  line-height: 1.3;
+  margin: 20px 0 12px;
+}
+.login-intro h1 span {
+  color: #ffb76f;
+}
+.login-intro p {
+  font-size: 16px;
+  color: #e5e4ff;
+}
+.login-campus {
+  position: relative;
+  padding-top: 14px;
+}
+.login-campus .book-art {
+  width: 100%;
+  display: block;
+  border-radius: 50% 50% 0 0/19% 19% 0 0;
+}
+.login-campus .class-companion {
+  position: absolute;
+  top: -36px;
+  right: 8%;
+  width: 22%;
+  transform: rotate(8deg);
+  filter: drop-shadow(0 6px 8px #251d6233);
+}
+.login-form {
+  padding: clamp(30px, 4.6vw, 64px);
+  align-self: center;
+  z-index: 1;
+}
+.login-form h2 {
+  font-size: 28px;
+  font-weight: 750;
+  line-height: 1.45;
+}
+.login-form > p {
+  color: var(--class-muted);
+  margin: 6px 0 25px;
+  font-size: 14px;
+}
+.login-field {
+  margin-bottom: 16px;
+}
+.login-field label {
+  display: block;
+  font-weight: 620;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.login-field > div,
+.coach-ask form {
+  display: flex;
+  gap: 10px;
+  border-radius: 12px;
+  align-items: center;
+  padding: 0 8px 0 15px;
+  border: 1px solid #d7d9eb;
+  color: #747997;
+  background: #fbfbff;
+}
+.login-field input,
+.coach-ask input {
+  flex: 1;
+  width: 0;
+  outline: 0;
+  color: var(--class-ink);
+  font-size: 16px;
+  height: 48px;
+}
+.login-field > div:focus-within,
+.coach-ask form:focus-within {
+  border-color: #6255da;
+  box-shadow: 0 0 0 3px #5044c814;
+}
+.login-field input::placeholder,
+.coach-ask input::placeholder {
+  color: #81859f;
+  font-size: 14px;
+}
+.login-form .class-toggle {
+  margin-top: -6px;
+  margin-bottom: 14px;
+  color: #565a78;
+}
+.login-form .class-primary {
+  min-height: 50px;
+}
+.login-switch {
+  font-size: 14px;
+  margin-top: 13px;
+  text-align: center;
+  color: #656986;
+}
+.login-switch .class-link {
+  margin-left: 4px;
+}
+.login-demo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  color: #676d85;
+  margin-top: 20px;
+}
+.login-demo span {
+  border-left: 1px solid #cfcee1;
+  padding-left: 16px;
+}
+/* Book selection */
+.class-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: clamp(20px, 3.6vh, 40px);
+}
+.class-intro h1,
+.lesson-summary h1 {
+  font-size: clamp(28px, 2.65vw, 40px);
+  margin: 7px 0 5px;
+  font-weight: 760;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+}
+.class-intro p,
+.lesson-summary > p {
+  color: var(--class-muted);
+  font-size: 15px;
+}
+.class-breadcrumb {
+  font-size: 14px;
+  color: var(--class-muted);
+}
+.class-breadcrumb button {
+  color: var(--class-accent);
+  font-weight: 600;
+}
+.hero-robot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  flex: none;
+}
+.hero-robot .class-companion {
+  width: 89px;
+  transform: rotate(-6deg);
+  filter: drop-shadow(0 5px 4px #37357a0e);
+}
+.hero-robot div {
+  position: relative;
+  background: white;
+  border: 1px solid #e3e3f5;
+  padding: 12px 21px;
+  border-radius: 17px;
+  box-shadow: 0 4px 15px #403e8808;
+}
+.hero-robot div::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 31px;
+  background: white;
+  width: 12px;
+  height: 12px;
+  border-bottom: 1px solid #e3e3f5;
+  border-left: 1px solid #e3e3f5;
+  transform: rotate(45deg);
+}
+.hero-robot p {
+  font-size: 13px;
+  color: var(--class-muted);
+}
+.course-section-title,
+.course-section-title h2,
+.class-category,
+.class-pending,
+.course-plan span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.course-section-title {
+  justify-content: space-between;
+  margin: 0 0 16px;
+}
+.course-section-title h2 {
+  font-size: 19px;
+  gap: 10px;
+  font-weight: 700;
+}
+.course-section-title h2 svg {
+  color: var(--class-accent);
+}
+.course-section-title > span,
+.class-count {
+  color: var(--class-muted);
+  font-size: 14px;
+}
+.library-shelf {
+  display: grid;
+  gap: 22px;
+}
+.library-volume,
+.course-book,
+.lesson-summary,
+.exercise-card,
+.coach-card {
+  background: white;
+  border: 1px solid var(--class-line);
+  box-shadow: var(--class-shadow);
+  border-radius: 22px;
+}
+.library-volume {
+  display: grid;
+  grid-template-columns: 38% 1fr;
+  overflow: hidden;
+}
+.book-sleeve {
+  display: grid;
+  position: relative;
+  place-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 39px 30px;
+  background:
+    radial-gradient(circle at 77% 34%, #ffeddb 0 13%, transparent 13.2%),
+    linear-gradient(155deg, #e4e5ff, #c5c6fe);
+}
+.book-sleeve::before,
+.book-sleeve::after {
+  content: '';
+  width: 100%;
+  aspect-ratio: 1;
+  position: absolute;
+  bottom: -74%;
+  left: -34%;
+  border-radius: 50%;
+  background: #f0efff80;
+  z-index: -1;
+}
+.book-sleeve::after {
+  bottom: -65%;
+  left: 53%;
+  background: #aba9f866;
+}
+.bound-book {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: #372e84;
+  color: white;
+  transform: rotate(-6deg);
+  width: min(190px, 74%);
+  aspect-ratio: 0.72;
+  border-radius: 5px 13px 13px 5px;
+  box-shadow:
+    1px 3px #fffbf6,
+    2px 5px #eee9df,
+    3px 7px #faf8ef,
+    5px 9px #2d286a,
+    7px 18px 21px #2920693b;
+  overflow: hidden;
+}
+.bound-book::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 14px;
+  background: linear-gradient(90deg, #14104580, transparent 62%, #10094950 88%, #ffffff30);
+  z-index: 1;
+}
+.bound-book span,
+.bound-book strong,
+.bound-book small {
+  margin-left: 15%;
+}
+.bound-book span {
+  font-weight: 540;
+  color: #ffbb7c;
+  font-size: 11px;
+  margin-top: 11%;
+  letter-spacing: 0.12em;
+}
+.bound-book strong {
+  font-size: clamp(21px, 2vw, 27px);
+  font-weight: 730;
+  letter-spacing: 0.05em;
+  margin-top: 2%;
+}
+.bound-book small {
+  color: #c9c8ff;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+}
+.bound-book .book-art {
+  width: 100%;
+  height: 47%;
+  margin-top: auto;
+  border-radius: 50% 50% 0 0/23% 23% 0 0;
+}
+.volume-copy {
+  padding: clamp(26px, 4vw, 54px);
+  align-self: center;
+}
+.volume-copy h2 {
+  font-size: 26px;
+  font-weight: 720;
+  margin: 6px 0;
+}
+.volume-copy p {
+  color: var(--class-muted);
+}
+.book-progress,
+.lesson-progress > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.book-progress {
+  margin: 25px 0 8px;
+  max-width: 410px;
+}
+.book-progress i,
+.lesson-progress i {
+  height: 6px;
+  border-radius: 6px;
+  flex: 1;
+  background: #e9e9f6;
+}
+.book-progress i.started,
+.lesson-progress i.filled {
+  background: #675bcf;
+}
+.volume-started {
+  font-size: 13px;
+}
+.volume-copy .book-actions {
+  margin-top: 21px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+/* Chapter cards */
+.course-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(16px, 1.7vw, 25px);
+  margin-bottom: 25px;
+}
+.course-book {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.book-picture {
+  position: relative;
+}
+.book-picture .book-art {
+  width: 100%;
+  display: block;
+  aspect-ratio: 400/190;
+}
+.book-code {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  color: #292952;
+  background: #fffffff0;
+  letter-spacing: 0.07em;
+  font-weight: 760;
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+.book-info {
+  padding: 20px 22px 22px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+}
+.class-category,
+.class-pending {
+  color: #5145bd;
+  font-size: 13px;
+  font-weight: 640;
+  gap: 5px;
+}
+.class-pending {
+  color: #984917;
+}
+.book-info h2 {
+  font-size: clamp(19px, 1.6vw, 23px);
+  font-weight: 710;
+  margin: 7px 0 5px;
+  line-height: 1.45;
+}
+.book-info > p {
+  color: var(--class-muted);
+  line-height: 1.7;
+  font-size: 14px;
+  flex: 1;
+  min-height: 3.4em;
+}
+.course-plan {
+  margin: 16px 0 18px;
+  padding-top: 14px;
+  border-top: 1px dashed #dfdeee;
+  font-size: 13px;
+  color: #585480;
+}
+.course-plan span {
+  align-items: flex-start;
+  gap: 7px;
+}
+.course-plan svg {
+  flex: none;
+  margin-top: 3px;
+  color: #6b5dd6;
+}
+.book-info .book-actions {
+  gap: 16px;
+  justify-content: space-between;
+}
+.book-info .class-primary {
+  flex: 1;
+}
+.course-stats {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 6px;
+  text-align: center;
+}
+.course-stats div {
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.course-stats dt {
+  font-size: 13px;
+  color: var(--class-muted);
+}
+.course-stats dd {
+  font-size: 24px;
+  line-height: 1.4;
+  font-weight: 680;
+  color: #443aae;
+}
+@media (max-width: 1080px) {
+  .book-info {
+    padding: 17px 16px 18px;
+  }
+  .class-hero {
+    margin-bottom: 21px;
+  }
+  .hero-robot {
+    padding: 0;
+  }
+  .book-info .class-primary {
+    padding-inline: 10px;
+  }
+  .book-info .book-actions {
+    gap: 12px;
+  }
+}
+@media (max-width: 900px) {
+  .hero-robot div {
+    display: none;
+  }
+  .hero-robot .class-companion {
+    width: 75px;
+  }
+  .course-grid {
+    grid-template-columns: 1fr;
+  }
+  .course-book {
+    display: grid;
+    grid-template-columns: 33% 1fr;
+  }
+  .book-picture .book-art {
+    position: absolute;
+    height: 100%;
+    width: 100%;
+  }
+  .book-code {
+    left: 12px;
+    top: 12px;
+  }
+  .book-info .class-primary {
+    flex: none;
+    padding-inline: 22px;
+  }
+  .book-info h2 {
+    margin: 4px 0;
+  }
+  .book-info > p {
+    min-height: 0;
+  }
+  .book-info .book-actions {
+    justify-content: flex-start;
+    gap: 22px;
+  }
+  .course-plan {
+    padding-top: 7px;
+    margin: 8px 0;
+  }
+  .book-sleeve {
+    padding: 32px 17px;
+  }
+  .login-intro {
+    padding: 36px 25px;
+  }
+  .login-intro p {
+    font-size: 14px;
+  }
+  .login-form {
+    padding: 32px 25px;
+  }
+}
+.login-art {
+  overflow: hidden;
+}

@@ -173,10 +173,10 @@ function ListeningStage({
           className="overflow-hidden rounded-3xl bg-white shadow-[0_4px_24px_rgba(15,23,42,0.05)] ring-1 ring-slate-200/70"
         >
           {/* Quiet Typographic Rationale Header */}
-          <div className="border-b border-[#ecebe4] bg-[#faf9f5] px-6 py-4 sm:px-8">
+          <div className="border-b border-[#eeeff8] bg-[#f9f9ff] px-6 py-4 sm:px-8">
             <div className="flex items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#116859]">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#5146cb]">
                   <Sparkles className="h-4 w-4" />
                   Agent 决策
                 </span>
@@ -198,14 +198,14 @@ function ListeningStage({
                     : ''}
                 </span>
                 {isLoadingStep && (
-                  <Loader2 className="h-4 w-4 animate-spin text-[#116859]" />
+                  <Loader2 className="h-4 w-4 animate-spin text-[#5146cb]" />
                 )}
               </div>
             </div>
 
             <p
               data-testid="agent-rationale-text"
-              className="mt-2 text-sm leading-relaxed text-[#35525a]"
+              className="mt-2 text-sm leading-relaxed text-[#414969]"
             >
               {currentStep.rationaleZh}
             </p>

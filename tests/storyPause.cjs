@@ -16,7 +16,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    await p.route("**/api/social/robot/**",r=>r.fulfill({json:{transport:"fixture",finished:[]}}));
    await p.route("**/api/social/guidance",r=>r.fulfill({json:{action:"correct",source:"model",model:"fixture",feedback:"检查重复的内容。"}}));
    await p.route("**/api/social/vision/judge",r=>r.fulfill({json:{decision:"wait",checked:true,source:"model"}}));
-   await p.goto("http://127.0.0.1:5173/tablet.html");
+   await p.goto("http://127.0.0.1:5173/tablet.html?unit=unit-3");
    const f=p.frameLocator("iframe");
    await f.getByRole("button",{name:"连接悟空",exact:true}).click();
    await f.getByRole("button",{name:"断开悟空",exact:true}).waitFor();
@@ -41,7 +41,11 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
      await f.getByText(/模型陪写未启用/).first().waitFor();
      assert.equal(frames,0);
      await f.getByRole("button",{name:"打开模型配置"}).click();
-     await f.getByText(/本标签页启用模型陪写/).first().waitFor();
+     const enable = f.getByTestId("global-model-settings-dialog")
+       .getByRole("checkbox",{name:/本标签页启用大模型/});
+     await enable.waitFor();
+     assert.equal(await enable.isChecked(),false);
+     assert.equal(frames,0);
    }
    console.log("PASS", {enabled,frames});
    await p.close();

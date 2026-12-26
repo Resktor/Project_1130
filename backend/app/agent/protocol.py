@@ -17,10 +17,19 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
 
+class CourseOptions(Strict):
+    book: Id
+    unit: Id
+    minutes: int = Field(default=45, ge=5, le=90)
+    proactive: bool = False
+    interest: Literal["campus", "sports", "arts", "technology"] = "campus"
+    quiet: bool = False
+
+
 class Settings(Strict):
     student: Id
     skill: Id = "speaking"
-    mode: Literal["full", "quick", "demo"] = "full"
+    mode: Literal["full", "quick", "demo", "practice"] = "full"
     scenario: Literal["A", "B"] | None = None
     goal: str = Field(default="", max_length=160)
     minutes: int = Field(default=20, ge=1, le=90)
@@ -30,6 +39,7 @@ class Settings(Strict):
     visual_consent: bool = False
     use_legacy_profile: bool = False
     previous_session_id: Id | None = None
+    course: CourseOptions | None = None
 
 
 class Event(Strict):
@@ -38,6 +48,9 @@ class Event(Strict):
         "text",
         "voice",
         "focus_answer",
+        "activity",
+        "offer_response",
+        "review_answer",
         "speech_start",
         "speech_end",
         "click",
@@ -57,11 +70,53 @@ class Event(Strict):
     ]
     text: str = Field(default="", max_length=3000)
     pointing: Literal["T", "R", "H"] | None = None
+    played_task: Id | None = Field(
+        default=None,
+        description="Task whose complete listening clip the client played before this answer.",
+    )
     confidence: float = Field(default=1, ge=0, le=1)
-    version: int | None = Field(default=None, ge=0)
+    version: int | None = Field(
+        default=None,
+        ge=0,
+        description="Current session version. Required for textbook text, voice, point, click and help events.",
+    )
+    activity: (
+        Literal[
+            "editing_start",
+            "editing_end",
+            "hidden",
+            "foreground",
+            "playback_start",
+            "playback_end",
+            "quiet_on",
+            "quiet_off",
+        ]
+        | None
+    ) = None
+    offer_id: Id | None = None
+    response: Literal["shown", "accepted", "dismissed", "quiet"] | None = None
 
     @model_validator(mode="after")
     def validate_payload(self):
+        if self.played_task and (self.type != "text" or self.version is None):
+            raise ValueError("playback requires a versioned text answer")
+        offer = self.type in ("offer_response", "review_answer")
+        if (
+            (self.activity is not None) != (self.type == "activity")
+            or (self.offer_id is not None) != offer
+            or (self.response is not None) != (self.type == "offer_response")
+        ):
+            raise ValueError("invalid coaching payload")
+        if offer or self.type == "activity":
+            if (
+                self.version is None
+                or self.pointing is not None
+                or self.confidence != 1
+                or bool(self.text) != (self.type == "review_answer")
+            ):
+                raise ValueError("version and matching coaching data required")
+            if len(self.text) > 100:
+                raise ValueError("review answer too long")
         if self.type == "focus_answer" and (not self.text or self.version is None):
             raise ValueError("practice choice and version required")
         if self.type in ("text", "voice", "teacher") and not self.text:

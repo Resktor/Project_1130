@@ -64,7 +64,7 @@ const provider = require("node:http").createServer(async (req, res) => {
         json: { transport: "fixture", finished: ["headphones"] },
       });
     });
-    await p.goto("http://127.0.0.1:5173/tablet.html");
+    await p.goto("http://127.0.0.1:5173/tablet.html?unit=unit-3");
     const f = p.frameLocator("iframe"),
       click = (name) => f.getByRole("button", { name, exact: true }).click();
     await click("连接悟空");
@@ -82,10 +82,13 @@ const provider = require("node:http").createServer(async (req, res) => {
     assert.equal(await field.inputValue(), wrong);
     assert.equal(seen[0].context.example, "We send photos on Sundays.");
     await field.fill("Our network is important to me.");
+    const failed = p.waitForResponse(r => r.url().endsWith("/api/agent/next-step"));
     await submit();
+    assert.equal((await failed).status(), 502);
     await f
       .getByTestId("writing-card")
-      .getByText(/本次大模型检查未完成/)
+      .getByRole("alert")
+      .filter({ hasText: /后端暂时出错.*草稿还在/ })
       .waitFor();
     assert.equal(await field.inputValue(), "Our network is important to me.");
     await field.fill(

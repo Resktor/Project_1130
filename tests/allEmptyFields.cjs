@@ -16,7 +16,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   if(real) p.on("response",r=>{if(r.url().endsWith("/vision/frame")&&r.ok())n++});
   else await require("./poseFixture.cjs")(p,()=>n++);
   await p.route("**/api/social/vision/judge",r=>r.fulfill({json:{source:"model",decision:"wait",checked:true}}));
-  await p.goto("http://127.0.0.1:5173/");
+  await p.goto("http://127.0.0.1:5173/?unit=unit-3");
   await p.getByRole("button",{name:"连接悟空",exact:true}).click();
   await p.getByRole("button",{name:"断开悟空",exact:true}).waitFor();
   const fields=p.locator("article .readingFields input,article textarea");

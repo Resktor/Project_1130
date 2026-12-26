@@ -2,14 +2,16 @@
 
 import hashlib
 import json
+import os
 import sqlite3
 from pathlib import Path
 from typing import Literal, NamedTuple
+from zoneinfo import ZoneInfo
 
-from ..protocol import Id, Strict
+from ..protocol import Strict
+from .planner import TeachingPlanner
+from .student import DAY, TTL, Assessment, Attempt, StudentModel
 
-DAY = 86400
-TTL = 90 * DAY
 MIGRATIONS = ("001_learning.sql",)
 
 
@@ -17,18 +19,6 @@ class Scope(NamedTuple):
     owner: str
     student: str
     source: Literal["real", "simulated"]
-
-
-class Assessment(Strict):
-    item_id: Id
-    result: Literal[
-        "independent_correct",
-        "independent_incorrect",
-        "assisted_correct",
-        "assisted_incorrect",
-    ]
-    revised: bool
-    rubric_version: Literal[1] = 1
 
 
 class Preferences(Strict):
@@ -93,52 +83,49 @@ def preferences(c, scope, now):
     return dict(revision=row[1] if row else 0, **value.model_dump())
 
 
-def rebuild(c, scope, concept, now):
-    params = (*scope, concept)
+def history(c, scope, concept, now) -> list[Attempt]:
     rows = c.execute(
-        f"""SELECT seq,data_json,occurred,expires FROM learning_evidence
+        f"""SELECT seq,sid,data_json,occurred,expires FROM learning_evidence
         WHERE {CONCEPT} AND kind='assessment' AND invalidated IS NULL AND expires>?
         ORDER BY occurred DESC,seq DESC LIMIT 50""",
-        (*params, now),
-    ).fetchall()
-    success = failure = 0.0
-    assisted = 0
-    review = None
-    for seq, raw, ts, expires in rows:
-        fact = Assessment.model_validate_json(raw)
-        weight = 2 ** (-max(now - ts, 0) / (30 * DAY))
-        if fact.result == "independent_correct":
-            success += weight
-        elif fact.result == "independent_incorrect":
-            failure += weight
-        else:
-            assisted += 1
-        if review is None and (fact.revised or fact.result != "independent_correct"):
-            review = ts + DAY
+        (*scope, concept, now),
+    )
+    return [
+        Attempt(seq, sid, Assessment.model_validate_json(raw), ts, expires)
+        for seq, sid, raw, ts, expires in rows
+    ]
+
+
+def review_zone():
+    zone = os.getenv("WUKONG_REVIEW_TIMEZONE")
+    return ZoneInfo(zone) if zone else None
+
+
+def rebuild(c, scope, concept, now):
+    params = (*scope, concept)
+    rows = history(c, scope, concept, now)
     if not rows:
         c.execute(
             f"DELETE FROM learner_state WHERE {CONCEPT} AND facet='mastery'", params
         )
     else:
-        state = {
-            "score": round((1 + success) / (2 + success + failure), 6),
-            "independent_count": len(rows) - assisted,
-            "evidence_count": len(rows),
-            "support_rate": assisted / len(rows),
-            "source_max_seq": max(r[0] for r in rows),
-            "algorithm_version": 1,
-        }
-        save_state(c, scope, concept, "mastery", state, now, min(r[3] for r in rows))
+        state = StudentModel.evaluate(rows, now).state()
+        save_state(
+            c, scope, concept, "mastery", state, now, min(r.expires for r in rows)
+        )
+    review = TeachingPlanner.review(rows, review_zone())
     if review is None:
         c.execute(f"DELETE FROM review_plan WHERE {CONCEPT}", params)
     else:
-        # Seed a first review only. Never reset a leased or advanced review.
+        # Keep live reservations and explicit snoozes on an unchanged replay.
         c.execute(
-            """INSERT INTO review_plan VALUES(?,?,?,'speaking',?,?,0,'due',NULL,NULL,1)
-          ON CONFLICT(owner,student,source,skill,concept) DO UPDATE SET
-          due=excluded.due,revision=revision+1
-          WHERE stage=0 AND state='due' AND due!=excluded.due""",
-            (*params, review),
+            """INSERT INTO review_plan VALUES(?,?,?,'speaking',?,?,?,?,NULL,NULL,1)
+            ON CONFLICT(owner,student,source,skill,concept) DO UPDATE SET
+            due=excluded.due,stage=excluded.stage,state=excluded.state,
+            offer_id=NULL,lease_until=NULL,revision=revision+1
+            WHERE stage!=excluded.stage OR (state='done')!=(excluded.state='done')
+               OR (due!=excluded.due AND (state!='snoozed' OR due<excluded.due))""",
+            (*params, review.due, review.stage, review.state),
         )
 
 

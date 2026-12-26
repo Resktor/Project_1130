@@ -2,6 +2,16 @@ import type {Session} from './session';
 
 // Feed only a remote track to the recognizer. Never route the learner back to speakers.
 export async function openRobotMic(s:Session, signal:AbortSignal, lost:()=>void) {
+  return openTurn('/api/speaking/sessions/'+encodeURIComponent(s.sessionId)+'/microphone',
+    {studentId:s.studentId,version:s.sessionVersion},signal,lost);
+}
+
+export function openLessonMic(id:string, body:object, signal:AbortSignal, lost:()=>void) {
+  return openTurn('/api/classroom/lessons/'+encodeURIComponent(id)+'/microphone',body,signal,lost);
+}
+
+async function openTurn(path:string, body:object, signal:AbortSignal, lost:()=>void) {
+  signal.throwIfAborted();
   if (Number(navigator.userAgent.match(/Chrome\/(\d+)/)?.[1] || 0)<140)
     throw new Error('请用新版 Chrome 接收悟空麦克风。');
   const ctx=new AudioContext();
@@ -13,10 +23,10 @@ export async function openRobotMic(s:Session, signal:AbortSignal, lost:()=>void)
   signal.addEventListener('abort',close,{once:true});
   await ctx.resume();
   signal.throwIfAborted();
-  const response=await fetch('/api/speaking/sessions/'+encodeURIComponent(s.sessionId)+'/microphone',{
-    method:'POST',cache:'no-store',signal,
+  const response=await fetch(path,{
+    method:'POST',cache:'no-store',credentials:'same-origin',signal,
     headers:{'Content-Type':'application/json','X-Classroom':'speaking'},
-    body:JSON.stringify({studentId:s.studentId,version:s.sessionVersion}),
+    body:JSON.stringify(body),
   });
   if (!response.ok || !response.body || response.headers.get('X-Audio-Format')!=='pcm16le-16000-mono')
     throw new Error('悟空麦克风未连接，请检查机身桥接和录音权限。');

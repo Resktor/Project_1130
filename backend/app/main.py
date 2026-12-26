@@ -104,9 +104,9 @@ async def lifespan(_app: FastAPI):
     db.init_db()
     if not transfer.tablet:
         _app.state.runtime = create_runtime()
+        classroom_auth.initialize(_app.state.runtime.store)
         _app.state.runtime.initialize()
     transfer.start()
-    kb_service.load_kb()
     try:
         yield
     finally:
@@ -124,8 +124,12 @@ app = FastAPI(
 )
 
 if not transfer.tablet:
+    from . import classroom_auth
     from .agent import create_runtime
     from .agent.api import router as agent_router
+    from .agent.skills.adaptive.api import router as classroom_router
+    app.include_router(classroom_auth.router)
+    app.include_router(classroom_router)
     app.include_router(agent_router)
     from .agent.api import legacy_profile
     app.add_api_route("/api/runtime/profile/{student_id}", legacy_profile, methods=["GET"])
@@ -143,12 +147,17 @@ app.add_middleware(
 
 @app.get("/api/health")
 def health():
-    kb = kb_service.load_kb()
+    try:
+        kb = kb_service.load_kb()
+        if not isinstance(kb, dict) or not isinstance(kb.get("knowledgeGraph"), list):
+            raise ValueError("chapter unavailable")
+    except (OSError, ValueError):
+        kb = {}
     evaluator = speech_evaluator.get_speech_evaluator()
     gateway = robot_gateway.get_robot_gateway()
     return {
         "ok": True,
-        "unitId": kb["unitId"],
+        "unitId": kb.get("unitId"),
         "knowledgeNodeCount": len(kb.get("knowledgeGraph", [])),
         "llmConfigured": llm_service.is_server_llm_configured(),
         "speechEvaluator": {

@@ -1,16 +1,18 @@
-"""Course policy remains in the existing Unit 2 and Unit 3 modules."""
+"""Unit 2 reuses the existing classroom reducer and directive receipts."""
 
 import asyncio
 import json
 import time
 
-from pydantic import BaseModel
+from fastapi import HTTPException
 
-from .. import social, speaking_review, speaking_workshop, workshop, writing_dialogue
-from .. import speaking_agent as tutor
-from .. import speaking_api as api
-from ..schemas import ReadingAnswers
-from .protocol import AgentDecision, Event
+from .... import speaking_agent as tutor
+from .... import speaking_api as api
+from .... import speaking_focus, speaking_review, speaking_workshop
+from ...protocol import AgentDecision
+from ...skill import Skill
+from .memory import SpeakingMemory
+from .practice import SpeakingPractice
 
 
 class SpeakingPlan(AgentDecision):
@@ -18,36 +20,42 @@ class SpeakingPlan(AgentDecision):
     review_focus: str | None = None
 
 
-class LessonState(BaseModel):
-    task: str
-    completed: bool
-    attempts: int
-
-
-class SkillRegistry(dict):
-    def register(self, skill):
-        if skill.skill_id in self:
-            raise ValueError(skill.skill_id)
-        self[skill.skill_id] = skill
-
-
-class Speaking:
+class Speaking(Skill):
     skill_id = "speaking"
     description = "迎新服务台"
     learning_objectives = "根据需求比较路线并独立改道"
     required_tools = ("robot.speak", "tablet.show_question")
-    input_schema = Event
-    state_schema = LessonState
     prompts = tutor.SYSTEM
     success_criteria = "地图、单位、语义与任务一致"
-    assessment_policy = tutor.evidence_check
+    assessment_policy = staticmethod(tutor.evidence_check)
     completion_conditions = "完成末轮回执"
     material = staticmethod(api.materials)
+    practice = SpeakingPractice()
+
+    def __init__(self, *, store=None):
+        self.memory = SpeakingMemory(store=store)
+
+    def suppress_hint(self, ctx):
+        workshop = ctx.snapshot["lesson"].get("workshop", {})
+        return bool(workshop.get("focus", {}).get("card"))
+
+    def handle_auxiliary(self, ctx):
+        if ctx.event.type != "focus_answer":
+            return super().handle_auxiliary(ctx)
+        if ctx.memory.refreshed:
+            # Commit a refreshed snapshot without grading a different card.
+            return {"practice": False, "reason": "focus_changed"}
+        if ctx.snapshot.get("speaking"):
+            raise HTTPException(409, "Practice unavailable")
+        speaking_focus.respond(ctx.snapshot["lesson"], ctx.event.text)
+        return {"practice": True}
+
+    def model_context(self, ctx):
+        previous = ctx.memories.get("last_speaking", {})
+        return {"previous_speaking_weaknesses": previous.get("weaknesses", [])}
 
     @staticmethod
     def followup(previous, config):
-        from fastapi import HTTPException
-
         lesson = previous["lesson"]
         if config["scenario"] or not lesson.get("reflection"):
             raise HTTPException(
@@ -71,8 +79,8 @@ class Speaking:
                 demo=c["mode"] == "demo",
             )
             history = [prior] if prior else []
-            if c.get("previous_session_id"):
-                req, history = ctx.runtime.previous_lesson(ctx.state["owner"], c)
+            if ctx.followup is not None:
+                req, history = ctx.followup
             snap["lesson"] = api.build_session(req, history)
             if prior and req.lesson == "workshop":
                 snap["lesson"]["plan"].insert(
@@ -213,124 +221,3 @@ class Speaking:
         }
         result["weaknesses"] = s.get("reflection", {}).get("weaknesses", [])
         return result
-
-
-class Writing:
-    skill_id = "writing"
-    description = "社交媒体与大学生交往"
-    learning_objectives = "完成四段 100–150 词英语作文"
-    required_tools = ("tablet.show_question", "tablet.show_feedback")
-    input_schema = Event
-    state_schema = LessonState
-    prompts = "你是悟空，依据当前写作任务评估语义。只给针对性反馈，不代写。求助、插问、未达标不能推进。"
-    success_criteria = "分段检查、语义与体裁要求"
-    assessment_policy = staticmethod(workshop.check)
-    completion_conditions = "通过 revise"
-    material = staticmethod(social.lesson)
-
-    async def run(self, ctx):
-        e, s = ctx.event, ctx.snapshot
-        if e.type == "ready":
-            s.update(index=0, draft={}, feedback=social.lines["start"])
-        i = s["index"]
-        cue = workshop.CUES[i]
-        if e.type in ("help", "silence", "camera", "asr_failure"):
-            s["feedback"] = "需要帮忙吗？" + social.lines[cue]
-            await ctx.call("tablet.show_feedback", {"text": s["feedback"]})
-            return ctx.progress()
-        if e.type == "ready":
-            s["prompt"] = "".join(social.resource["parts"])
-            s["feedback"] = "按主题、对象、讨论范围、篇幅填写，用 | 分隔。"
-        elif i == 0 and e.type == "click":
-            # Explicit guided reading, matching the classroom's writing_guide.
-            s["feedback"] = social.lines["story"]
-            i = 1
-        elif i == 0 and e.type == "text":
-            answers = ReadingAnswers.model_validate(
-                dict(
-                    zip(
-                        ("topic", "people", "scope", "length"),
-                        e.text.split("|"),
-                        strict=True,
-                    )
-                )
-            )
-            feedback, evidence = writing_dialogue.check_reading_local(
-                social.resource["parts"], answers
-            )
-            s["evidence"] = evidence
-            s["feedback"] = " ".join(filter(None, feedback.values()))
-            if not evidence:
-                s["draft"]["start"] = e.text
-                i = 1
-                s["attempts"] = 0
-            else:
-                s["attempts"] += 1
-        elif e.type in ("text", "voice"):
-            draft = s["draft"]
-            previous = (
-                [draft.get("solo", "")]
-                if i == 9
-                else [draft.get(k, "") for k in ("point", "example")]
-            )
-            issue = (
-                workshop.guidance(1, e.text, "", [], bool(s["attempts"]))
-                if i == 1
-                else workshop.check(i, e.text, previous)
-            )
-            feedback = social.lines.get(issue, issue or "")
-            passed = not issue
-            if ctx.config["mode"] == "full":
-                data = {
-                    "task": social.lines[cue],
-                    "draft": draft,
-                    "answer": e.text,
-                    "issue": issue,
-                    "attempts": s["attempts"],
-                }
-                plan = await ctx.planner.decide(
-                    [
-                        {"role": "system", "content": self.prompts},
-                        {
-                            "role": "user",
-                            "content": json.dumps(data, ensure_ascii=False),
-                        },
-                    ]
-                )
-                # Semantic paraphrases are assessed by the provider, factual constraints stay local.
-                mandatory = i in (4, 9, 11) or issue in (
-                    "short_text",
-                    "more_detail",
-                    "repeat_example",
-                )
-                passed = plan.decision == "advance" and (not issue or not mandatory)
-                if plan.decision == "pause":
-                    ctx.state["status"] = "paused"
-                feedback = plan.feedback or feedback
-            if passed:
-                draft[cue] = e.text
-                i += 1
-                s["attempts"] = 0
-            else:
-                s["attempts"] += 1
-            s["feedback"] = feedback
-            if feedback:
-                await ctx.call("tablet.show_feedback", {"text": feedback})
-        else:
-            raise ValueError("unsupported writing event")
-        s.update(index=i, task=workshop.CUES[i], completed=i == 12)
-        await ctx.call(
-            "tablet.show_question",
-            {"text": s["prompt"] if i == 0 else social.lines[s["task"]]},
-        )
-        return ctx.progress()
-
-    def summary(self, ctx):
-        return workshop.essay_format(ctx.snapshot["draft"]["revise"])
-
-
-def build_skills():
-    skills = SkillRegistry()
-    for skill in (Speaking(), Writing()):
-        skills.register(skill)
-    return skills

@@ -24,6 +24,7 @@ Mac 上安装 Chrome、Node.js、uv、ffmpeg 和 Swift 工具链，在仓库根�
 
 ## 语音与数据
 
+- **学生书架**使用[按课准备语音](agent-runtime.md#选课后准备悟空语音)。在口语课中明确同意并开始学习后，按当前进度提前合成最多 4 句教材固定台词，预备和播放都用 0.85 倍速。原版口语课仍保留下面的批量准备方式和下一句预测。两种入口按各自语速匹配缓存。
 - **收音**。机身麦克风输出 16 kHz 单声道 PCM16LE。USB 使用桥接的 `GET /audio-stream`，配对 Wi-Fi 使用 `POST /lesson-mic`。课堂通过 Web Audio 构建音轨交给 Chrome Web Speech API，识别语言为 en-US。需要支持音轨识别的新版 Chrome。断开时不会偷偷切换到本机麦克风。
 - **外放**。edge-tts 在线合成微软 en-US-AvaNeural，ffmpeg 转码，按 18% 幅度送至悟空。正常速率上限 0.90，慢速 0.78。可在 backend 运行 `python -m app.speaking_cache` 提前准备教材固定台词，失败后重新执行只补缺失文件。默认存放在 backend/data/ava，可用 `WUKONG_AVA_CACHE` 指定目录。按文本及语速精确匹配，损坏或缺失时重新在线合成。自由回答不写入缓存。可通过 `WUKONG_AVA_RETRY_PROXY` 指定合成重试使用的代理。
 - **数据边界**。课堂不保存麦克风录音。识别服务可能在线处理声音。课堂数据库保存已提交文字、反馈、学习证据和动作回执。DeepSeek 接收必要文字上下文，Ava 接收要播报的台词。开启举手检测后，画面在浏览器本地分析。

@@ -4,7 +4,6 @@ import asyncio
 import json
 import os
 import secrets
-import time
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -14,11 +13,12 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import Field, SecretStr
 
-from .. import speaking_focus
-from ..speaking_agent import clean
-from .personalization import repository as learning
+from ..privacy import clean
+from .adapters import preview
+from .course_protocol import EvidenceChange, EvidenceExclusion, EvidencePage
+from .personalization.repository import Preferences, Scope
+from .proactive import sandbox
 from .protocol import Action, Event, Id, Settings, Strict, uid
-from .store import transaction
 
 
 class SessionView(Strict):
@@ -127,13 +127,27 @@ router = APIRouter(
 
 @router.get("/health")
 async def health() -> dict:
-    return {"ok": True, "device": "simulated", "provider": "DeepSeek"}
+    return {
+        "ok": True,
+        "device": "simulated",
+        "provider": "DeepSeek",
+        "practice": sandbox(),
+    }
 
 
 @router.get("/debug", include_in_schema=False)
 async def debug():
     return FileResponse(
         Path(__file__).with_name("debug.html"), headers={"Cache-Control": "no-store"}
+    )
+
+
+@router.get("/debug/practice.js", include_in_schema=False)
+async def practice_panel():
+    return FileResponse(
+        Path(__file__).with_name("practice.js"),
+        media_type="text/javascript",
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -307,14 +321,15 @@ async def cancel(jid: Id, a: A) -> Execution:
 Source = Literal["real", "simulated"]
 
 
+def _learning(a):
+    # v1 concepts, evidence and preferences address the original Unit 2 course.
+    return a.r.memory.for_skill("speaking")
+
+
 @router.get("/students/{student}/concepts")
 async def learning_concepts(student: Id, a: A, source: Source = "real") -> dict:
     a.student(student)
-    scope = learning.Scope(a.owner, student, source)
-    with transaction() as c:
-        concepts = learning.concepts(c, scope, int(time.time()))
-        _, items = speaking_focus.load(c, *scope)
-    return {"source": source, "concepts": concepts, "focus": items}
+    return _learning(a).concepts(Scope(a.owner, student, source))
 
 
 @router.get("/students/{student}/evidence")
@@ -326,10 +341,7 @@ async def learning_evidence(
     limit: int = Query(default=30, ge=1, le=100),
 ) -> list[dict]:
     a.student(student)
-    with transaction() as c:
-        return learning.evidence(
-            c, learning.Scope(a.owner, student, source), int(time.time()), before, limit
-        )
+    return _learning(a).evidence(Scope(a.owner, student, source), before, limit)
 
 
 @router.post("/students/{student}/evidence/{seq}/invalidate")
@@ -340,28 +352,48 @@ async def invalidate_evidence(
     source: Source = "real",
 ) -> dict:
     a.teacher()
-    with transaction() as c:
-        c.execute("BEGIN IMMEDIATE")
-        try:
-            concept = learning.invalidate(
-                c, learning.Scope(a.owner, student, source), seq, int(time.time())
-            )
-        except LookupError:
-            raise HTTPException(404, "evidence") from None
+    try:
+        scope = Scope(a.owner, student, source)
+        concept = _learning(a).invalidate(scope, seq)
+        a.r.refresh_practice(scope)
+    except LookupError:
+        raise HTTPException(404, "evidence") from None
     return {"concept": concept, "invalidated": True}
 
 
-class PreferenceUpdate(learning.Preferences):
+@router.get("/students/{student}/courses/{unit}/evidence", response_model=EvidencePage)
+async def course_history(
+    student: Id,
+    unit: Id,
+    a: A,
+    before: int = Query(default=2**63 - 1, ge=1, le=2**63 - 1),
+    limit: int = Query(default=40, ge=1, le=100),
+):
+    a.student(student)
+    return a.r.memory.for_skill("textbook").records(
+        (a.owner, student, unit), before, limit
+    )
+
+
+@router.post(
+    "/students/{student}/courses/{unit}/evidence/invalidate",
+    response_model=EvidenceChange,
+)
+async def exclude_course_grade(student: Id, unit: Id, body: EvidenceExclusion, a: A):
+    a.teacher()
+    return a.r.memory.for_skill("textbook").exclude(
+        (a.owner, student, unit), body, "teacher"
+    )
+
+
+class PreferenceUpdate(Preferences):
     expected_revision: int = Field(ge=0)
 
 
 @router.get("/students/{student}/preferences")
 async def get_preferences(student: Id, a: A, source: Source = "real") -> dict:
     a.student(student)
-    with transaction() as c:
-        return learning.preferences(
-            c, learning.Scope(a.owner, student, source), int(time.time())
-        )
+    return _learning(a).preferences(Scope(a.owner, student, source))
 
 
 @router.put("/students/{student}/preferences")
@@ -369,28 +401,16 @@ async def update_preferences(
     student: Id, body: PreferenceUpdate, a: A, source: Source = "real"
 ) -> dict:
     a.student(student)
-    scope = learning.Scope(a.owner, student, source)
-    now = int(time.time())
-    with transaction() as c:
-        c.execute("BEGIN IMMEDIATE")
-        if learning.preferences(c, scope, now)["revision"] != body.expected_revision:
-            raise HTTPException(409, "stale preferences")
-        learning.save_state(
-            c,
-            scope,
-            "_settings",
-            "preference",
-            body.model_dump(exclude={"expected_revision"}),
-            now,
-            now + learning.TTL,
-        )
-        return learning.preferences(c, scope, now)
+    scope = Scope(a.owner, student, source)
+    value = _learning(a).update_preferences(scope, body)
+    a.r.refresh_practice(scope)
+    return value
 
 
 @router.get("/students/{student}/memory")
 async def memory(student: Id, a: A) -> dict:
     a.student(student)
-    return a.r.store.retrieve(a.owner, student)
+    return a.r.memory.retrieve(a.owner, student)
 
 
 @router.get("/students/{student}/profile")
@@ -421,65 +441,55 @@ async def update(
     ttl: int = Query(default=7776000, ge=1, le=31536000),
 ) -> Profile:
     a.teacher()
-    data = {
-        k: clean(v) if isinstance(v, str) else v for k, v in body.model_dump().items()
-    }
-    with transaction() as c:
-        a.r.store.put(c, a.owner, student, "profile", data, ttl)
-    return data
+    return a.r.memory.save_profile(a.owner, student, body.model_dump(), ttl)
 
 
 @router.delete("/students/{student}/memory")
 async def forget(student: Id, a: A) -> dict[str, int]:
     a.teacher()
-    with transaction() as c:
-        if c.execute(
-            "SELECT 1 FROM agent_session WHERE owner=? AND student=? AND status='running'",
-            (a.owner, student),
-        ).fetchone():
-            raise HTTPException(409, "pause sessions first")
-        total = learning.forget(c, a.owner, student)
-        total += c.execute(
-            "DELETE FROM speaking_focus_memory WHERE owner=? AND student=?",
-            (a.owner, student),
-        ).rowcount
-        # A paused session must not restore or resubmit a forgotten focus card.
-        c.execute(
-            """UPDATE agent_session SET snapshot=json_remove(snapshot,'$.lesson.workshop.focus'),
-            version=version+1 WHERE owner=? AND student=? AND json_type(snapshot,'$.lesson.workshop.focus') IS NOT NULL""",
-            (a.owner, student),
-        )
-        return {
-            "deleted": total
-            + c.execute(
-                "DELETE FROM agent_memory WHERE owner=? AND student=?",
-                (a.owner, student),
-            ).rowcount
-        }
+    return {"deleted": a.r.memory.forget(a.owner, student)}
+
+
+async def _device_request(adapter, operation):
+    # Real operations remain exclusively on the supervised, claimed route.
+    try:
+        async with asyncio.timeout(3):
+            return await preview(adapter, operation, {})
+    except PermissionError:
+        raise HTTPException(403, "supervised device required") from None
+    except NotImplementedError:
+        raise HTTPException(409, "unsupported device operation") from None
+    except (TimeoutError, ConnectionError):
+        raise HTTPException(503, "device unavailable") from None
 
 
 @router.get("/devices")
 async def devices(a: A) -> list[dict]:
     a.teacher()
-    with transaction() as c:
-        return [
-            {"id": sid, **a.r.device(sid).state()}
-            for (sid,) in c.execute(
-                "SELECT id FROM agent_session WHERE owner=?", (a.owner,)
-            )
-        ]
+    with a.r.store.transaction() as c:
+        sessions = c.execute(
+            "SELECT id FROM agent_session WHERE owner=?", (a.owner,)
+        ).fetchall()
+    states = []
+    for (sid,) in sessions:
+        try:
+            state = await _device_request(a.r.device(sid), "get_state")
+        except HTTPException as error:
+            state = {"error": error.detail}
+        states.append({**state, "id": sid})
+    return states
 
 
 @router.get("/devices/{sid}/state")
 async def device(sid: Id, a: A) -> dict:
     a.state(sid)
-    return a.r.device(sid).state()
+    return await _device_request(a.r.device(sid), "get_state")
 
 
 @router.get("/devices/{sid}/capabilities")
 async def capabilities(sid: Id, a: A) -> dict:
     a.state(sid)
-    return await a.r.device(sid).execute("get_capabilities", {})
+    return await _device_request(a.r.device(sid), "get_capabilities")
 
 
 @router.post("/devices/{sid}/disconnect")
@@ -488,15 +498,15 @@ async def connection(sid: Id, a: A, request: Request) -> dict:
     a.teacher()
     a.state(sid)
     d = a.r.device(sid)
-    d.connected = request.url.path.endswith("/connect")
-    a.r.trace(sid, "robot.state.changed", d.state())
-    return d.state()
+    state = await _device_request(d, request.url.path.rsplit("/", 1)[-1])
+    a.r.trace(sid, "robot.state.changed", state)
+    return state
 
 
 @router.get("/metrics")
 async def metrics(a: A) -> dict[str, int]:
     a.teacher()
-    with transaction() as c:
+    with a.r.store.transaction() as c:
         return dict(
             c.execute(
                 """SELECT kind,count(*) FROM agent_trace JOIN agent_session ON sid=id

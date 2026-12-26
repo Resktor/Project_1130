@@ -238,7 +238,7 @@ interface RequestJsonOptions extends RequestInit {
   timeoutMs?: number;
 }
 
-async function requestJson<T>(url: string, init?: RequestJsonOptions): Promise<T> {
+export async function requestJson<T>(url: string, init?: RequestJsonOptions): Promise<T> {
   const { timeoutMs, signal: externalSignal, headers: initHeaders, ...restInit } = init ?? {};
 
   if (externalSignal?.aborted) {

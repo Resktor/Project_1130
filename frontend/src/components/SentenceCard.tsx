@@ -36,8 +36,8 @@ export function SentenceCard({
         isHighlighted
           ? 'anchor-highlight bg-amber-50/80 ring-1 ring-amber-300'
           : isActive
-            ? 'bg-[#e1f1e9]/80 ring-1 ring-[#116859]/35'
-            : 'bg-[#f8f7f3] hover:bg-[#e1f1e9]/45'
+            ? 'bg-[#eeeeff]/80 ring-1 ring-[#5146cb]/35'
+            : 'bg-[#f8f7f3] hover:bg-[#eeeeff]/45'
       }`}
     >
       <div className="flex items-center justify-between gap-2">
@@ -45,8 +45,8 @@ export function SentenceCard({
           <span
             className={`inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2.5 text-xs font-semibold ${
               isActive
-                ? 'bg-[#116859] text-white'
-                : 'bg-white text-[#516667] ring-1 ring-[#e5e4dd] group-hover:bg-[#e1f1e9] group-hover:text-[#116859]'
+                ? 'bg-[#5146cb] text-white'
+                : 'bg-white text-[#5b617c] ring-1 ring-[#e4e5f1] group-hover:bg-[#eeeeff] group-hover:text-[#5146cb]'
             }`}
           >
             {String(sentence.index).padStart(2, '0')}
@@ -56,8 +56,8 @@ export function SentenceCard({
             <span
               className={`rounded-md px-2.5 py-0.5 text-xs font-medium ${
                 isActive
-                  ? 'bg-[#116859]/15 text-[#116859]'
-                  : 'bg-white text-[#516667] ring-1 ring-[#e5e4dd]'
+                  ? 'bg-[#5146cb]/15 text-[#5146cb]'
+                  : 'bg-white text-[#5b617c] ring-1 ring-[#e4e5f1]'
               }`}
             >
               {sentence.speaker}
@@ -65,7 +65,7 @@ export function SentenceCard({
           )}
 
           {isActive && isPlaying && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#116859]/12 px-2.5 py-0.5 text-xs font-medium text-[#116859]">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#5146cb]/12 px-2.5 py-0.5 text-xs font-medium text-[#5146cb]">
               <Volume2 className="h-4 w-4 animate-pulse" />
               朗读中
             </span>
@@ -87,7 +87,7 @@ export function SentenceCard({
           {showEnglish && (
             <p
               className={`text-[19px] leading-relaxed font-medium ${
-                isActive ? 'text-[#102830]' : 'text-[#1b3741]'
+                isActive ? 'text-[#102830]' : 'text-[#212541]'
               }`}
             >
               {sentence.textEn}
@@ -97,7 +97,7 @@ export function SentenceCard({
           {showChinese && (
             <p
               className={`text-[15px] leading-relaxed ${
-                isActive ? 'text-[#116859]' : 'text-[#627476]'
+                isActive ? 'text-[#5146cb]' : 'text-[#626981]'
               }`}
             >
               {sentence.textZh}

@@ -16,7 +16,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  }}));
  let payload;
  await p.route("**/api/social/vision/judge",r=>{payload=r.request().postDataJSON();return r.fulfill({json:{source:"model",decision:"remind"}})});
- await p.goto("http://127.0.0.1:5173/");
+ await p.goto("http://127.0.0.1:5173/?unit=unit-3");
  await p.getByRole("button",{name:"连接悟空",exact:true}).click();
  await p.getByRole("button",{name:"断开悟空",exact:true}).waitFor();
  await p.locator("textarea").first().focus();

@@ -917,7 +917,7 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
   ]);
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[#f6f5ef] text-[#1b3741]">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[#f6f6fc] text-[#212541]">
       <div className="listening-shell flex min-h-0 flex-1 flex-col overflow-hidden">
       <TopBar
         activeUnit={activeUnit}
@@ -1088,7 +1088,7 @@ export default function ListeningModule({ unit }: CourseModuleProps) {
             data-testid="listening-debug-skip-card-btn"
             disabled={isLoadingStep}
             onClick={handleManualSkipCard}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#dcdbd2] bg-[#f6f5ef] px-2.5 py-1.5 text-xs font-semibold text-[#1b3741] transition hover:border-[#116859]/40 hover:bg-[#e1f1e9] hover:text-[#116859] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#d9dbeb] bg-[#f6f6fc] px-2.5 py-1.5 text-xs font-semibold text-[#212541] transition hover:border-[#5146cb]/40 hover:bg-[#eeeeff] hover:text-[#5146cb] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <SkipForward className="h-3.5 w-3.5" />
             跳过当前卡片

@@ -13,6 +13,7 @@ def main():
     if not sys.stdout.isatty():
         raise SystemExit("请在交互终端启动，避免将临时令牌写入日志。")
     os.environ["DB_PATH"] = str(Path(__file__).resolve().parent / "data/agent_demo.db")
+    os.environ.setdefault("PERSONALIZATION_MODE", "sandbox")
     token = secrets.token_urlsafe(32)
     os.environ["WUKONG_ACCOUNTS"] = json.dumps(
         [{"owner": "demo", "role": "teacher", "token": token}]

@@ -106,6 +106,7 @@ async def call_chat_completion(
     json_mode: bool = False,
     max_tokens: int = 450,
     temperature: float = 0.4,
+    usage: dict | None = None,
 ) -> tuple[str, float, str]:
     base_url, api_key, model = resolve_llm_config(override)
     if not api_key:
@@ -134,9 +135,22 @@ async def call_chat_completion(
     )
     resp.raise_for_status()
     data = resp.json()
+    if usage is not None and isinstance(data, dict):
+        reported = data.get("usage")
+        if isinstance(reported, dict):
+            for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+                count = reported.get(key)
+                if type(count) is int and count >= 0:
+                    usage[key] = count
 
     llm_ms = round((time.perf_counter() - started) * 1000.0, 2)
-    content = (data.get("choices") or [{}])[0].get("message", {}).get("content", "").strip()
+    try:
+        content = data["choices"][0]["message"]["content"]
+    except (IndexError, KeyError, TypeError) as exc:
+        raise ValueError("Invalid LLM completion") from exc
+    if not isinstance(content, str):
+        raise ValueError("Invalid LLM content")
+    content = content.strip()
     if not content:
         raise ValueError("Empty LLM completion")
     return content, llm_ms, model

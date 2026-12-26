@@ -1,19 +1,19 @@
 """Welcome Desk output only. No capture, standing or reset. Optional guarded classroom gestures."""
 import asyncio
 import http.client
+import os
 import subprocess
 import tempfile
-import time
-import os
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi import HTTPException
 
-from . import social
+from . import audio_output, social, usb_robot, wifi_robot
+from . import wukong_transport as transport
 from .social import EXPRESSIONS
-from . import audio_output, usb_robot, wifi_robot, wukong_transport as transport
 
 ERRORS = (OSError, ValueError, KeyError, http.client.HTTPException, HTTPException, subprocess.SubprocessError)
 
@@ -53,6 +53,10 @@ def online_ava(text, rate):
 def synthesize(text, rate):
     started = time.monotonic()
     from . import speaking_cache
+
+    if (text, rate) in speaking_cache.lesson_prompts():
+        wav, cached = speaking_cache.lesson_audio((text, rate), online_ava)
+        return wav, 0 if cached else max(1, round((time.monotonic() - started) * 1000))
     cached = speaking_cache.read(text, rate)
     if cached is not None:
         return cached, 0
@@ -148,7 +152,7 @@ def gesture_job(exchange, cue, result, ready):
                         if (type(peak) is not int or type(returned) is not int
                                 or abs(peak - home[j] - offset) > 4 or abs(returned - home[j]) > 4):
                             raise ValueError("Missing or unexpected shoulder travel")
-                        readings[j] = dict(home=home[j], peak=peak, returned=returned)
+                        readings[j] = {"home": home[j], "peak": peak, "returned": returned}
                     result["shoulders"] = readings
                 elif body.get("action") == "classroom_arm":
                     measurements = {key: response.get(key) for key in ("home", "peak", "returned")}

@@ -1,10 +1,7 @@
 """The speaking tutor chooses an intervention. Only the classroom executes it."""
 import asyncio
 import json
-import os
-import subprocess
 import re
-from pathlib import Path
 from typing import Literal
 
 import httpx
@@ -13,8 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import llm_service as llm, speaking_workshop as lesson, speaking_dialogue as policy
 from .social import EXPRESSIONS
 from fastapi import HTTPException
-from .schemas import LlmOverride
+from .deepseek import AUTH, BASE, MODELS, credentials, keychain as keychain
 from .speaking_language import numeric
+from .privacy import clean
 
 
 class Decision(BaseModel):
@@ -81,10 +79,6 @@ gesture 只选 rest, nod, tilt, shake, arm_invite, arm_praise, left_invite, arm_
 JSON 字段为 action,task,feedback,reply,memory,face,gesture。只以当前地图和任务为准。"""
 
 
-def clean(text):
-    return re.sub(r"(?i)sk-[\w-]{8,}|\S+@\S+|https?://\S+|\d{7,}", "…", text[:500])
-
-
 def can_voice_reply(s, text):
     """Screen free replies before storing the line used for playback and repeats."""
     if not text or len(text)>200 or text != clean(text) or not re.fullmatch(r"[a-zA-Z0-9 .,?!’'\-:;“”\"]+", text):
@@ -143,38 +137,7 @@ def context(s, e, card):
     return [{"role":"system","content":instruction},{"role":"user","content":json.dumps(data,ensure_ascii=False)}]
 
 
-BASE = "https://api.deepseek.com/v1"
-MODELS = ("deepseek-flash","deepseek-v4-flash","deepseek-chat")
-AUTH = "DeepSeek 认证失败，请检查 API Key。"
 UNAVAILABLE = "DeepSeek 暂时无法回应，进度已保留，请重试。"
-
-
-def keychain():
-    if os.getenv("WUKONG_SPEAKING_KEYCHAIN") != "1":
-        return ""
-    try:
-        helper = Path(__file__).resolve().parents[2] / "configure-deepseek"
-        if not helper.is_file():
-            helper = Path(__file__).resolve().parents[1] / ".venv/bin/configure-deepseek"
-        result = subprocess.run([str(helper), "--read"], capture_output=True, timeout=8)
-        return result.stdout.decode().strip() if result.returncode == 0 else ""
-    except (OSError, subprocess.TimeoutExpired, UnicodeError):
-        return ""
-
-
-async def credentials(override):
-    # Neither a browser override nor a general provider setting can redirect this key.
-    if override and (override.apiBaseUrl or BASE).rstrip("/") not in (BASE, "https://api.deepseek.com"):
-        raise HTTPException(400, "完整课只支持 DeepSeek 官方接口。")
-    key = (override.apiKey or "").strip() if override else ""
-    if not key:
-        key = await asyncio.to_thread(keychain)
-    if not key and os.getenv("DEEPSEEK_BASE_URL",BASE).rstrip("/") in (BASE,"https://api.deepseek.com"):
-        key = os.getenv("DEEPSEEK_API_KEY","").strip()
-    if not key or not re.fullmatch(r"[!-~]{8,256}",key):
-        raise HTTPException(401, AUTH)
-    model = override.model if override and override.model in MODELS else MODELS[0]
-    return LlmOverride(apiBaseUrl=BASE, apiKey=key, model=model)
 
 
 def failure(exc):

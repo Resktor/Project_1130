@@ -271,10 +271,10 @@ export default function WritingVision(props: Props) {
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape") cancel();
     };
-    const inPopup = (node: EventTarget | null) =>
-      node instanceof Element && !!node.closest(".posePopup");
+    const inObservationUI = (node: EventTarget | null) =>
+      node instanceof Element && !!node.closest(".posePopup, .visionActive");
     function leave(e: FocusEvent) {
-      if (decision.current && inPopup(e.relatedTarget)) return;
+      if (decision.current && inObservationUI(e.relatedTarget)) return;
       cancel();
     }
     // All lesson fields use one clock. A review response is not student activity.
@@ -283,7 +283,8 @@ export default function WritingVision(props: Props) {
     let current: HTMLInputElement | HTMLTextAreaElement | undefined;
     let composing = false;
     function edit(e: Event) {
-      if (inPopup(e.target) || (e instanceof KeyboardEvent && e.key === "Escape")) return;
+      // A pointerup on the settings button must not dismiss the banner before click.
+      if (inObservationUI(e.target) || (e instanceof KeyboardEvent && e.key === "Escape")) return;
       const target = document.activeElement;
       if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) ||
           !target.matches(selector) || document.hidden) return;

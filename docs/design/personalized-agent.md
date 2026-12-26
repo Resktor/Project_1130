@@ -4,6 +4,14 @@
 
 ## 当前交付范围
 
+学生书架已在本地开发分支接入三种课型。[教材清单](../textbook-inventory.md)记录已收录内容和缺口。[教材课堂](../../backend/app/agent/skills/adaptive/skill.py)固定全部必做顺序，在[规划器](../../backend/app/agent/skills/adaptive/planner.py)中按近期错因与历史重点安排加练。每章数据按学习账号、学生和单元分开。教材课堂、原版口语课堂与 v1 模拟试验使用各自的记录和判定规则，不能将不同来源的成绩合并为掌握证据。
+
+书架试行同章、同一具体学习目标复测。听说课按教材题目标识区分同组的单词、词形和听辨目标。问路课可根据原错因更换练习数据。到期时间、独立完成、受助与已掌握状态会影响加练计划。每次判定有对应的历史状态，排除误判后重算。详见[学生记忆说明](../student-memory.md)和[本地验收结果](../agent-validation.md)。
+
+下文保留 Unit 2 原版课堂的复练机制与设计计划。学生书架采用的策略及未验收范围见[当前运行手册](../agent-runtime.md)和[已确认需求](../../REQUIREMENTS.md)。
+
+### 原版 Unit 2 与 v1 口语
+
 在 Unit 2 完整口语课中，课堂上下文和长期重点共用[重点复练模块](../../backend/app/speaking_focus.py)。复练不需要单独的模型调用。进入下一节课时保留未掌握的重点，已掌握项退出练习队列。以下行为优先于后续章节的初始设计。
 
 | 状态 | 转入条件 | 下一步 |
@@ -17,11 +25,11 @@
 
 SQLite 的 speaking_focus_memory 按 owner、student、source 保存必要统计、用于独立运用去重的课次 ID 和掌握状态，无 90 天自动过期，保留到显式清除。区分课堂内临时的练习次数、跳过标记与长期的错误计数、题卡游标和连续正确数。课堂状态和重点同事务提交，使用 revision 防止旧窗口覆盖新结果。脚本演示与预览不读写长期重点，快速课不含练习卡。旧课堂使用保留的空 owner，沿用浏览器 pad_ 学生 ID。清空浏览器存储会失去原 ID。v1 按认证 owner 隔离，两个入口不自动合并，模拟与正式数据也不混用。
 
-v1 的四张分析表由 [001_learning.sql](../../backend/app/agent/personalization/001_learning.sql) 在 Store.initialize 时创建，agent_schema_migrations 校验版本与摘要。分析证据开关 PERSONALIZATION_MODE 默认 off，shadow 只采集模拟完整课，active 仅接受 real。当前 v1 全部为模拟课堂。该开关不影响上述课堂重点。独立分只采纳本地规则能验证的已通过答案，暂不对失败作终局判分。受助或修正后预置 24 小时后的复习记录，完整间隔调度、策略效果学习、习惯模型和教师管理面板仍待后续实现。
+v1 的四张分析表在 Runtime 初始化时由 [SpeakingMemory.initialize](../../backend/app/agent/skills/speaking/memory.py) 应用 [001_learning.sql](../../backend/app/agent/personalization/001_learning.sql) 创建，agent_schema_migrations 校验版本与摘要。分析证据开关 PERSONALIZATION_MODE 默认 off，shadow 只采集模拟完整课，active 仅接受 real。当前 v1 全部为模拟课堂。该开关不影响上述课堂重点。独立分只采纳本地规则能验证的已通过答案，暂不对失败作终局判分。受助或修正后预置 24 小时后的复习记录，完整间隔调度、策略效果学习、习惯模型和教师管理面板仍待后续实现。
 
 **现有 API** 以 /api/v1/students/{student} 为前缀。GET /concepts 返回学情和重点，GET /evidence 按 before、limit 翻页，教师 POST /evidence/{seq}/invalidate 撤销分析证据并重算，GET 与 PUT /preferences 读写偏好，更新时提交 expected_revision。以上默认 source=real，试课使用 ?source=simulated。偏好当前仅存储。教师 DELETE /memory 清除本账号该学生两种来源的重点、偏好、分析数据和 KV，要求先暂停。它不删除独立的旧课堂记录、原始对话及执行历史。撤销单条分析证据不修改独立的错题统计。完整清除接口仍属设计。
 
-复练在旧课堂使用 input 请求，v1 使用 sessions/{sid}/events。提交 type=focus_answer、text=选项原文或 skip、version=当前版本，旧课堂还需 studentId。v1 从 snapshot.lesson.workshop.focus 读取卡片。离线测试在 backend 运行 python -m unittest test_personalization test_agent_runtime，浏览器在本地模拟服务运行时执行 TEST_FOCUS=1 node tests/speakingWorkshop.cjs。
+复练在旧课堂使用 input 请求，v1 使用 sessions/{sid}/events。提交 type=focus_answer、text=选项原文或 skip、version=当前版本，旧课堂还需 studentId。v1 从 snapshot.lesson.workshop.focus 读取卡片。离线测试在 backend 运行 `python -m unittest tests.test_personalization tests.test_agent_runtime tests.test_agent_modularity`，浏览器在本地模拟服务运行时执行 TEST_FOCUS=1 node tests/speakingWorkshop.cjs。
 
 ## 1. 先交付一条可观察的教学闭环
 
@@ -32,9 +40,9 @@ v1 的四张分析表由 [001_learning.sql](../../backend/app/agent/personalizat
 | 当前入口 | 已有行为 | 增量改造 |
 |---|---|---|
 | [store.py](../../backend/app/agent/store.py) | 按 owner、student、key 存 JSON，默认 90 天 | 保留旧读写，增加可撤销证据和按知识点聚合的状态 |
-| [loop.py](../../backend/app/agent/loop.py) | progress 为最新进度，episodes 最多 30 条，完成时写 last_* | 通过技能返回明确评分事实，任务切换本身不计成功 |
+| [memory.py](../../backend/app/agent/memory.py) | 统一暂存进度、最多 30 条经历及结课总结。模型按当前技能取用 | 通过技能返回明确评分事实，任务切换本身不计成功 |
 | [runtime.py](../../backend/app/agent/runtime.py) | 每次提交后重排课时与静默定时器，按 sid、event 去重 | 分离等待时间、打扰冷却与课时截止，提交时校验会话版本 |
-| [skills.py](../../backend/app/agent/skills.py) | 口语使用共用 reducer，模拟 directive 回执 | 展示以 UI 回执为准 |
+| [口语技能](../../backend/app/agent/skills/speaking/skill.py) | 口语使用共用 reducer，模拟 directive 回执 | 展示以 UI 回执为准 |
 | [observation.ts](../../frontend/src/modules/speaking/observation.ts) | 旧课堂在浏览器筛选举手、停顿、重试等 | 旧路径维持原行为，新路径只传活动信号，由服务端裁决 |
 | [api.py](../../backend/app/agent/api.py) | 角色与学生授权，教师可改 profile、删除 KV | 增设偏好、证据纠错、复习与完整清除协议 |
 

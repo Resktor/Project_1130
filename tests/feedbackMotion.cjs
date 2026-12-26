@@ -21,7 +21,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
    const action=dialogue.intent==="reader"?"ask":answer==="保持联系"?"resume":"correct";
    return r.fulfill({json:{source:"model",model:"fixture",action,feedback:"看一看交流的变化。",question:action==="resume"?"":"有什么变化？"}});
   });
-  await p.goto("http://127.0.0.1:5173/tablet.html");
+  await p.goto("http://127.0.0.1:5173/tablet.html?unit=unit-3");
   const f=p.frameLocator("iframe"), btn=name=>f.getByRole("button",{name,exact:true});
   await btn("连接悟空").click();
   await btn("断开悟空").waitFor();

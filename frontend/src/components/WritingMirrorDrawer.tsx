@@ -194,11 +194,11 @@ export function WritingMirrorDrawer({
       {(onApplyDebugPatch || onJumpStep) && (
         <div data-testid="writing-debug-shortcuts">
           <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
-            <span className="inline-flex items-center gap-1 font-bold text-[#1b3741]">
-              <Wrench className="h-3 w-3 text-[#516667]" />
+            <span className="inline-flex items-center gap-1 font-bold text-[#212541]">
+              <Wrench className="h-3 w-3 text-[#5b617c]" />
               课堂调试快捷区
             </span>
-            <span className="rounded bg-[#f6f5ef] px-1.5 py-0.5 font-mono text-[10px] text-[#35525a]">
+            <span className="rounded bg-[#f6f6fc] px-1.5 py-0.5 font-mono text-[10px] text-[#414969]">
               {clampedStep + 1}/{headings.length} · {headings[clampedStep]}
             </span>
           </div>
@@ -208,7 +208,7 @@ export function WritingMirrorDrawer({
               type="button"
               data-testid="debug-fill-step-btn"
               onClick={() => onApplyDebugPatch(buildStepAnswerPatch(clampedStep))}
-              className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#116859] px-2.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#0e584b]"
+              className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#5146cb] px-2.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#4338ad]"
             >
               <Wand2 className="h-3.5 w-3.5" />
               一键填入本步答案
@@ -223,7 +223,7 @@ export function WritingMirrorDrawer({
                   data-testid="debug-prev-step-btn"
                   disabled={clampedStep <= 0}
                   onClick={() => handleJump(clampedStep - 1)}
-                  className="rounded-lg border border-[#dcdbd2] bg-[#f6f5ef] px-2 py-1 text-[11px] font-medium text-[#1b3741] transition hover:border-[#116859]/40 hover:bg-[#e1f1e9] hover:text-[#116859] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="rounded-lg border border-[#d9dbeb] bg-[#f6f6fc] px-2 py-1 text-[11px] font-medium text-[#212541] transition hover:border-[#5146cb]/40 hover:bg-[#eeeeff] hover:text-[#5146cb] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   ← 上一步
                 </button>
@@ -232,7 +232,7 @@ export function WritingMirrorDrawer({
                   data-testid="debug-next-step-btn"
                   disabled={clampedStep >= headings.length - 1}
                   onClick={() => handleJump(clampedStep + 1)}
-                  className="rounded-lg border border-[#dcdbd2] bg-[#f6f5ef] px-2 py-1 text-[11px] font-medium text-[#1b3741] transition hover:border-[#116859]/40 hover:bg-[#e1f1e9] hover:text-[#116859] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="rounded-lg border border-[#d9dbeb] bg-[#f6f6fc] px-2 py-1 text-[11px] font-medium text-[#212541] transition hover:border-[#5146cb]/40 hover:bg-[#eeeeff] hover:text-[#5146cb] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   下一步 →
                 </button>
@@ -242,7 +242,7 @@ export function WritingMirrorDrawer({
                 data-testid="debug-step-select"
                 value={clampedStep}
                 onChange={(e) => handleJump(Number(e.target.value))}
-                className="w-full rounded-lg border border-[#dcdbd2] bg-white px-2 py-1.5 text-[11px] font-medium text-[#1b3741] outline-none focus:border-[#116859]"
+                className="w-full rounded-lg border border-[#d9dbeb] bg-white px-2 py-1.5 text-[11px] font-medium text-[#212541] outline-none focus:border-[#5146cb]"
               >
                 {headings.map((label, idx) => (
                   <option key={label} value={idx}>

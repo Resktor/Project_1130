@@ -2,8 +2,8 @@
 
 import os
 
-from ... import speaking_workshop as course
-from .repository import Assessment, Scope, record
+from .... import speaking_workshop as course
+from ...personalization.repository import Assessment, Scope, record
 
 CONCEPTS = {
     "meet": "destination.ask",
@@ -22,14 +22,18 @@ def answers(state):
 
 
 def capture(c, state, event, previous, now):
-    if state["config"]["skill"] != "speaking" or state["config"]["mode"] != "full":
+    if state["config"]["skill"] != "speaking":
         return
     if event.type not in ("text", "voice") or event.confidence < 0.7:
         return
     lesson = state["snapshot"].get("lesson", {})
     source = lesson.get("source")
     mode = os.getenv("PERSONALIZATION_MODE", "off")
-    if (mode, source) not in (("shadow", "simulated"), ("active", "real")):
+    if (mode, source, state["config"]["mode"]) not in (
+        ("shadow", "simulated", "full"),
+        ("active", "real", "full"),
+        ("sandbox", "simulated", "practice"),
+    ):
         return
     rows = answers(state)
     if len(rows) != previous + 1:

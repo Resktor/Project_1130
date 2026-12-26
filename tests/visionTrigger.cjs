@@ -37,7 +37,7 @@ const real = wifi || process.env.WUKONG_USB_TEST === "1";
       action:"correct",source:"model",model:"fixture",feedback:"需要一件具体的事。",question:"你分享了什么？"
     }}));
     await page.route("**/api/social/robot/*offer**",r=>r.fulfill({json:{finished:["headphones"]}}));
-    await page.goto("http://127.0.0.1:5173/");
+    await page.goto("http://127.0.0.1:5173/?unit=unit-3");
     const link = page.waitForResponse(r => r.url().includes("/robot/connect"));
     await page.getByRole("button", { name: "连接悟空", exact: true }).click();
     await page.getByRole("button", { name: "断开悟空", exact: true }).waitFor();

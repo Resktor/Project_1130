@@ -29,8 +29,9 @@ class ClassroomContext:
 
 
 class Classroom:
-    def __init__(self, engine):
+    def __init__(self, engine, *, model_factory=None):
         self.engine = engine
+        self.model_factory = model_factory
         self.history = deque(maxlen=512)
         for name, handler in [
             ("lesson.speaking_input", self.speaking),

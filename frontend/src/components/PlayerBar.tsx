@@ -73,7 +73,7 @@ export function PlayerBar({
   };
 
   return (
-    <footer className="pb-safe z-30 shrink-0 border-t border-[#e5e4dd] bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.04)] backdrop-blur sm:px-6 sm:py-3.5">
+    <footer className="pb-safe z-30 shrink-0 border-t border-[#e4e5f1] bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.04)] backdrop-blur sm:px-6 sm:py-3.5">
       <div className="mx-auto flex w-full max-w-[1140px] flex-col gap-2.5">
         {/* Progress scrubber */}
         <div className="flex items-center gap-3">
@@ -109,7 +109,7 @@ export function PlayerBar({
             {/* Track, fill, and sentence boundary ticks */}
             <div className="pointer-events-none relative h-2 w-full overflow-hidden rounded-full bg-slate-200">
               <div
-                className="h-full rounded-full bg-[#116859]"
+                className="h-full rounded-full bg-[#5146cb]"
                 style={{ width: `${progressPercent}%` }}
               />
               {sentences.map((sentence) => {
@@ -129,7 +129,7 @@ export function PlayerBar({
 
             {/* Unified thumb driven by the same progressPercent */}
             <span
-              className={`pointer-events-none absolute top-1/2 h-4.5 w-4.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#116859] shadow-sm ${
+              className={`pointer-events-none absolute top-1/2 h-4.5 w-4.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#5146cb] shadow-sm ${
                 isDragging ? 'scale-115' : ''
               }`}
               style={{ left: `${progressPercent}%` }}
@@ -144,15 +144,15 @@ export function PlayerBar({
         {/* Transport, mode, speed, and subtitle controls */}
         <div className="listening-player-controls flex flex-wrap items-center justify-between gap-2.5">
           {/* Left: Playback mode toggle */}
-          <div className="order-2 flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#e5e4dd] bg-[#f6f5ef] p-1 sm:order-1">
+          <div className="order-2 flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#e4e5f1] bg-[#f6f6fc] p-1 sm:order-1">
             <button
               type="button"
               data-testid="mode-continuous-btn"
               onClick={() => onChangePlaybackMode('continuous')}
               className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition ${
                 playbackMode === 'continuous'
-                  ? 'bg-white text-[#116859] shadow-2xs'
-                  : 'text-[#516667] hover:text-[#1b3741]'
+                  ? 'bg-white text-[#5146cb] shadow-2xs'
+                  : 'text-[#5b617c] hover:text-[#212541]'
               }`}
             >
               <ListMusic className="h-4 w-4" />
@@ -165,7 +165,7 @@ export function PlayerBar({
               className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition ${
                 playbackMode === 'single_loop'
                   ? 'bg-white text-amber-700 shadow-2xs'
-                  : 'text-[#516667] hover:text-[#1b3741]'
+                  : 'text-[#5b617c] hover:text-[#212541]'
               }`}
             >
               <Repeat1 className="h-4 w-4" />
@@ -181,7 +181,7 @@ export function PlayerBar({
               aria-label="上一句"
               title="上一句"
               data-testid="prev-sentence-btn"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#dcdbd2] bg-white text-[#1b3741] transition hover:bg-[#e1f1e9] active:scale-95"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#d9dbeb] bg-white text-[#212541] transition hover:bg-[#eeeeff] active:scale-95"
             >
               <SkipBack className="h-5 w-5" />
             </button>
@@ -192,7 +192,7 @@ export function PlayerBar({
               aria-label={isPlaying ? '暂停' : '播放'}
               title={isPlaying ? '暂停' : '播放'}
               data-testid="play-pause-btn"
-              className="inline-flex h-11 min-w-28 items-center justify-center gap-1.5 rounded-xl bg-[#116859] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0e584b] active:scale-95"
+              className="inline-flex h-11 min-w-28 items-center justify-center gap-1.5 rounded-xl bg-[#5146cb] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4338ad] active:scale-95"
             >
               {isPlaying ? (
                 <>
@@ -213,7 +213,7 @@ export function PlayerBar({
               aria-label="下一句"
               title="下一句"
               data-testid="next-sentence-btn"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#dcdbd2] bg-white text-[#1b3741] transition hover:bg-[#e1f1e9] active:scale-95"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#d9dbeb] bg-white text-[#212541] transition hover:bg-[#eeeeff] active:scale-95"
             >
               <SkipForward className="h-5 w-5" />
             </button>
@@ -223,7 +223,7 @@ export function PlayerBar({
           <div className="order-3 flex flex-wrap items-center gap-2 whitespace-nowrap">
             {/* Speed selector */}
             <div
-              className="flex items-center gap-0.5 rounded-xl border border-[#e5e4dd] bg-[#f6f5ef] p-1"
+              className="flex items-center gap-0.5 rounded-xl border border-[#e4e5f1] bg-[#f6f6fc] p-1"
               role="group"
               aria-label="倍速切换"
             >
@@ -237,8 +237,8 @@ export function PlayerBar({
                     onClick={() => onChangePlaybackRate(rate)}
                     className={`h-9 rounded-lg px-2.5 font-mono text-xs font-medium transition ${
                       active
-                        ? 'bg-[#116859] text-white shadow-2xs'
-                        : 'text-[#516667] hover:bg-white hover:text-[#1b3741]'
+                        ? 'bg-[#5146cb] text-white shadow-2xs'
+                        : 'text-[#5b617c] hover:bg-white hover:text-[#212541]'
                     }`}
                   >
                     {rate}x
@@ -249,7 +249,7 @@ export function PlayerBar({
 
             {/* Subtitle selector */}
             <div
-              className="flex items-center gap-0.5 rounded-xl border border-[#e5e4dd] bg-[#f6f5ef] p-1"
+              className="flex items-center gap-0.5 rounded-xl border border-[#e4e5f1] bg-[#f6f6fc] p-1"
               role="group"
               aria-label="字幕模式切换"
             >
@@ -264,8 +264,8 @@ export function PlayerBar({
                     onClick={() => onChangeSubtitleMode(opt.value)}
                     className={`h-9 rounded-lg px-2.5 text-xs font-medium transition ${
                       active
-                        ? 'bg-white text-[#116859] shadow-2xs'
-                        : 'text-[#516667] hover:text-[#1b3741]'
+                        ? 'bg-white text-[#5146cb] shadow-2xs'
+                        : 'text-[#5b617c] hover:text-[#212541]'
                     }`}
                   >
                     {opt.label}

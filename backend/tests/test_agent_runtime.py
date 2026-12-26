@@ -157,6 +157,140 @@ class Turns(Sandbox, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(focus()["items"]["destination"]["status"], "mastered")
         self.assertNotIn("card", focus())
 
+    async def test_stale_practice_refreshes_without_grading_then_forget(self):
+        from fastapi import HTTPException
+
+        self.fixture("probe", "probe")
+        await self.start(mode="full")
+        for _ in range(2):
+            await self.answer("When do you want to go?")
+        first = self.sid
+        self.assertEqual(
+            (await self.wait(self.send("silence")))["result"], {"suppressed": True}
+        )
+        await self.start(mode="full")
+        second = self.sid
+        stale = self.r.get_state(second, "a")
+        old_dialogue = self.snap()["dialogue"]
+
+        self.sid = first
+        version = self.r.get_state(first, "a")["version"]
+        await self.wait(self.send("focus_answer", "Where", version=version))
+        self.sid = second
+        job = await self.wait(
+            self.send("focus_answer", "Where", version=stale["version"])
+        )
+        self.assertEqual(job["result"], {"practice": False, "reason": "focus_changed"})
+        self.assertEqual(self.snap()["dialogue"], old_dialogue)
+        focus = self.snap()["lesson"]["workshop"]["focus"]
+        self.assertEqual(focus["items"]["destination"]["streak"], 1)
+
+        self.r.pause(first, "a")
+        with self.assertRaises(HTTPException) as error:
+            self.r.memory.forget("a", "s")
+        self.assertEqual(error.exception.status_code, 409)
+        self.r.pause(second, "a")
+        self.assertGreater(self.r.memory.forget("a", "s"), 0)
+        for sid in (first, second):
+            snap = self.r.get_state(sid, "a")["snapshot"]
+            self.assertNotIn("focus", snap["lesson"]["workshop"])
+        await self.start(mode="full")
+        self.assertNotIn("focus", self.snap()["lesson"]["workshop"])
+
+    async def test_rollback_after_focus_and_evidence_writes(self):
+        from app import speaking_focus
+        from app.agent.personalization import repository as repo
+
+        self.enterContext(patch.dict(os.environ, PERSONALIZATION_MODE="shadow"))
+        self.fixture("probe", "probe", "advance", "advance")
+        await self.start(mode="full")
+        await self.answer("When do you want to go?")
+        scope = repo.Scope("a", "s", "simulated")
+        state = self.r.get_state(self.sid, "a")
+        memory = self.r.memory.retrieve("a", "s")
+        with transaction() as c:
+            prior = speaking_focus.load(c, *scope)
+        self.assertEqual(prior[1]["destination"]["errors"], 1)
+        # The course has written to SQLite when the generic progress write fails.
+        with patch.object(self.r.store, "put", side_effect=RuntimeError("abort")):
+            await self.answer("When do you want to go?", "failed")
+            await self.answer("Where are you going?", "failed")
+        self.assertEqual(self.r.get_state(self.sid, "a"), state)
+        self.assertEqual(self.r.memory.retrieve("a", "s"), memory)
+        with transaction() as c:
+            self.assertEqual(speaking_focus.load(c, *scope), prior)
+            self.assertEqual(repo.evidence(c, scope, int(time.time()), 100, 10), [])
+        await self.answer("Where are you going?")
+        with transaction() as c:
+            self.assertEqual(len(repo.evidence(c, scope, int(time.time()), 100, 10)), 1)
+
+    async def test_writing_prompt_and_model_tools_are_scoped_to_writing(self):
+        self.fixture()
+
+        async def decide(messages, schema):
+            self.model.prompts.append(messages)
+            read = len(self.model.prompts) == 1
+            return schema(
+                goal="write",
+                decision="use_tool" if read else "coach",
+                actions=[{"tool": "memory.get_learning_history"}] if read else [],
+                reason_summary="writing history",
+                expected_result="progress",
+                next_state="replan" if read else "waiting_for_student",
+            )
+
+        self.model.structured_output = decide
+        await self.start("writing", mode="full")
+        await self.wait(self.send("click"))
+        rows = [
+            {"task": "unknown-legacy"},
+            {"skill": "speaking", "task": "private-speaking-task"},
+            *[{"skill": "writing", "task": str(i)} for i in range(5)],
+        ]
+        with transaction() as c:
+            for key, value in {
+                "last_speaking": {"weaknesses": ["private-weakness"]},
+                "progress": {"skill": "speaking", "task": "private-progress"},
+                "profile": {"level": "B1"},
+                "note_grammar": "plural",
+                "episodes": rows,
+            }.items():
+                self.r.store.put(c, "a", "s", key, value)
+        await self.answer("I use social media to keep in touch with my friends.")
+        self.assertEqual(len(self.model.prompts), 2)
+        text = json.dumps(self.model.prompts)
+        self.assertNotIn("private-", text)
+        self.assertNotIn("unknown-legacy", text)
+        payload = json.loads(self.model.prompts[-1][-1]["content"])
+        self.assertNotIn("previous_speaking_weaknesses", payload)
+        self.assertIsNone(payload["previous"])
+        self.assertEqual(payload["episodes"], rows[-3:])
+        self.assertEqual(payload["notes"], {"note_grammar": "plural"})
+        self.assertEqual(payload["profile"], {"level": "B1"})
+        self.assertEqual(payload["results"][0]["result"]["data"]["episodes"], rows[2:])
+        self.assertEqual(self.r.memory.retrieve("a", "s")["episodes"], rows)
+
+    async def test_speaking_context_is_available_in_its_own_course(self):
+        self.fixture("advance")
+        with transaction() as c:
+            self.r.store.put(
+                c,
+                "a",
+                "s",
+                "last_speaking",
+                {
+                    "weaknesses": ["echo"],
+                    "learningEvidence": {},
+                    "hadReference": False,
+                    "scenarioId": "B",
+                    "nextPractice": "echo",
+                },
+            )
+        await self.start(mode="full")
+        await self.answer("Where are you going?")
+        payload = json.loads(self.model.prompts[0][-1]["content"])
+        self.assertEqual(payload["previous_speaking_weaknesses"], ["echo"])
+
     async def test_lifecycle(self):
         await self.start()
         r = self.r

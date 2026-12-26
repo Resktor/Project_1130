@@ -61,7 +61,7 @@ export function KnowledgeProgressBar({
 
           <div className="hidden h-2 w-36 min-w-12 shrink overflow-hidden rounded-full bg-slate-200/80 sm:block md:w-48">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#116859] to-emerald-500 transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[#5146cb] to-emerald-500 transition-all duration-300"
               style={{ width: `${Math.max(4, avgMastery)}%` }}
             />
           </div>
@@ -78,7 +78,7 @@ export function KnowledgeProgressBar({
             type="button"
             onClick={onManualNext}
             disabled={isLoadingStep}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-medium text-[#116859] shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-200/70 transition hover:bg-[#e1f1e9]/60 disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-medium text-[#5146cb] shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-200/70 transition hover:bg-[#eeeeff]/60 disabled:opacity-50"
           >
             <Wand2 className="h-3.5 w-3.5" />
             换下一卡
@@ -106,7 +106,7 @@ export function KnowledgeProgressBar({
 
             let tone = 'bg-white/80 text-slate-700 hover:bg-white';
             if (isActive) {
-              tone = 'bg-[#116859] text-white shadow-xs';
+              tone = 'bg-[#5146cb] text-white shadow-xs';
             } else if (item.status === 'mastered') {
               tone = 'bg-emerald-50/90 text-emerald-800 hover:bg-emerald-50';
             } else if (item.status === 'needs_work') {

@@ -1,35 +1,79 @@
 <!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>悟空 · Agent 调试台</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;max-width:1260px;padding:3vw;color:#172e39;background:#f1f5f5;font:15px/1.6 system-ui}
+*{box-sizing:border-box}body{margin:auto;max-width:1260px;padding:3vw;color:#212541;background:#f6f6fc;font:15px/1.6 system-ui}
 header,form,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h1{font-size:25px}h2{font-size:16px;margin:0 0 12px}
-strong{color:#00776d}input,select,button{font:inherit;padding:7px 12px;border:1px solid #cad7d7;border-radius:7px;background:white}
-button{cursor:pointer}button:hover,button[type=submit]{background:#065d5c;color:white}article{background:white;border-radius:14px;padding:18px;min-width:0}
+strong{color:#4b3fc5}input,select,button{font:inherit;padding:7px 12px;border:1px solid #d6d7e9;border-radius:7px;background:white}
+button{cursor:pointer}button:hover,button[type=submit]{background:#5146cb;color:white}article{background:white;border-radius:14px;padding:18px;min-width:0}
 main{display:grid;grid-template-columns:2fr 3fr;gap:16px;margin:20px 0}pre,code{font:13px/1.7 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 #timeline{height:55vh;overflow:auto}section{padding:10px 0;border-bottom:1px solid #ddd}small{color:#516876}#sid{flex:1}#msg{color:#ae4529}
-@media(max-width:800px){main{grid-template-columns:1fr}}
+[hidden]{display:none!important}input,select,button{min-width:0;max-width:100%}button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #20188e;outline-offset:2px}
+#practiceSetup{margin-top:12px;padding:16px 18px;border-radius:12px;background:#fff}
+#practiceSetup p{margin:0 0 10px;flex-basis:100%}#practiceSetup label{display:flex;align-items:center;gap:6px}
+#practiceSetup input{accent-color:#5146cb;width:17px;height:17px}
+#lessonLine{font-size:20px;line-height:1.4;font-weight:600;margin:14px 0 4px}
+#lessonGoal,#coachPlan,#coachText{margin:6px 0}#coachPlan{display:block}
+#invitation,#reviewBlock{margin:14px 0;padding:14px;border-radius:10px;background:#e5e3f7}
+#invitation p,#reviewPrompt{margin:0 0 9px}#coachText{color:#4736be;font-weight:600}
+#coachAccept,#practiceOpen,#startPractice{background:#5146cb;color:white}
+#send,#routes,#coachControls{margin:12px 0}#answer,#reviewAnswer{flex:1 1 150px}
+#reviewForm,#coachControls,#routes{flex-wrap:wrap}#quiet[aria-pressed=true]{background:#19384a;color:#fff}
+#msg{overflow-wrap:anywhere}#statePanel{margin:12px 0}body.replaying :is(#send,#routes,#controls,#focus,#practiceSetup,#coach,#practiceOpen,#create){pointer-events:none;opacity:.6}
+@media(max-width:800px){main{grid-template-columns:1fr}#auth input{flex:1 1 140px}article{padding:14px}#practiceSetup{gap:10px 18px}}
 </style>
 <header><h1>悟空 · Agent 调试台</h1><strong>模拟设备</strong><span id="msg"></span></header>
 <form id="auth"><input type="password" autocomplete="off" id="token" placeholder="Bearer 令牌" required>
 <input id="sid" placeholder="会话 ID"><button type="submit">连接</button>
 <select id="skill"><option value="speaking">口语</option><option value="writing">写作</option></select>
-<button type="button" id="create">新建演示课</button></form>
-<main><article><h2>会话和设备</h2><nav id="controls"></nav><pre id="state">输入令牌后连接课堂，或新建演示课。</pre>
+<button type="button" id="create">新建演示课</button>
+<button type="button" id="practiceOpen" hidden aria-expanded="false" aria-controls="practiceSetup">个性化口语练习</button></form>
+<form id="practiceSetup" hidden>
+ <p><strong>本地口语练习</strong>　模拟数据保存在本机，可在下次练习继续使用。全程使用本地规则和屏幕提示。</p>
+ <label><input type="checkbox" id="proactive">允许主动提示</label>
+ <label><input type="checkbox" id="reviews">开课时邀请复习</label>
+ <button id="startPractice" type="submit">保存并开始练习</button>
+ <button id="savePreferences" type="button">保存设置</button>
+ <small id="saved" role="status"></small>
+</form>
+<main><article><h2>会话和设备</h2><nav id="controls"></nav>
+<section id="coach" hidden>
+ <p id="lessonLine" lang="en"></p><p id="lessonGoal"></p>
+ <small id="coachPlan"></small>
+ <nav id="coachControls"><button id="quiet" aria-pressed="false">本课安静</button></nav>
+ <div id="invitation" hidden aria-live="polite">
+  <p id="invitationText"></p>
+  <nav><button id="coachAccept" disabled>查看提示</button><button id="coachDecline" disabled>暂时不用</button></nav>
+ </div>
+ <div id="reviewBlock" hidden>
+  <p id="reviewPrompt"></p>
+  <form id="reviewForm">
+   <input id="reviewAnswer" aria-label="复习填空" maxlength="100" placeholder="填写空缺内容" required autocomplete="off">
+   <button type="submit">提交复习</button><button type="button" id="reviewSkip">跳过</button>
+  </form>
+ </div>
+ <p id="coachText" role="status"></p>
+</section>
+<details open id="statePanel"><summary>运行状态</summary><pre id="state">输入令牌后连接课堂，或新建演示课。</pre></details>
 <form id="send"><input id="answer" placeholder="提交英文回答" required><button type="submit">提交</button></form>
 <section id="focus" aria-live="polite"></section><nav id="routes"></nav><details><summary>可用工具</summary><pre id="tools"></pre></details></article>
 <article><h2>事件时间线</h2><nav><input id="filter" placeholder="事件名或关联 ID"><button id="replay">只读回放</button><button id="live">实时</button></nav>
 <div id="timeline"></div></article></main>
+<script src="/api/v1/debug/practice.js"></script>
 <script>
 const $=s=>document.getElementById(s), pretty=x=>JSON.stringify(x,null,2)
 let ctrl,rows=[],id='',playing
-async function api(path,data,signal){
- const r=await fetch('/api/v1/'+path,{headers:{Authorization:'Bearer '+$('token').value,'Content-Type':'application/json'},method:data?'POST':'GET',body:data?JSON.stringify(data):undefined,signal})
+async function api(path,data,signal,method){
+ const r=await fetch('/api/v1/'+path,{headers:{Authorization:'Bearer '+$('token').value,'Content-Type':'application/json'},method:method||(data?'POST':'GET'),body:data?JSON.stringify(data):undefined,signal})
  if(!r.ok)throw Error(r.status+' '+(await r.json()).detail)
  return signal?r:await r.json()
 }
 function wrap(fn){return async e=>{e.preventDefault();$('msg').textContent='';try{await fn()}catch(err){if(err.name!='AbortError')$('msg').textContent=err.message}}}
 async function refresh(){
- const s=await api('sessions/'+id), d=await api('devices/'+id+'/state'), x=s.snapshot
+ const sid=id
+ const [s,d]=await Promise.all([api('sessions/'+sid),api('devices/'+sid+'/state')])
+ if(sid!==id || !practice.render(s))return
+ const x=s.snapshot
  const focus=x.lesson?.workshop?.focus
  $('focus').replaceChildren()
  if(focus && s.status==='running' && !x.speaking){
@@ -56,6 +100,7 @@ function draw(items){
 async function connect(){
  ctrl?.abort();clearInterval(playing);ctrl=new AbortController();id=$('sid').value.trim()
  if(!/^[a-f0-9]{32}$/.test(id))throw Error('请填写会话 ID')
+ practice.live(id)
  rows=[];await refresh()
  $('tools').textContent=(await api('tools')).filter(t=>t.allowed).map(t=>t.name+' · '+t.mode).join('\n')
  const stream=await api('sessions/'+id+'/stream',null,ctrl.signal)
@@ -69,9 +114,10 @@ async function connect(){
 }
 $('auth').onsubmit=$('live').onclick=wrap(connect)
 $('filter').oninput=()=>draw(rows)
-$('replay').onclick=()=>{ctrl?.abort();clearInterval(playing);let i=0;playing=setInterval(()=>{draw(rows.slice(0,++i));if(i>=rows.length)clearInterval(playing)},160)}
+$('replay').onclick=()=>{practice.replay();ctrl?.abort();clearInterval(playing);let i=0;playing=setInterval(()=>{draw(rows.slice(0,++i));if(i>=rows.length)clearInterval(playing)},160)}
 $('create').onclick=wrap(async()=>{const s=await api('sessions',{student:'demo',mode:'demo',skill:$('skill').value});$('sid').value=s.id;await api('agents/'+s.id+'/start',{});await connect()})
-const submit=body=>api('sessions/'+id+'/events',body)
+const practice=practicePanel({$,api,wrap,connect,refresh})
+const submit=body=>practice.active()?practice.submit(body):api('sessions/'+id+'/events',body)
 $('send').onsubmit=wrap(async()=>{await submit({type:'text',text:$('answer').value});$('answer').value=''})
 function add(parent,label,fn){let b=document.createElement('button');b.textContent=label;b.onclick=wrap(fn);$(parent).append(b)}
 for(const [k,label] of Object.entries({start:'开始',pause:'暂停',resume:'继续',stop:'停止',reset:'重置'}))add('controls',label,async()=>{await api('agents/'+id+'/'+k,{});await refresh()})
