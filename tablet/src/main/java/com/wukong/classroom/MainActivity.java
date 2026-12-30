@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(isDestroyed()||isFinishing())return;
                     view=new WebView(this);
+                    LessonKeyboard.attach(view, URL);
                     view.getSettings().setJavaScriptEnabled(true);
                     view.getSettings().setDomStorageEnabled(true);
                     view.getSettings().setAllowFileAccess(false);

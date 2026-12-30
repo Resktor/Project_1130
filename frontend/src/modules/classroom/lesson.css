@@ -208,6 +208,10 @@
   margin-left: auto;
   min-width: 145px;
 }
+.exercise-actions .lesson-next {
+  scroll-margin-block: 12px;
+  touch-action: manipulation;
+}
 .action-tools {
   gap: 20px;
 }

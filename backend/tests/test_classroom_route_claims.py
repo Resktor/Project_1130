@@ -79,6 +79,46 @@ class RouteClaims(unittest.TestCase):
             self.check(key, True, good)
             self.check(key, None, "What time is it?")
 
+    def test_duration_is_not_a_request_for_directions(self):
+        for scene in ("A", "B"):
+            self.check(
+                "switch",
+                None,
+                "How long will it take to get to the Student Center?",
+                "How far do I have to walk to the Student Centre?",
+                scenario=scene,
+            )
+            self.check(
+                "switch",
+                True,
+                "Which way is the Student Center?",
+                "How do I get to the Student Centre from the Main Gate?",
+                scenario=scene,
+            )
+            self.check(
+                "switch", False, "How do I go from the Student Centre to the gate?", scenario=scene
+            )
+
+    def test_venue_alone_does_not_make_an_event_a_trip(self):
+        for scene in ("A", "B"):
+            self.check(
+                "details",
+                None,
+                "How long is the lecture at the Student Center?",
+                "How long is the concert in Glass Hall?",
+                "How long is the lunch break?",
+                "How long does it take to bake a cake?",
+                scenario=scene,
+            )
+            self.check(
+                "details",
+                True,
+                "How long will it take to get to the Student Center?",
+                "How long is the walk to class?",
+                "How far is the Student Centre?",
+                scenario=scene,
+            )
+
     def test_time_direction_quantity_and_scope(self):
         self.check(
             "time",

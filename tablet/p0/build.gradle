@@ -1,0 +1,76 @@
+plugins {
+    id 'com.android.application' version '8.5.1'
+    id 'com.chaquo.python' version '17.0.0'
+}
+
+// This is a separate Gradle root. The legacy classroom keeps its own dependencies.
+def pythonExe = providers.gradleProperty('p0Python').orElse('python').get()
+def coreName = 'pydantic_core-2.33.2-4-cp312-cp312-android_24_arm64_v8a.whl'
+def coreHash = '59037d86329e5676fdd519ff3f44015fc59def95bc2d696e33c79edb918312ef'
+def localCore = providers.gradleProperty('p0CoreWheel').orNull
+def coreUrl = localCore ? file(localCore).toURI().toASCIIString() : "https://pypi.flet.dev/-/ver_2chmNN/${coreName}"
+def generatedAssets = layout.buildDirectory.dir('p0/assets')
+def generatedJava = layout.buildDirectory.dir('p0/java')
+def voices = providers.gradleProperty('p0Voices')
+def keyFile = System.getenv('P0_KEYSTORE')
+
+android {
+    namespace 'com.wukong.classroom.p0main'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.wukong.classroom.p0main'
+        minSdk 26
+        targetSdk 34
+        versionCode 11
+        versionName 'P0-media11'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    signingConfigs {
+        debug {
+            if (keyFile) {
+                storeFile file(keyFile)
+                storePassword System.getenv('P0_STORE_PASSWORD')
+                keyAlias System.getenv('P0_KEY_ALIAS')
+                keyPassword System.getenv('P0_KEY_PASSWORD') ?: storePassword
+            }
+        }
+    }
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDir generatedJava
+            assets.srcDir generatedAssets
+        }
+    }
+    androidResources { noCompress += ['zip'] }
+    packaging { jniLibs { useLegacyPackaging = true } }
+}
+
+chaquopy {
+    defaultConfig {
+        version = '3.12'
+        buildPython pythonExe
+        pip {
+            install "${coreUrl}#sha256=${coreHash}"
+            install '-r', file('requirements-android.txt').absolutePath
+        }
+    }
+}
+
+def stageJava = tasks.register('stageP0Java', Sync) {
+    from 'MainActivity.java'
+    from '../src/main/java/com/wukong/classroom/LessonKeyboard.java'
+    into generatedJava
+}
+def stageAssets = tasks.register('stageP0Course', Exec) {
+    // Build from the current checkout. Do not reuse another APK's assets.
+    doFirst {
+        if (!voices.present) throw new GradleException('Provide -Pp0Voices=<recording directory>')
+        def output = generatedAssets.get().file('course.zip').asFile
+        output.parentFile.mkdirs()
+        commandLine pythonExe, '-B', file('course.py'), file(voices.get()), output
+    }
+    environment 'PYTHONUTF8', '1'
+    environment 'PYTHON_DOTENV_DISABLED', '1'
+}
+tasks.named('preBuild') { dependsOn stageJava, stageAssets }

@@ -1,5 +1,5 @@
 import { clearDrafts, editable, readDraft, saveDraft } from './drafts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useLessonTurns } from './useLessonTurns';
 import { useLessonVoice } from './useLessonVoice';
-import { outcomes, type Lesson, type Outcome, type Point } from './api';
+import { outcomes, tabletOutput, type Lesson, type Outcome, type Point } from './api';
 import { Companion } from './Artwork';
 import { LessonMaterial } from './LessonMaterial';
 import { LessonCoach } from './LessonCoach';
@@ -140,11 +140,50 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
   const [editing, setEditing] = useState(false);
   const [playing, setPlaying] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const advance = useRef<HTMLButtonElement>(null);
+  const beforeEdit = useRef<{ task: string; width: number; height: number } | null>(null);
+  const [submittedTask, setSubmittedTask] = useState<string>();
   const stop = useRef<HTMLDialogElement>(null);
   const { exercise, task, graded, status } = lesson;
   const required = !!lesson.required_id;
   const ready = completeInput(exercise, draft) && (!exercise.pointing || !!point);
   const coreIndex = lesson.mandatory_done + (required && !graded ? 1 : 0);
+  const settling = submittedTask === task;
+
+  // The keyboard and the answer response finish independently. Expose one
+  // stable touch target, never a button which jumps as the viewport grows.
+  useLayoutEffect(() => {
+    if (!graded || !settling || status !== 'running') return;
+    const prior = beforeEdit.current;
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const reveal = () => {
+      advance.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      setSubmittedTask(undefined);
+    };
+    const resized = () => {
+      cancelAnimationFrame(frame);
+      if (
+        prior?.task === task &&
+        prior.width === window.innerWidth &&
+        (viewport?.height ?? window.innerHeight) < prior.height - 1
+      ) return;
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(reveal);
+      });
+    };
+    resized();
+    window.addEventListener('resize', resized);
+    viewport?.addEventListener('resize', resized);
+    // A split-screen resize may never restore the original height.
+    const fallback = window.setTimeout(reveal, 600);
+    return () => {
+      window.clearTimeout(fallback);
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', resized);
+      viewport?.removeEventListener('resize', resized);
+    };
+  }, [graded, settling, status, task]);
 
   useEffect(() => {
     document.querySelector('.course-module-canvas')?.scrollTo({ top: 0 });
@@ -331,7 +370,11 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
         </div>
       </header>
       <div className="lesson-grid">
-        <section className="exercise-card" aria-busy={busy}>
+        <section
+          className="exercise-card"
+          aria-busy={busy}
+          data-dismiss-keyboard={lesson.track === 'speaking' && (graded || (settling && busy)) ? '' : undefined}
+        >
           <div className="lesson-progress">
             <strong>
               教材 {coreIndex} / {lesson.mandatory_total}
@@ -411,7 +454,13 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
               {lesson.total > lesson.number &&
                 lesson.rounds.at(-1)?.outcome !== 'independent' &&
                 required && <span className="class-note">已保存本题结果，教材任务全部保留。</span>}
-              <button className="class-primary" disabled={busy || playing} onClick={() => void act('next')}>
+              <button
+                ref={advance}
+                className="class-primary lesson-next"
+                style={settling ? { visibility: 'hidden' } : undefined}
+                disabled={busy || playing || settling}
+                onClick={() => void act('next')}
+              >
                 {busy ? <Loader2 className="animate-spin" size={18} /> : <ArrowRight size={18} />}下一题
               </button>
             </div>
@@ -420,9 +469,26 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
               className={handsFree ? 'hands-free' : undefined}
               onSubmit={(event) => {
                 event.preventDefault();
-                if (ready) void act('answer', draft.trim());
+                if (!ready || busy || playing) return;
+                if (lesson.track === 'speaking' && field.current) {
+                  field.current.blur();
+                  setSubmittedTask(task);
+                }
+                void act('answer', draft.trim());
               }}
-              onFocus={(event) => setEditing(!event.target.closest('button'))}
+              onFocus={(event) => {
+                if (event.target.matches('textarea') && lesson.track === 'speaking') {
+                  const last = beforeEdit.current;
+                  const width = window.innerWidth;
+                  const height = window.visualViewport?.height ?? window.innerHeight;
+                  beforeEdit.current = {
+                    task,
+                    width,
+                    height: last?.task === task && last.width === width ? Math.max(last.height, height) : height,
+                  };
+                }
+                setEditing(!event.target.closest('button'));
+              }}
               onBlur={() => setEditing(false)}
             >
               <ListeningStatus mic={mic} hasDraft={!!draft} />
@@ -507,7 +573,7 @@ export function LessonRoom({ lesson, update, home, records, prepareOnEntry, list
           preparation={preparation}
           automatic={mic.enabled}
           microphone={
-            mic.enabled && !mic.speaking ? (
+            tabletOutput ? null : mic.enabled && !mic.speaking ? (
               <button type="button" className="class-link" onClick={() => mic.disable()}>
                 关闭自动收音
               </button>

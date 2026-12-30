@@ -25,10 +25,12 @@ import {
   type Course,
   type Lesson,
   type Preferences,
+  tabletOutput,
   whoAmI,
   signOut,
 } from './api';
 import { SignIn } from './SignIn';
+import { SpeakerPanel } from './SpeakerPanel';
 import './classroom.css';
 
 import { CourseSettings, CourseCard } from './Chapter';
@@ -277,7 +279,15 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
     }
   }
 
-  const original = () => onSelect(units.find((u) => u.isDefault)?.unitId || 'unit-3');
+  function openOriginal(unit?: string) {
+    if (tabletOutput) {
+      // Hand off to the installed app without passing account or course data.
+      window.location.assign('/open-original-classroom');
+      return;
+    }
+    onSelect(unit || units.find((u) => u.isDefault)?.unitId || 'unit-3');
+  }
+  const original = () => openOriginal();
   if (checking)
     return (
       <div className="class-loading" role="status">
@@ -365,6 +375,16 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
                     ? '选一章，悟空会结合教材和你的学习记录，安排这节课的练习。'
                     : '选择要学的教材，或回到上次的课堂。'}
               </p>
+              {tabletOutput && !records && (
+                <div className="speaker-buttons">
+                  <SpeakerPanel busy={busy} />
+                  {!book && (
+                    <button type="button" className="class-link" disabled={busy} onClick={original}>
+                      打开原版课堂
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <div className="hero-robot">
               <Companion face={done ? 'grin' : 'smile'} />
@@ -433,7 +453,7 @@ export default function Classroom({ onSelect, records, usingModel, units, studen
                     records={records}
                     busy={busy}
                     select={(session) => void open({ ...course, session })}
-                    open={() => onSelect(course.unit)}
+                    open={() => openOriginal(course.unit)}
                     review={(id) => void review(id)}
                     memoryDetails={() => setHistory(course)}
                   />
