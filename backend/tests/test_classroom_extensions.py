@@ -248,6 +248,18 @@ class Extension(ClassroomCase):
     def test_comparison_target(self):
         self.check_target("comparison")
 
+    def test_start_target(self):
+        self.check_target("start")
+
+    def test_detour_target(self):
+        self.check_target("detour")
+
+    def test_via_target(self):
+        self.check_target("via")
+
+    def test_preference_target(self):
+        self.check_target("preference")
+
     def test_registered_course_end_to_end(self):
         with self.assertRaises(ValueError):
             Courses([VOCABULARY, VOCABULARY])

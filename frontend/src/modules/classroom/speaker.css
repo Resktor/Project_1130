@@ -1,0 +1,43 @@
+.speaker-open {
+  margin-top: 12px;
+  min-height: 44px;
+}
+.lesson-coach .speaker-open { margin-top: 0; width: 100%; }
+.course-setup.speaker-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+  padding: 25px;
+  text-align: left;
+}
+.speaker-dialog .class-row h2 { margin: 0; font-size: 23px; }
+.speaker-dialog .speaker-device {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  margin: 16px 0 8px;
+  border-radius: 14px;
+  background: #f0f2ff;
+}
+.speaker-info { flex: 1 1 165px; color: #333879; display: flex; align-items: center; gap: 9px; font-weight: 600; }
+.speaker-info svg { flex-shrink: 0; }
+.speaker-dialog .speaker-note { font-size: 14px; margin: 8px 0 0; color: var(--class-muted); line-height: 1.6; }
+.speaker-tabs,.speaker-choices { display: grid; gap: 8px; }
+.speaker-tabs { grid-template-columns: repeat(2,1fr); margin: 20px 0 12px; padding: 4px; border-radius: 12px; background: #f3f4fa; }
+.speaker-choices { grid-auto-columns: 1fr; grid-auto-flow: column; margin-bottom: 14px; }
+.speaker-tabs button,.speaker-choices button { min-height: 44px; border-radius: 10px; font-weight: 600; color: var(--class-muted); }
+.speaker-tabs button[aria-pressed="true"] { background: white; color: #4137b2; box-shadow: 0 1px 5px #28336518; }
+.speaker-choices button { position: relative; padding: 13px 4px; border: 1px solid #dbdeec; }
+.speaker-choices strong,.speaker-choices small { display: block; line-height: 1.5; }
+.speaker-choices small { font-size: 12px; font-weight: 500; }
+.speaker-choices button[aria-pressed="true"] { background: #f2f1ff; color: #4137b2; border-color: currentColor; box-shadow: inset 0 0 0 1px; }
+.speaker-choices svg { position: absolute; top: 7px; right: 7px; }
+.speaker-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.speaker-buttons button { font-size: 15px; }
+.speaker-dialog > .speaker-buttons button { flex: 1 1 auto; }
+.speaker-send { border-top: 1px solid var(--class-line); margin-top: 15px; padding-top: 16px; }
+.speaker-send button { flex: 1 1 auto; }
+.speaker-dialog .device-receipt { font-size: 14px; line-height: 1.5; margin: 8px 0; color: #363384; }

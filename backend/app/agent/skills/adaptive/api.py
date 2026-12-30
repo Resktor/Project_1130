@@ -289,6 +289,19 @@ async def courses(owner: Owner, request: Request):
     }
 
 
+def notify_output(request, owner, view, event):
+    """Optional local host hook, only after a committed event. Never on a GET."""
+    link = getattr(getattr(request.app.state, "tablet_output", None), "link", None)
+    if link is not None:
+        try:
+            link.after(request, owner, view, event)
+        except Exception as exc:
+            # A device fault must not turn a committed answer into a failed HTTP request.
+            import logging
+            logging.getLogger(__name__).warning("Tablet output skipped: %s", type(exc).__name__)
+    return view
+
+
 @router.post("/lessons")
 async def start(body: Start, owner: Owner, request: Request):
     runtime = request.app.state.runtime
@@ -312,7 +325,7 @@ async def start(body: Start, owner: Owner, request: Request):
     sid = runtime.create_session(owner, config)["id"]
     try:
         job = runtime.start(sid, owner, model_factory=lesson_provider(runtime, body))
-        return await finish(runtime, sid, owner, job)
+        return notify_output(request, owner, await finish(runtime, sid, owner, job), "start")
     except HTTPException:
         state = lookup(runtime, sid, owner)
         if not state["snapshot"] and state["status"] in (
@@ -411,7 +424,7 @@ async def submit(sid: Id, body: Turn, owner: Owner, request: Request):
         result = runtime.submit_event(
             sid, owner, event, model_factory=lesson_provider(runtime, body)
         )
-    return await finish(runtime, sid, owner, result)
+    return notify_output(request, owner, await finish(runtime, sid, owner, result), body.action)
 
 
 @router.post(

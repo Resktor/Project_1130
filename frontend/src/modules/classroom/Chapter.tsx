@@ -16,7 +16,7 @@ import {
 import { Cover } from './Artwork';
 import { ListenNotice } from './VoiceAnswer';
 import { supportsRobotMic } from './lessonMicrophone';
-import type { Course, Preferences } from './api';
+import { tabletOutput, type Course, type Preferences } from './api';
 
 const tracks: Record<string, { icon: typeof BookOpen; label: string }> = {
   listening: { icon: Headphones, label: '听说' },
@@ -151,7 +151,12 @@ export function CourseSettings({
           />
           停顿时，让悟空问我是否需要提示
         </label>
-        {course.track === 'speaking' && (
+        {tabletOutput && !prefs.quiet && (
+          <p className="class-note">
+            本机已备好教材录音。课中点「悟空与音色」可试听、朗读或连接悟空。使用文字作答。
+          </p>
+        )}
+        {!tabletOutput && course.track === 'speaking' && (
           <>
             <label className="class-toggle">
               <input
@@ -166,7 +171,7 @@ export function CourseSettings({
             {!supportsRobotMic && <p className="class-note">当前浏览器不支持悟空收音，可以打字作答。</p>}
           </>
         )}
-        {course.track === 'speaking' && (
+        {!tabletOutput && course.track === 'speaking' && (
           <label className="class-toggle">
             <input
               type="checkbox"

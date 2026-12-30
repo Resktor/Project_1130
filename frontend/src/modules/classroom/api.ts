@@ -143,6 +143,29 @@ export function randomId() {
   );
 }
 
+export const tabletOutput =
+  typeof document !== 'undefined' && !!document.querySelector('meta[name="wk-tablet-output"]');
+
+export type SpeakerState = {
+  state: 'idle' | 'unpaired' | 'ready' | 'busy' | 'unknown' | 'offline' | 'certificate' | 'rejected';
+  battery?: number;
+};
+
+export const checkSpeaker = (action: 'status' | 'connect' | 'disconnect', signal?: AbortSignal) =>
+  send<SpeakerState>('output/' + action, action === 'status' ? undefined : {}, signal);
+
+export async function localClip(voice: string, signal: AbortSignal, lesson?: Lesson) {
+  const params = lesson ? '?sid=' + encodeURIComponent(lesson.id) + '&version=' + lesson.version : '';
+  const result = await fetch('/api/classroom/output/clip/' + encodeURIComponent(voice) + params, {
+    signal, cache: 'no-store', credentials: 'same-origin', headers: { 'X-Classroom': 'learning' },
+  });
+  if (result.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED));
+  if (!result.ok || !result.headers.get('Content-Type')?.startsWith('audio/wav')) {
+    throw new Error('Local clip unavailable');
+  }
+  return result.blob();
+}
+
 async function send<T>(path: string, data?: object, signal?: AbortSignal) {
   try {
     return await requestJson<T>('/api/classroom/' + path, {
@@ -151,7 +174,7 @@ async function send<T>(path: string, data?: object, signal?: AbortSignal) {
       cache: 'no-store',
       headers: { 'X-Classroom': path.endsWith('/robot') ? 'speaking' : 'learning' },
       body: data ? JSON.stringify(data) : undefined,
-      timeoutMs: path.endsWith('/prepare-voice') ? 100000 : path.endsWith('/robot') ? 65000 : 20000,
+      timeoutMs: path.endsWith('/prepare-voice') ? 100000 : /\/(robot|send)$/.test(path) ? 65000 : 20000,
       signal,
     });
   } catch (err) {
@@ -218,12 +241,27 @@ export const prepareVoice = (id: string, version: number, signal: AbortSignal) =
     signal,
   );
 
-export const dispatch = (lesson: Lesson, voice: boolean) =>
-  send<{ status: string }>('lessons/' + lesson.id + '/robot', {
+export type TabletReceipt = {
+  voices?: string[];
+  status: 'idle' | 'claimed' | 'completed' | 'unconfirmed';
+  seq: number;
+  channel?: 'face' | 'voice';
+  face?: 'completed' | 'not_sent' | 'unconfirmed';
+  voice?: 'completed' | 'not_sent' | 'silent' | 'unconfirmed';
+};
+const outputPath = (lesson: Lesson) => 'output/lessons/' + lesson.id;
+export const readReceipt = (lesson: Lesson) =>
+  send<TabletReceipt>(outputPath(lesson) + '/receipt?version=' + lesson.version);
+export const sendMedia = (lesson: Lesson, previous: number, voice: string | null) =>
+  send<TabletReceipt>(outputPath(lesson) + '/send', { version: lesson.version, voice, previous });
+
+export function dispatch(lesson: Lesson, voice: boolean) {
+  return send<{ status: string }>('lessons/' + lesson.id + '/robot', {
     version: lesson.version,
     channel: voice ? 'voice' : 'face',
     online_voice: voice,
   });
+}
 
 export const outcomes: Record<Outcome, string> = {
   independent: '独立完成',

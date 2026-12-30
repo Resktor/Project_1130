@@ -10,7 +10,8 @@ import {
   Volume2,
   AudioLines,
 } from 'lucide-react';
-import type { Action, Lesson } from './api';
+import { tabletOutput, type Action, type Lesson } from './api';
+import { SpeakerPanel } from './SpeakerPanel';
 import type { VoicePreparation } from './useLessonVoice';
 import { Companion } from './Artwork';
 
@@ -51,7 +52,7 @@ export function LessonCoach({
           <Companion face={lesson.robot.expression} />
           <div>
             <h2>悟空</h2>
-            <p>{quiet ? '安静学习中' : automatic ? '自动收音已开启' : '屏幕陪练'}</p>
+            <p>{quiet ? '安静学习中' : automatic ? '自动收音已开启' : tabletOutput ? '课堂互动' : '屏幕陪练'}</p>
           </div>
           <button
             type="button"
@@ -185,7 +186,14 @@ export function LessonCoach({
           </div>
         </div>
       )}
-      {!quiet && (
+      {!quiet && tabletOutput && (
+        <SpeakerPanel
+          lesson={lesson}
+          busy={busy || playing || editing}
+          blocked={blocked}
+        />
+      )}
+      {!quiet && !tabletOutput && (
         <details className="robot-controls">
           <summary>
             <Bot size={18} />

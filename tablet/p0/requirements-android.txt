@@ -1,0 +1,7 @@
+# Python 3.12, arm64-v8a. The Android pydantic_core wheel is pinned in build.gradle.
+fastapi==0.115.12
+pydantic==2.11.10
+python-dotenv==1.0.1
+uvicorn==0.34.2
+httpx==0.28.1
+tzdata==2026.6

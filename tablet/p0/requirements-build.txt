@@ -1,0 +1,4 @@
+# Install in the Python 3.12 build interpreter, never inside the APK.
+-r ../../backend/requirements.txt
+numpy==2.6.0
+sherpa-onnx==2.0.4

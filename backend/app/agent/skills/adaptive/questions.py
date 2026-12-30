@@ -86,9 +86,10 @@ def _directions(text):
     destination = r"(?:the )?student cent(?:er|re)"
     return _has(
         text,
-        rf"(?:where is|where's|where can i find|where to find) {destination}"
+        rf"(?:where is|where's|where can i find|where to find|which way is) {destination}"
         rf"|(?:point me in the direction of|directions (?:for|to)|(?:which|what|the) (?:way|path|route) (?:leads |goes )?(?:to|towards?)) {destination}"
-        rf"|(?:how (?:[a-z']+ ){{0,5}}|show me where to )"
+        # "How long will it take to get to X?" asks about time, not directions.
+        rf"|(?:how (?!(?:long|far|many|much|fast|quickly)\b)(?:[a-z']+ ){{0,5}}|show me where to )"
         rf"(?:reach|find|(?:get|go|walk) (?:from (?:the )?(?:main gate|central plaza|here) )?(?:to|towards?)) {destination}",
     )
 
@@ -130,9 +131,14 @@ def _details(text):
         r"what time is it|(?:does|will) (?:it|the center) (?:open|close)|what's the time",
     ):
         return False
+    # A landmark can be the venue of an unrelated event. Require it to
+    # be a route endpoint, a waypoint or the object of the measurement.
+    landmark = r"(?:the )?(?:student cent(?:er|re)|glass hall|market ramp)"
     if not _has(
         text,
-        r"walk(?:ing)?|route|path|journey|trip|travel|student cent(?:er|re)|get there|from here|glass hall|market ramp"
+        r"walk(?:ing)?|route|path|journey|trip|travel|get there|from here"
+        rf"|(?:to|from|via|through|along|reach) {landmark}"
+        rf"|how (?:far(?: away)?|long|many (?:minutes|seconds|metres|meters)) is {landmark}"
         r"|(?:is|will|would|does|should|can) it(?: take| be|$)|^(?:how (?:far|long)|how many (?:minutes|seconds|metres|meters))$"
         r"|(?:the|what) distance",
     ):
@@ -183,7 +189,7 @@ def grade_request(key, answer):
     conflicts = {
         "access": r"(?:take|shoot) (?:a |the )?(?:photo|picture|video)",
         "priority": r"which (?:train|bus|car|plane|flight)",
-        "switch": r"from (?:the )?student cent(?:er|re) to (?:the )?(?:main gate|central plaza)",
+        "switch": r"from (?:the )?student cent(?:er|re) to (?:the )?(?:(?:main )?gate|central plaza)",
         "follow": r"(?:(?:cannot|can't|won't|must not|can not|do not|don't) (?:want to |need to )?(?:use|take|walk on)|(?:need to|must|want to) avoid) (?:a |the |an )?(?:step free|stair free|accessible)",
         "details": r"take (?:me |us )?to (?:finish|do|complete) (?:the |my |our )?(?:homework|assignment|project)|how long (?:is|does|will) (?:the |my |your )?(?:english )?(?:class|lesson|movie|meeting|break)",
     }
