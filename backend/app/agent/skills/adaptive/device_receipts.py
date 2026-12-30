@@ -45,6 +45,8 @@ def read(conn, sid, version):
     if started > seq:
         seq, detail = started, {}
     result = {"status": row[0], "seq": seq or -1}
+    if isinstance(detail.get("course"), dict):
+        result["course"] = detail["course"]
     if detail.get("channel") in ("voice", "face"):
         result["channel"] = detail["channel"]
     for key in ("voice", "face"):
@@ -63,7 +65,7 @@ def _replace_previous(conn, sid, version, previous):
     conn.execute("DELETE FROM course_dispatch WHERE sid=? AND version=?", (sid, version))
 
 
-def claim(runtime, sid, version, previous):
+def claim(runtime, sid, version, previous, *, closing=False):
     """Consume an optional prior media receipt and reserve this request atomically."""
     with runtime.store.transaction() as conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -71,25 +73,28 @@ def claim(runtime, sid, version, previous):
         inserted = conn.execute(
             """INSERT OR IGNORE INTO course_dispatch
                SELECT id, version, 'claimed' FROM agent_session
-               WHERE id=? AND version=? AND status='running'
+               WHERE id=? AND version=? AND status=?
                AND NOT EXISTS(SELECT 1 FROM course_capture WHERE sid=? AND active=1)""",
-            (sid, version, sid),
+            (sid, version, "completed" if closing else "running", sid),
         )
         if not inserted.rowcount:
             raise HTTPException(409, "话轮已经变化或设备正忙，请重新查询。")
         runtime.trace(sid, "robot.media.request", {"version": version}, conn=conn)
 
 
-def finish(runtime, sid, version, speak, channels):
+def finish(runtime, sid, version, speak, channels, *, closing=False):
     """Store only channel status. A late result must never recreate an erased record."""
     with runtime.store.transaction() as conn:
         conn.execute("BEGIN IMMEDIATE")
         current = conn.execute(
-            "SELECT 1 FROM agent_session WHERE id=? AND version=? AND status='running'",
-            (sid, version),
+            "SELECT 1 FROM agent_session WHERE id=? AND version=? AND status=?",
+            (sid, version, "completed" if closing else "running"),
         ).fetchone()
         complete = (current and channels.get("face") == "completed"
                     and (not speak or channels.get("voice") == "completed"))
+        if channels.get("course"):
+            complete = (complete and not channels.get("reason") and
+                        channels.get("planned") == channels.get("motions"))
         status = "completed" if complete else "unconfirmed"
         updated = conn.execute(
             "UPDATE course_dispatch SET status=? WHERE sid=? AND version=? AND status='claimed'",
@@ -101,6 +106,9 @@ def finish(runtime, sid, version, speak, channels):
             "status": status, "version": version, "mode": "physical",
             "channel": "voice" if speak else "face", "late": not bool(current),
         }
+        if channels.get("course"):
+            detail["course"] = {k: channels[k] for k in
+                ("expression", "planned", "motions", "timing", "returned", "reason", "presets", "unsupported") if k in channels}
         for key in ("voice", "face"):
             if channels.get(key) in ("completed", "not_sent", "silent", "unconfirmed"):
                 detail[key] = channels[key]

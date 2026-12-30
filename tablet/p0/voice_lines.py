@@ -23,6 +23,13 @@ def prompts():
             if not text:
                 raise ValueError("Missing public recording for " + task.item)
             lines[language].add(text)
+    # The original lessons own these fixed lines. Never synthesize student text.
+    import json
+    from app import speaking_workshop
+    quiz = Path(__file__).resolve().parents[2] / "backend/kb/unit1_kb.json"
+    lines["zh"].update(q["explanationZh"] for q in json.loads(quiz.read_text(encoding="utf-8"))["quizBank"] if q.get("explanationZh"))
+    lines["en"].update(speaking_workshop.voice_lines())
+    lines["en"].update(speaking_workshop.REVISED_LINES.values())
     return [
         {"voice": voice, "text": text, "path": voice_bank.clip_path(voice, text).as_posix()}
         for voice, lang in voice_bank.LANGUAGE.items()
@@ -44,7 +51,15 @@ def spoken(text):
         ("Lesson 1", "Lesson One"), (" + ", "和"), ("「", ""), ("」", ""), ("·", "，"),
     ):
         text = text.replace(raw, reading)
-    return text
+    if not any(x in text for x in ("204", "adj.", "第 4 句", "第 6 句", "第 8 句", "第十句结尾", "原句为", "False）", "→")):
+        return text
+    # Spoken forms of the times, room number and abbreviations in the textbook.
+    import re
+    text = text.replace("4:15", "四点十五分").replace("204 教室", "二零四教室")
+    text = text.replace("Room 204", "Room two oh four").replace("adj.", "形容词")
+    for number, name in (("4", "四"), ("6", "六"), ("8", "八")):
+        text = text.replace(f"第 {number} 句", f"第{name}句")
+    return re.sub('[（）"→]', '，', text)
 
 
 def engine(root, version, accent, temp):

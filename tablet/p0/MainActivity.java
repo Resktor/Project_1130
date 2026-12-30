@@ -1,33 +1,27 @@
 package com.wukong.classroom.p0main;
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.view.WindowManager;
 import android.webkit.*;
 import android.widget.TextView;
-import android.widget.Toast;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 import java.io.*;
 
 public class MainActivity extends Activity {
-    final static String URL="http://127.0.0.1:18189/";
+    final static String URL="http://127.0.0.1:5173/";
     static String cookie;
     private WebView view;
-    private void openOriginal() {
-        Intent launcher = new Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_LAUNCHER)
-                .setClassName("com.wukong.classroom", "com.wukong.classroom.MainActivity")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            startActivity(launcher);
-        } catch (ActivityNotFoundException | SecurityException unavailable) {
-            Toast.makeText(this, "无法打开原版课堂，请检查是否已安装并启用。", Toast.LENGTH_LONG).show();
-        }
+    private boolean visible;
+    private void updateVisibility(boolean active) {
+        visible = active;
+        if (view != null && cookie != null)
+            Python.getInstance().getModule("runner").callAttr("visibility", active);
     }
-
+    @Override protected void onResume(){super.onResume();updateVisibility(true);}
+    @Override protected void onPause(){updateVisibility(false);super.onPause();}
     private synchronized String boot() throws Exception {
         if (cookie!=null) return cookie;
         if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
@@ -67,12 +61,9 @@ public class MainActivity extends Activity {
                     view.getSettings().setAllowContentAccess(false);
                     view.setWebViewClient(new WebViewClient(){
                         public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
-                            if ((URL + "open-original-classroom").equals(r.getUrl().toString())) {
-                                String source = v.getUrl();
-                                if (r.isForMainFrame() && r.hasGesture() && !r.isRedirect()
-                                        && source != null && source.startsWith(URL)) {
-                                    openOriginal();
-                                }
+                            if (r.isForMainFrame() && "GET".equals(r.getMethod())
+                                && (URL+"open-original-classroom").equals(r.getUrl().toString())) {
+                                v.loadUrl(URL+"?unit=unit-3");
                                 return true;
                             }
                             return !r.getUrl().toString().startsWith(URL);
@@ -85,7 +76,7 @@ public class MainActivity extends Activity {
                     view.setWebChromeClient(new WebChromeClient());
                     CookieManager.getInstance().setCookie(URL,"p0_local="+key+"; Path=/; HttpOnly; SameSite=Strict",ok->{
                         if(!ok){status.setText("本地会话启动失败");return;}
-                        setContentView(view);view.loadUrl(URL);
+                        setContentView(view);updateVisibility(visible);view.loadUrl(URL);
                     });
                 });
             }catch(Exception error){

@@ -17,7 +17,7 @@ from ...protocol import Id, Strict
 from . import device_receipts, voice_bank
 from .api import lookup
 
-ORIGIN = "http://127.0.0.1:18189"
+ORIGIN = "http://127.0.0.1:5173"
 router = APIRouter(prefix="/api/classroom/output", route_class=ClassroomRoute)
 
 
@@ -82,6 +82,7 @@ class Output:
         self.active = None
         self.last = {}
         self.generation = 0
+        self.link = None
 
     def state(self, token):
         if token and token == self.active:
@@ -89,6 +90,9 @@ class Output:
         return {"state": "idle" if paired_endpoint() else "unpaired"}
 
     def reset(self):
+        if self.link:
+            self.link.current = None
+            self.link.preferences.clear()
         self.generation += 1
         self.active = None
         self.last = {}
@@ -116,6 +120,18 @@ def host(request):
 @router.get("/status")
 async def status(request: Request, owner: Owner):
     return host(request).state(classroom_auth.token(request))
+
+
+@router.get("/capabilities")
+async def capabilities(request: Request, owner: Owner):
+    """Only return the subset used by the course, over the actual paired link."""
+    speaker = connected(request)
+    if not speaker.link:
+        raise HTTPException(404)
+    try:
+        return await asyncio.to_thread(speaker.link.check)
+    except BRIDGE_ERRORS:
+        raise HTTPException(503, "无法确认当前连接的课堂能力") from None
 
 
 @router.post("/connect")
@@ -237,7 +253,11 @@ async def send(sid: Id, body: Send, owner: Owner, request: Request):
     channels = {}
     try:
         async with asyncio.timeout(60):
-            channels = await asyncio.to_thread(_play, face, wav)
+            if speaker.link:
+                channels = await asyncio.to_thread(speaker.link.manual, request, owner,
+                    sid, body.version, snap, body.voice, body.previous, wav)
+            else:
+                channels = await asyncio.to_thread(_play, face, wav)
     except BRIDGE_ERRORS + (RuntimeError,):
         # The first request may have reached the device. Never resend automatically.
         pass

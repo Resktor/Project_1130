@@ -22,7 +22,7 @@ class Prompts(unittest.TestCase):
         self.assertEqual(set(PROFILES), set(voice_bank.LANGUAGE))
         self.assertEqual(set(PROFILES), {"xiaoyu", "heart", "emma"})
         self.assertEqual(len({line["path"] for line in lines}), len(lines))
-        for language, expected in [("en", 163), ("zh", 93)]:
+        for language, expected in [("en", 198), ("zh", 104)]:
             variants = [name for name, lang in voice_bank.LANGUAGE.items() if lang == language]
             self.assertEqual(len(variants), 2 if language == "en" else 1)
             copies = [{line["text"] for line in lines if line["voice"] == name} for name in variants]

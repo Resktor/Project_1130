@@ -250,9 +250,17 @@ class TabletOutput(ClassroomCase):
     def test_only_documented_media_endpoints_registered(self):
         declared = {r.path.removeprefix(BASE) for r in tablet_output.router.routes}
         self.assertEqual(declared, {
-            "/status", "/connect", "/disconnect", "/clip/{voice}",
+            "/status", "/capabilities", "/connect", "/disconnect", "/clip/{voice}",
             "/lessons/{sid}/send", "/lessons/{sid}/receipt",
         })
+
+    def test_capabilities_do_not_probe_without_a_connected_native_host(self):
+        self.assertEqual(self.pad.get(BASE + "/capabilities").status_code, 409)
+        self.exchange.assert_not_called()
+        self.assertEqual(self.pair()["state"], "ready")
+        self.exchange.reset_mock()
+        self.assertEqual(self.pad.get(BASE + "/capabilities").status_code, 404)
+        self.exchange.assert_not_called()
 
     def action_url(self, endpoint):
         return BASE + "/lessons/" + self.lesson["id"] + "/" + endpoint

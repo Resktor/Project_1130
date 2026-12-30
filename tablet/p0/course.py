@@ -23,6 +23,8 @@ def build(voices: Path, destination: Path):
             ".js", ".css", ".wasm", ".task", ".wav", ".mp3", ".svg", ".png", ".webp", ".jpg"
         }:
             files["web/" + path.relative_to(web).as_posix()] = path
+    for prompt in (web / "social").glob("*.wav"):
+        files["frontend/public/social/" + prompt.name] = prompt
     html = (web / "index.html").read_text(encoding="utf-8")
     if html.count("<head>") != 1 or "wk-tablet-output" in html:
         raise ValueError("Expected an unmodified frontend build")
